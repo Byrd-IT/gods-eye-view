@@ -602,6 +602,12 @@ export async function initKeySetup({
       cache: 'no-store',
       signal: lifetime.signal,
     });
+    // Preview deliberately returns 204; older deployments may return 404.
+    // Neither has a status payload or supports the key setup surface.
+    if (response.status === 204 || response.status === 404) {
+      destroy();
+      return null;
+    }
     if (!response.ok) throw new Error(String(response.status));
     status = await response.json();
     if (disposed) return null;

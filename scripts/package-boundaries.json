@@ -5885,6 +5885,7 @@
       "src/ui/combinedRows.js",
       "src/ui/layerPanel/OpacityHost.vue",
       "src/byrdit/basemap/index.js",
+      "src/byrdit/cesiumRuntime.js",
       "src/byrdit/photoCoverage/coordinates.js",
       "src/byrdit/photoCoverage/coverageCore.js",
       "src/byrdit/photoCoverage/footprintMask.js",
