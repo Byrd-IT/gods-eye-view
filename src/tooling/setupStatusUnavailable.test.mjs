@@ -31,11 +31,18 @@ test('preview setup status is silently unavailable without enabling key writes',
 
 test('the setup UI hides itself when preview returns 204', async () => {
   const store = useProviderSettingsStore(createPinia());
+  let jsonCalls = 0;
+  const response = new Response(null, { status: 204 });
+  response.json = async () => {
+    jsonCalls += 1;
+    throw new SyntaxError('empty response');
+  };
   const result = await initKeySetup({
     documentRef: { getElementById: () => ({ dataset: {} }) },
     store,
-    fetchImpl: async () => new Response(null, { status: 204 }),
+    fetchImpl: async () => response,
   });
+  assert.equal(jsonCalls, 0);
   assert.equal(result, null);
   assert.equal(store.view.available, false);
   assert.equal(store.controls, null);
