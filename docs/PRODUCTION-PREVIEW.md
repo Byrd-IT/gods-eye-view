@@ -30,12 +30,23 @@ Intentional or relevant differences:
 
 - Vite dev defaults to `development` mode and preview defaults to `production`.
   The standalone config calls `loadEnv(mode, root, '')`, so mode-specific env
-  files can alter flags, credentials and state paths. Compare effective settings
-  securely without printing values, and explicitly reconcile mode before cutover.
+  files can alter flags, credentials and state paths. The config root is the
+  checkout containing `server/standalone/vite.config.js`, not the shell working
+  directory; existing process environment values take precedence. Build also
+  defaults to production mode. Compare effective settings securely without
+  printing values; explicitly choose and test modes before cutover. Merely
+  adding `--mode development` to preview does not restore dev-only hooks or
+  change an already built production bundle.
 
-- `/api/setup/*` credential editing is dev-only; preview returns the unknown API
-  404. Provider Settings cannot manage keys through these endpoints in preview.
-  Arrange a secure out-of-band credential-management procedure before cutover.
+- Credential editing is dev-only: the setup plugin mounts only in dev. In
+  preview, the final API fallback returns empty `204` with the `no-store` cache
+  directive for exactly `GET` or `HEAD /api/setup/status` (query permitted);
+  other unmatched `/api/setup/*` requests, including writes, return JSON 404.
+  The client treats the empty body as a JSON parse failure, destroys setup
+  controls and hides Provider Settings, including its ChatGPT OAuth selection
+  controls and `?setup=1` re-entry. This is the same UI loss as the previous
+  404, not successful status data; other HTTP clients may interpret 204 as
+  success. Arrange secure out-of-band key and OAuth management before cutover.
 - `/__conformance/references/` is dev-only; QA registration and several debugging
   globals/timers are disabled in production bundles (`import.meta.env.DEV`).
 - Layer-opacity ownership uses `/src/` stack attribution in dev; bundled code
@@ -48,11 +59,22 @@ Intentional or relevant differences:
   `PHOTON_URL` and browser `VITE_*` values are build-time inputs, so build with
   the intended configuration and rebuild when those change. Never expose keys
   in build output, logs, shell history, or deployment documentation.
-- Runtime state and source-relative caches are not automatically shared across
-  checkouts: for example rail defaults to `<checkout>/.cache/rail-paths`
-  (`server/providers/rail.js`). Preserve existing working directory, environment,
-  permissions, data and state paths or explicitly map and validate each one.
-  Avoid parallel recorder/writer instances against shared state.
+- State is not automatically isolated by another checkout. Rail pack default is
+  resolved from the provider source root, `<checkout>/.cache/rail-paths`, not
+  the current directory; `RAIL_PATHS_DIR` overrides it. Missing schedule packs
+  remove feeds from the catalog, while missing path packs lose route shapes.
+  History defaults to SQLite `./data/history.sqlite` relative to the process
+  working directory, but `HISTORY_SQLITE_PATH`, per-feed `HISTORY_STORE_*` and
+  other backend settings can direct it elsewhere; recorder flags can enable
+  persistent writes. Avoid duplicate recorders and shared databases in tests.
+- Wayback, if enabled, defaults to the absolute `/srv/gev-wayback-cache`, or
+  `GEV_BYRDIT_WAYBACK_CACHE_DIR`; separate checkouts still share that directory.
+  Requests may update tiles, stats and `releases-last-good.json` (including its
+  fixed `.tmp` file), so isolate the directory, not just the Vite build cache.
+  CelesTrak uses `<working directory>/.gev-cache`, including its persistent
+  operator-cleared halt latch. Independent instances still contact the same
+  upstream and have independent in-memory caches and rate limits. Preserve and
+  validate paths, permissions and state without running parallel writers.
 
 ## Preparation and build
 
@@ -69,8 +91,10 @@ Intentional or relevant differences:
    `node_modules`; use separately provisioned dependencies if needed.
 3. Build a reviewed, fixed release in an isolated checkout and output directory
    on the same filesystem, with the intended build-time configuration supplied
-   securely. From that checkout run `npm run build`, then, if MCP panel support
-   is needed, `npm run build:panel`. Check both exit statuses, `dist/index.html`,
+   securely. From that checkout run `npm run build` (`vite build`, default
+   production mode), then, if MCP panel support is needed, `npm run build:panel`.
+   The default standalone config is `vite.config.js`, re-exporting
+   `server/standalone/vite.config.js`. Check both exit statuses, `dist/index.html`,
    representative assets and, when needed, `dist/panel/index.html`. A main build
    empties its output directory; never build over a served `dist` in place. Vite
    uses `node_modules/.vite-build` for build cache; avoid concurrent builds
@@ -120,5 +144,10 @@ including the original dev `ExecStart` and any affected paths/configuration;
 run `systemctl daemon-reload` and restart, then verify service, proxy, routes and
 logs. Do not remove or roll back persistent data blindly. If a drop-in was newly
 created solely for this change, removing it restores the prior unit only if no
-other drop-ins were changed. Record the outcome and do not retry until the cause
-is understood.
+other drop-ins were changed. The observed original unit's exact command is:
+
+```ini
+ExecStart=/home/brandonabyrd/gods-eye-view/node_modules/.bin/vite --host 0.0.0.0 --port 4173 --strictPort
+```
+
+Record the outcome and do not retry until the cause is understood.
