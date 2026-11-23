@@ -42,7 +42,7 @@ Intentional or relevant differences:
   preview, the final API fallback returns empty `204` with the `no-store` cache
   directive for exactly `GET` or `HEAD /api/setup/status` (query permitted);
   other unmatched `/api/setup/*` requests, including writes, return JSON 404.
-  The client treats the empty body as a JSON parse failure, destroys setup
+  The client checks for 204 or 404 before reading the body, destroys setup
   controls and hides Provider Settings, including its ChatGPT OAuth selection
   controls and `?setup=1` re-entry. This is the same UI loss as the previous
   404, not successful status data; other HTTP clients may interpret 204 as
