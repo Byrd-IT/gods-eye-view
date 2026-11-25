@@ -70,9 +70,15 @@ export function flyDestination(ring) {
   const wrap = (lon) => ((((lon + 180) % 360) + 360) % 360) - 180;
   return {
     rect: {
-      west: box.east >= box.west ? Math.max(-180, box.west - padLon) : wrap(box.west - padLon),
+      west:
+        box.east >= box.west
+          ? Math.max(-180, box.west - padLon)
+          : wrap(box.west - padLon),
       south: Math.max(-90, box.south - padLat),
-      east: box.east >= box.west ? Math.min(180, box.east + padLon) : wrap(box.east + padLon),
+      east:
+        box.east >= box.west
+          ? Math.min(180, box.east + padLon)
+          : wrap(box.east + padLon),
       north: Math.min(90, box.north + padLat),
     },
   };
