@@ -50,7 +50,8 @@ export function areaDrawItems(areas, { draft = null } = {}) {
     });
   };
   for (const area of areas ?? []) {
-    add(`area:${area.id}`, area?.shape?.ring, SAVED_RGB, false);
+    if (!area?.id) continue;
+    add(`area:${area.id}`, area.shape?.ring, SAVED_RGB, false);
   }
   if (draft) add('draft', draft, DRAFT_RGB, true);
   return { fills, lines };

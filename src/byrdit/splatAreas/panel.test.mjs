@@ -86,6 +86,8 @@ function fakeTool(kind, made) {
       canRemove: false,
       start(arg) {
         this.started.push(arg);
+        // As the real tools: a start while active switches, no onActive.
+        if (this.active) return true;
         this.active = true;
         options.onActive?.(true);
         return true;
