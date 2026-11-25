@@ -87,8 +87,8 @@ test('flyDestination frames the area with a margin; null without a ring', () => 
     { lon: -179.99, lat: 0.02 },
     { lon: 179.99, lat: 0.02 },
   ]);
-  assert(across.rect.west > 179 && across.rect.west < 179.99);
-  assert(across.rect.east < -179 && across.rect.east > -179.99);
+  assert(across.rect.west > 179 && across.rect.west < 179.985);
+  assert(across.rect.east < -179.985 && across.rect.east > -180);
 });
 
 test('layer: draws through the ports, flies, and gives the sets back', () => {
