@@ -5405,5 +5405,18 @@
   "Select a storm on the map, or choose a storm in the list to select it and move the camera. Click empty map space to clear the selection. NOAA NHC/CPHC advisories and JTWC warnings. The NHC cone describes forecast center-track uncertainty, not storm size or the full hazard area. The JTWC 34-knot wind danger area is where 34-knot winds may reach, widened by forecast track error; it is not a cone. Forecast point labels are source lead hours, not times computed from advisory issuance. Geometry follows the surface; height is not weather altitude. Consult the official advisory or the regional warning centre.": "Выберите шторм на карте или в списке, чтобы выделить его и переместить камеру. Щелчок по пустому месту карты снимает выделение. Сводки NOAA NHC/CPHC и предупреждения JTWC. Конус NHC показывает неопределённость прогнозного трека центра, а не размер шторма или всю опасную зону. Опасная зона ветра 34 узла JTWC — это область, куда может дойти ветер 34 узла, расширенная на ошибку прогноза трека; это не конус. Подписи прогнозных точек — заблаговременность источника в часах, а не время, рассчитанное от выпуска. Геометрия следует поверхности; высота не является метеорологической высотой. Сверяйтесь с официальной сводкой или региональным центром предупреждений.",
   "{name} · {classification} · Warning {number} · issued {time}": "{name} · {classification} · Предупреждение № {number} · выпущено {time}",
   "Route lines unavailable: no path pack built": "Линии маршрутов недоступны: пакет путей не собран",
-  "A route line is drawn from the path pack built from the operator’s GTFS shapes. None is built on this server, so its trains show without their line.": "Линия маршрута строится по пакету путей, собранному из GTFS-форм оператора. На этом сервере он не собран, поэтому поезда показаны без своей линии."
+  "A route line is drawn from the path pack built from the operator’s GTFS shapes. None is built on this server, so its trains show without their line.": "Линия маршрута строится по пакету путей, собранному из GTFS-форм оператора. На этом сервере он не собран, поэтому поезда показаны без своей линии.",
+  "Splat detail": "Детализация сплата",
+  "{factor} splat detail: higher is sharper and slower": "Детализация сплата {factor}: выше — чётче и медленнее",
+  "Photo view": "Вид фото",
+  "Look through": "Смотреть сквозь",
+  "Look through: the camera is at this photo. Tap to put it back": "Смотреть сквозь: камера в точке этого фото. Нажмите, чтобы вернуть её",
+  "Overlay: the photo is drawn where it was taken. Tap to look through it": "Наложение: фото показано там, где оно снято. Нажмите, чтобы смотреть сквозь него",
+  "Previous camera": "Предыдущая камера",
+  "Next camera": "Следующая камера",
+  "Previous and next order": "Порядок для «назад» и «вперёд»",
+  "Same area": "Та же область",
+  "Flight path": "Маршрут полёта",
+  "{name}: {position} of {total}": "{name}: {position} из {total}",
+  "Photo view is unavailable": "Вид фото недоступен"
 }

@@ -223,6 +223,15 @@ export async function createCoverageLayer({
         onPick({ type: 'photo', name: meta.name });
     });
     return {
+      /** A camera's map height from its model z (as the markers), else NaN. */
+      heightOf(z) {
+        if (terrainHeight === null) return NaN;
+        try {
+          return heightOf(z);
+        } catch {
+          return NaN;
+        }
+      },
       screenPoints() {
         return projected
           .filter((p) => query.isOccluded(p.position) !== true)

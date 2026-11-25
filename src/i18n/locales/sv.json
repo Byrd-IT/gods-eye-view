@@ -5175,5 +5175,18 @@
   "Select a storm on the map, or choose a storm in the list to select it and move the camera. Click empty map space to clear the selection. NOAA NHC/CPHC advisories and JTWC warnings. The NHC cone describes forecast center-track uncertainty, not storm size or the full hazard area. The JTWC 34-knot wind danger area is where 34-knot winds may reach, widened by forecast track error; it is not a cone. Forecast point labels are source lead hours, not times computed from advisory issuance. Geometry follows the surface; height is not weather altitude. Consult the official advisory or the regional warning centre.": "Välj en storm på kartan, eller välj en storm i listan för att markera den och flytta kameran. Klicka på en tom plats på kartan för att rensa markeringen. Bulletiner från NOAA NHC/CPHC och varningar från JTWC. NHC:s kon beskriver osäkerheten i centrums prognosbana, inte stormens storlek eller hela riskområdet. JTWC:s riskområde för 34 knop är där vindar på 34 knop kan nå, vidgat med felet i banprognosen; det är ingen kon. Etiketterna på prognospunkterna är källans prognostimmar, inte tider räknade från utgivningen. Geometrin följer ytan; höjden är inte väderhöjd. Läs den officiella bulletinen eller den regionala varningscentralen.",
   "{name} · {classification} · Warning {number} · issued {time}": "{name} · {classification} · Varning {number} · utfärdad {time}",
   "Route lines unavailable: no path pack built": "Linjesträckningar saknas: inget banpaket byggt",
-  "A route line is drawn from the path pack built from the operator’s GTFS shapes. None is built on this server, so its trains show without their line.": "En linjesträckning ritas från banpaketet som byggs från operatörens GTFS-former. Inget är byggt på den här servern, så dess tåg visas utan sin linje."
+  "A route line is drawn from the path pack built from the operator’s GTFS shapes. None is built on this server, so its trains show without their line.": "En linjesträckning ritas från banpaketet som byggs från operatörens GTFS-former. Inget är byggt på den här servern, så dess tåg visas utan sin linje.",
+  "Splat detail": "Splatdetalj",
+  "{factor} splat detail: higher is sharper and slower": "{factor} splatdetalj: högre är skarpare och långsammare",
+  "Photo view": "Fotovy",
+  "Look through": "Titta igenom",
+  "Look through: the camera is at this photo. Tap to put it back": "Titta igenom: kameran står vid det här fotot. Tryck för att flytta tillbaka den",
+  "Overlay: the photo is drawn where it was taken. Tap to look through it": "Överlägg: fotot ritas där det togs. Tryck för att titta igenom det",
+  "Previous camera": "Föregående kamera",
+  "Next camera": "Nästa kamera",
+  "Previous and next order": "Ordning för föregående och nästa",
+  "Same area": "Samma område",
+  "Flight path": "Flygväg",
+  "{name}: {position} of {total}": "{name}: {position} av {total}",
+  "Photo view is unavailable": "Fotovyn är inte tillgänglig"
 }

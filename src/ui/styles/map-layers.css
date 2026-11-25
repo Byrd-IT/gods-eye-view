@@ -266,3 +266,30 @@
 .gev-ov-3d-note:empty {
   display: none;
 }
+
+/* Photo coverage: the selected photo's view tools (Overlay / Look through,
+   Previous / Next camera, order, position). Buttons are finger-sized because
+   the card is also used on phones. */
+.gev-photo-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.gev-photo-nav button,
+.gev-photo-nav select {
+  min-height: 36px;
+  touch-action: manipulation;
+}
+
+.gev-photo-nav .gev-photo-look[aria-pressed='true'] {
+  outline: 2px solid #00ffff;
+}
+
+.gev-photo-position {
+  flex-basis: 100%;
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}

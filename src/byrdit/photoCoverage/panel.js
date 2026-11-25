@@ -4,6 +4,24 @@ import { photosForCell, coverageCounts } from './coverageCore.js';
 import { rankGaps } from './gaps.js';
 import { modelLatLon } from './coordinates.js';
 import { beginScreenSelection } from './screenSelection.js';
+import { t } from '../../i18n/index.js';
+import {
+  flightOrder,
+  navPosition,
+  navigable,
+  sameAreaChain,
+  stepIndex,
+} from './photoNav.js';
+import { photoCameraPose } from './photoPose.js';
+import { createPhotoView } from './photoView.js';
+
+const THUMB = /^thumbs\/[A-Za-z0-9][A-Za-z0-9._-]{0,150}\.jpg$/;
+/** The photo's thumbnail through the coverage proxy, or '' for a bad path. */
+function thumbUrl(model, photo) {
+  return typeof photo?.thumb === 'string' && THUMB.test(photo.thumb)
+    ? `/api/byrdit/coverage/${model}/${photo.thumb}`
+    : '';
+}
 
 /** Coverage dates arrive as ISO (2026-11-17) or compact (20261117). */
 function compactDate(value) {
@@ -29,6 +47,7 @@ export function attachCoveragePanel({
   fetchImpl = globalThis.fetch,
   createLayer = createCoverageLayer,
   beginSelection = beginScreenSelection,
+  makePhotoView = createPhotoView,
 }) {
   if (!container || !doc) return () => {};
   const store = createCoverageStore({ fetchImpl });
@@ -37,7 +56,17 @@ export function attachCoveragePanel({
     selected = null,
     current = null,
     cancelSelection = null,
-    multi = [];
+    multi = [],
+    photoView = null,
+    // The selected photo: 'overlay' (drawn at its pose) or 'look' (camera
+    // at its pose). Previous / Next keep the mode.
+    viewMode = 'overlay',
+    // Previous / Next order: 'area' (footprint overlap, nearest first) or
+    // 'flight' (shooting order).
+    navMode = 'area',
+    // The same-area walk, kept while the user steps along it so the
+    // position on screen stays put.
+    areaWalk = null;
   const section = doc.createElement('section');
   section.className = 'gev-photo-coverage';
   const heading = doc.createElement('h3');
@@ -134,6 +163,146 @@ export function attachCoveragePanel({
       o.value = row.file;
     }
   }
+  /** The filters that decide which photos show, as one comparable key. */
+  function filterKey(s) {
+    return [
+      s.model,
+      filterDate.value,
+      minHeight.value,
+      maxHeight.value,
+      minPitch.value,
+      maxPitch.value,
+      flagged.checked,
+    ].join('|');
+  }
+  /** Previous / Next order through the photos on show, for photo `index`. */
+  function navList(s, index) {
+    const shown = s.visibleNames;
+    if (navMode === 'flight')
+      return flightOrder(s.photos, index).filter((i) =>
+        shown.has(s.photos[i].name),
+      );
+    // Same area: keep the walk while the photo is on it, so stepping back
+    // and forth keeps one order and one count; start a new walk from any
+    // photo that is not on it.
+    const key = filterKey(s);
+    if (
+      !areaWalk ||
+      areaWalk.key !== key ||
+      areaWalk.photos !== s.photos ||
+      !areaWalk.list.includes(index)
+    )
+      areaWalk = {
+        key,
+        photos: s.photos,
+        list: sameAreaChain(s.photos, index, {
+          eligible: (q) => shown.has(q.name),
+        }).list,
+      };
+    return areaWalk.list;
+  }
+  function go(dir) {
+    const s = current;
+    if (!s || selected?.type !== 'photo') return;
+    const index = s.photos.findIndex((x) => x.name === selected.name);
+    const target = stepIndex(navList(s, index), index, dir);
+    if (target === null) return;
+    selected = { type: 'photo', name: s.photos[target].name };
+    multi = [];
+    multiStatus.textContent = '0 selected';
+    update(store.snapshot());
+  }
+  /** Overlay / Look through toggle, Previous / Next, order and position. */
+  function photoTools(s, p) {
+    const index = s.photos.indexOf(p);
+    const box = el('div', '', detail);
+    box.className = 'gev-photo-nav';
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', t('Photo view'));
+    const look = el('button', '', box);
+    look.type = 'button';
+    look.className = 'gev-photo-look';
+    function paintLook() {
+      const on = viewMode === 'look';
+      look.textContent = on ? t('Look through') : t('Overlay');
+      look.setAttribute('aria-pressed', String(on));
+      look.title = on
+        ? t('Look through: the camera is at this photo. Tap to put it back')
+        : t(
+            'Overlay: the photo is drawn where it was taken. Tap to look through it',
+          );
+    }
+    paintLook();
+    look.onclick = () => {
+      viewMode = viewMode === 'look' ? 'overlay' : 'look';
+      paintLook();
+      applyPhotoView();
+    };
+    const list = navList(s, index);
+    const at = navPosition(list, index);
+    const prev = el('button', t('Previous camera'), box);
+    prev.type = 'button';
+    prev.className = 'gev-photo-prev';
+    prev.disabled = !at.canPrev;
+    prev.onclick = () => go(-1);
+    const next = el('button', t('Next camera'), box);
+    next.type = 'button';
+    next.className = 'gev-photo-next';
+    next.disabled = !at.canNext;
+    next.onclick = () => go(1);
+    const order = el('select', '', box);
+    order.className = 'gev-photo-order';
+    order.setAttribute('aria-label', t('Previous and next order'));
+    for (const [value, label] of [
+      ['area', t('Same area')],
+      ['flight', t('Flight path')],
+    ]) {
+      const o = el('option', label, order);
+      o.value = value;
+    }
+    order.value = navMode;
+    order.onchange = () => {
+      navMode = order.value === 'flight' ? 'flight' : 'area';
+      areaWalk = null;
+      showDetail(current);
+    };
+    const where = el(
+      'div',
+      t('{name}: {position} of {total}', {
+        name: p.name,
+        position: at.position,
+        total: at.total,
+      }),
+      box,
+    );
+    where.className = 'gev-photo-position';
+    where.setAttribute('role', 'status');
+  }
+  /** Draw the selected photo in the current mode, or nothing (camera back). */
+  function applyPhotoView() {
+    const s = current;
+    const p =
+      s && selected?.type === 'photo'
+        ? s.photos.find((x) => x.name === selected.name)
+        : null;
+    const image = p ? thumbUrl(s.model, p) : '';
+    const pose =
+      p && image && navigable(p) && layer?.heightOf
+        ? photoCameraPose(p, layer.heightOf(p.z))
+        : null;
+    if (!pose) {
+      if (!p) viewMode = 'overlay';
+      photoView?.clear();
+      return;
+    }
+    try {
+      photoView ??= makePhotoView({ viewer });
+      photoView.show({ pose, image, mode: viewMode });
+    } catch {
+      photoView?.clear();
+      report(t('Photo view is unavailable'));
+    }
+  }
   function showDetail(s) {
     detail.replaceChildren();
     if (!selected) return;
@@ -145,11 +314,9 @@ export function attachCoveragePanel({
       img.alt = `Thumbnail: ${p.name}`;
       img.loading = 'lazy';
       img.style.maxWidth = '100%';
-      if (
-        typeof p.thumb === 'string' &&
-        /^thumbs\/[A-Za-z0-9][A-Za-z0-9._-]{0,150}\.jpg$/.test(p.thumb)
-      )
-        img.src = `/api/byrdit/coverage/${s.model}/${p.thumb}`;
+      const thumb = thumbUrl(s.model, p);
+      if (thumb) img.src = thumb;
+      if (navigable(p) && thumb) photoTools(s, p);
       // Keep/Discard are server-backed and the service only knows placed
       // photos, so an unplaced photo's detail is read-only.
       if (!p.placed) el('div', 'not placed in this model', detail);
@@ -321,19 +488,29 @@ export function attachCoveragePanel({
         return;
       }
       layer = next;
+      applyPhotoView();
       report(
         `${s.photos.length} photos; ${s.discarded.size} discarded${s.footprintNames.length > 50 ? '; first 50 footprints shown' : ''}`,
       );
     } catch (error) {
-      if (g === epoch)
+      if (g === epoch) {
+        photoView?.clear();
         report(
           error?.message === 'Terrain height unavailable'
             ? 'Terrain heights unavailable; enable a terrain source and reopen coverage'
             : 'Coverage map is unavailable',
         );
+      }
     }
   }
+  /** Photo drawn away, camera back, modes reset (new model or closed). */
+  function resetPhotoView() {
+    photoView?.clear();
+    viewMode = 'overlay';
+    areaWalk = null;
+  }
   async function load() {
+    resetPhotoView();
     selected = null;
     multi = [];
     multiStatus.textContent = '0 selected';
@@ -367,6 +544,7 @@ export function attachCoveragePanel({
       controls.hidden = true;
       toggle.textContent = 'Show photo coverage';
       epoch++;
+      resetPhotoView();
       store.clear();
       cancelSelection?.();
       cancelSelection = null;
@@ -439,6 +617,8 @@ export function attachCoveragePanel({
     store.clear();
     cancelSelection?.();
     layer?.destroy();
+    photoView?.destroy();
+    photoView = null;
     section.remove();
   };
 }

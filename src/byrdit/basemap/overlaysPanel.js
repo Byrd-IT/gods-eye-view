@@ -3,6 +3,7 @@ import { ensureMapLayersCard } from './mapLayersCard.js';
 import { syncChipGroup } from '../../ui/chipGroup.js';
 import { withCanopyLow } from './canopyOptions.js';
 import { createSlider } from '../../ui/slider.js';
+import { SPLAT_DETAIL_FACTORS, detailLabel } from './splatDetail.js';
 import {
   ALL_OVERLAY_GROUPS,
   groupOfOverlay,
@@ -80,6 +81,7 @@ export function createOverlaysPanel({
   onOpacity,
   onMove = () => {},
   onCanopy = () => {},
+  onDetail = () => {},
   onPhone = () => {},
   onFlyTo = () => {},
   embedded = false,
@@ -247,12 +249,19 @@ export function createOverlaysPanel({
     // shortcut to fly to the model. Rows of flat layers have neither.
     let cut = null;
     let note = null;
+    let detail = null;
     if (layer.kind === '3d') {
       cut = el(doc, 'div', row, {
         cls: 'gev-ov-cut',
         attrs: { role: 'group', 'aria-label': t('Cut canopy above') },
       });
       if (splat) cut.hidden = true;
+      // Splat rows: detail (budget) buttons; mesh rows have none.
+      if (splat)
+        detail = el(doc, 'div', row, {
+          cls: 'gev-ov-cut gev-ov-detail',
+          attrs: { role: 'group', 'aria-label': t('Splat detail') },
+        });
       note = el(doc, 'span', row, {
         cls: 'gev-ov-3d-note',
         attrs: { role: 'status' },
@@ -267,6 +276,7 @@ export function createOverlaysPanel({
     );
     rows.set(layer.id, {
       cut,
+      detail,
       note,
       row,
       box,
@@ -410,6 +420,27 @@ export function createOverlaysPanel({
               if (chip === 'fly') onFlyTo(layer.id);
               else onCanopy(layer.id, chip === 'off' ? null : Number(chip));
             });
+          }
+        }
+        if (row.detail) {
+          const active = layer.detail ?? 1;
+          syncChipGroup(
+            row.detail,
+            SPLAT_DETAIL_FACTORS.map((factor) => ({
+              id: String(factor),
+              label: detailLabel(factor),
+              active: active === factor,
+              title: t('{factor} splat detail: higher is sharper and slower', {
+                factor: detailLabel(factor),
+              }),
+            })),
+          );
+          for (const button of row.detail.children) {
+            if (button.dataset.bound === '1') continue;
+            button.dataset.bound = '1';
+            button.addEventListener('click', () =>
+              onDetail(layer.id, Number(button.dataset.chipId)),
+            );
           }
         }
         // The note is composed and translated NOW, in this render pass. A

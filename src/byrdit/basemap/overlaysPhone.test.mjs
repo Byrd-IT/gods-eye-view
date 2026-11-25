@@ -67,6 +67,9 @@ function fakeModel(entry) {
     },
     setOpacity() {},
     setCut() {},
+    setDetail(factor) {
+      model.detail = factor;
+    },
     setPhoneMode(on) {
       // Like the real layer: no-op (and no cache churn) when unchanged.
       if (model.phoneMode === Boolean(on)) return;
@@ -573,4 +576,39 @@ test('panel: the note names paused and stalled pressure and gate failures, trans
   assert.notEqual(ru, en, 'locale switch re-translates at update time');
   assert.match(en, /Paused under memory pressure/i);
   assert.notEqual(ru, '', 'ru catalog carries the paused note');
+});
+
+test('attachOverlays: splat detail factor reaches the splat model and its row; mesh rows have none', () => {
+  const splat = {
+    ...THREE_D,
+    id: 'odm-3d-splat001',
+    archive: 'odm3d/odm-3d-splat001',
+    phone_archive: 'odm3d/odm-3d-splat001-phone',
+    file: 'hires/odm3d/odm-3d-splat001/tileset.json',
+    splat: true,
+  };
+  const overlays = normalizeOverlays(
+    composeOverlays({ ...OVERLAYS_PUBLISH, layers: [THREE_D, splat] }).browser,
+  );
+  const { detach, models } = setup({ overlays });
+  const rowOf = (id) => detach.state().layers.find((l) => l.id === id);
+  assert.equal(rowOf(splat.id).detail, 1, 'splat rows start at 1x');
+  assert.equal('detail' in rowOf(THREE_D.id), false, 'mesh row: no detail');
+  // Set before the model exists: the build starts at that factor.
+  assert.equal(detach.setDetail(splat.id, 2), true);
+  detach.setEnabled(splat.id, true);
+  detach.setEnabled(THREE_D.id, true);
+  const splatModel = models.find((m) => m.entry.id === splat.id);
+  const meshModel = models.find((m) => m.entry.id === THREE_D.id);
+  assert.equal(splatModel.detail, 2);
+  assert.equal(meshModel.detail, undefined, 'a mesh never gets a factor');
+  assert.equal(detach.setDetail(splat.id, 4), true);
+  assert.equal(splatModel.detail, 4);
+  assert.equal(rowOf(splat.id).detail, 4);
+  for (const bad of [3, 0, -1, NaN, '8', null])
+    assert.equal(detach.setDetail(splat.id, bad), false, String(bad));
+  assert.equal(detach.setDetail(THREE_D.id, 2), false, 'mesh row refuses');
+  assert.equal(detach.setDetail('nope', 2), false);
+  assert.equal(rowOf(splat.id).detail, 4, 'unchanged by refused calls');
+  detach();
 });

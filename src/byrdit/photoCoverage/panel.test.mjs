@@ -164,7 +164,10 @@ test('pitch and date filters read the coverage photo schema', async () => {
   root.find((n) => n.textContent === 'Show photo coverage').onclick();
   await tick();
   await tick();
-  assert.deepEqual([...visible], ['iso.jpg', 'compact.jpg', 'legacy.jpg', 'nodate.jpg']);
+  assert.deepEqual(
+    [...visible],
+    ['iso.jpg', 'compact.jpg', 'legacy.jpg', 'nodate.jpg'],
+  );
   const date = root.find((n) => n.getAttribute('aria-label') === 'Flight date');
   date.value = '2026-11-17';
   date.onchange();
@@ -297,5 +300,180 @@ test('unplaced photos show read-only detail and never enter bulk selection', asy
   input.fire('up', { position: { x: 10, y: 10 } });
   await tick();
   assert(root.find((n) => n.textContent === '1 selected'));
+  detach();
+});
+
+test('selected photo: Overlay / Look through toggle, Previous / Next in Same area and Flight path order', async () => {
+  const doc = fakeDocument(),
+    root = doc.createElement('div');
+  // Three overlapping cameras in a row, shot in order 1, 2, 3, plus one far
+  // away (its own area) shot last.
+  const fp = (x) => [
+    [x - 10, -10],
+    [x + 10, -10],
+    [x + 10, 10],
+    [x - 10, 10],
+  ];
+  const row = (name, x) => ({
+    name,
+    placed: true,
+    looks_at_ground: true,
+    x,
+    y: 0,
+    z: 30,
+    lat: 0.0001 * x,
+    lon: 0,
+    fwd: [0, 0, -1],
+    down: [0, -1, 0],
+    hfov: 60,
+    vfov: 45,
+    footprint: fp(x),
+    thumb: `thumbs/${name.replace('.JPG', '.jpg')}`,
+    flags: [],
+  });
+  const rows = [
+    row('DJI_20261116100002_0002_D.JPG', 8),
+    row('DJI_20261116100001_0001_D.JPG', 0),
+    row('DJI_20261116100003_0003_D.JPG', 16),
+    row('DJI_20261116100004_0004_D.JPG', 500),
+  ];
+  const fetchImpl = async (url) => {
+    if (url.endsWith('/model.json'))
+      return ok({ id: model, origin: { lat: 0, lon: 0 }, ground_z: 0 });
+    if (url.endsWith('/photos.json')) return ok({ model, photos: rows });
+    if (url.endsWith('/cells.json')) return ok(cells);
+    return ok([]);
+  };
+  let pick;
+  const createLayer = async (x) => {
+    pick = x.onPick;
+    return { destroy() {}, heightOf: (z) => 100 + z };
+  };
+  const shows = [];
+  let clears = 0,
+    destroyed = 0;
+  const makePhotoView = () => ({
+    show(arg) {
+      shows.push(arg);
+      return true;
+    },
+    clear() {
+      clears++;
+    },
+    destroy() {
+      destroyed++;
+    },
+  });
+  const detach = attachCoveragePanel({
+    doc,
+    container: root,
+    viewer: {},
+    fetchImpl,
+    createLayer,
+    makePhotoView,
+  });
+  root.find((n) => n.textContent === 'Show photo coverage').onclick();
+  await tick();
+  await tick();
+  pick({ type: 'photo', name: rows[1].name });
+  await tick();
+  const btn = (cls) => root.find((n) => n.className === cls);
+  const where = () => btn('gev-photo-position').textContent;
+  assert.equal(where(), `${rows[1].name}: 1 of 3`, 'same area: 3 overlap');
+  assert.equal(btn('gev-photo-prev').disabled, true);
+  assert.equal(btn('gev-photo-next').disabled, false);
+  let last = shows.at(-1);
+  assert.equal(last.mode, 'overlay');
+  assert.equal(
+    last.image,
+    `/api/byrdit/coverage/${model}/thumbs/DJI_20261116100001_0001_D.jpg`,
+  );
+  assert.ok(last.pose, 'a real camera pose was built');
+
+  const look = btn('gev-photo-look');
+  assert.equal(look.textContent, 'Overlay');
+  assert.equal(look.getAttribute('aria-pressed'), 'false');
+  look.onclick();
+  assert.equal(look.textContent, 'Look through');
+  assert.equal(look.getAttribute('aria-pressed'), 'true');
+  assert.equal(shows.at(-1).mode, 'look');
+
+  // Next (nearest overlapping first): x=8, then x=16. Mode is kept.
+  btn('gev-photo-next').onclick();
+  await tick();
+  assert.equal(where(), `${rows[0].name}: 2 of 3`);
+  assert.equal(shows.at(-1).mode, 'look', 'Next keeps look-through');
+  assert.equal(btn('gev-photo-look').textContent, 'Look through');
+  btn('gev-photo-next').onclick();
+  await tick();
+  assert.equal(where(), `${rows[2].name}: 3 of 3`);
+  assert.equal(btn('gev-photo-next').disabled, true);
+  btn('gev-photo-prev').onclick();
+  await tick();
+  assert.equal(where(), `${rows[0].name}: 2 of 3`, 'same walk going back');
+
+  // Flight path: shooting order across the whole flight, far photo included.
+  const order = btn('gev-photo-order');
+  order.value = 'flight';
+  order.onchange();
+  assert.equal(where(), `${rows[0].name}: 2 of 4`);
+  btn('gev-photo-next').onclick();
+  await tick();
+  btn('gev-photo-next').onclick();
+  await tick();
+  assert.equal(where(), `${rows[3].name}: 4 of 4`);
+  assert.equal(btn('gev-photo-order').value, 'flight', 'order kept');
+
+  // Back to overlay: the photo view is asked to leave look-through.
+  btn('gev-photo-look').onclick();
+  assert.equal(shows.at(-1).mode, 'overlay');
+
+  // Turning coverage off clears the photo (camera back) and resets the mode.
+  const before = clears;
+  root.find((n) => n.textContent === 'Hide photo coverage').onclick();
+  assert.ok(clears > before, 'cleared on close');
+  detach();
+  assert.equal(destroyed, 1, 'destroyed on teardown');
+});
+
+test('photo without a usable pose or thumbnail shows no look-through tools', async () => {
+  const doc = fakeDocument(),
+    root = doc.createElement('div');
+  const fetchImpl = async (url) => {
+    if (url.endsWith('/model.json'))
+      return ok({ id: model, origin: { lat: 0, lon: 0 }, ground_z: 0 });
+    if (url.endsWith('/photos.json')) return ok({ model, photos });
+    if (url.endsWith('/cells.json')) return ok(cells);
+    return ok([]);
+  };
+  let pick;
+  const shows = [];
+  const detach = attachCoveragePanel({
+    doc,
+    container: root,
+    viewer: {},
+    fetchImpl,
+    createLayer: async (x) => {
+      pick = x.onPick;
+      return { destroy() {}, heightOf: () => 100 };
+    },
+    makePhotoView: () => ({
+      show: (a) => shows.push(a),
+      clear() {},
+      destroy() {},
+    }),
+  });
+  root.find((n) => n.textContent === 'Show photo coverage').onclick();
+  await tick();
+  await tick();
+  // The fixture photo has no fwd vector: no pose, so no tools, no drawing.
+  pick({ type: 'photo', name: 'p.jpg' });
+  await tick();
+  assert(root.textContent.includes('p.jpg'));
+  assert.equal(
+    root.find((n) => n.className === 'gev-photo-nav'),
+    null,
+  );
+  assert.equal(shows.length, 0);
   detach();
 });

@@ -215,10 +215,7 @@ test('panel: a splat row hides its opacity slider and canopy cut', () => {
 
 test('panel: a model.splat block also hides the controls; an ODM row keeps both', () => {
   const fromModel = rowOf(panelFor(row3d({ model: { splat: true } })));
-  assert.equal(
-    fromModel.find((n) => n.attrs.type === 'range')[0].hidden,
-    true,
-  );
+  assert.equal(fromModel.find((n) => n.attrs.type === 'range')[0].hidden, true);
   assert.equal(
     fromModel.find((n) => /gev-ov-cut/.test(n.className))[0].hidden,
     true,
@@ -235,4 +232,59 @@ test('panel: a model.splat block also hides the controls; an ODM row keeps both'
 
   const falseFlag = rowOf(panelFor(row3d({ splat: false })));
   assert.equal(falseFlag.find((n) => n.attrs.type === 'range').length, 1);
+});
+
+test('panel: a splat row has 0.5x / 1x / 2x / 4x detail buttons showing the active one; a mesh row has none', () => {
+  const calls = [];
+  const panel = createOverlaysPanel({
+    container: new Node('div'),
+    doc: fakeDoc(),
+    state: {
+      layers: [
+        row3d({ splat: true, detail: 2 }),
+        row3d({ id: ODM.id, name: ODM.name }),
+      ],
+    },
+    onEnabled() {},
+    onOpacity() {},
+    onCanopy() {},
+    onPhone() {},
+    onDetail: (id, factor) => calls.push([id, factor]),
+  });
+  const rows = panel.element.find((n) => n.attrs['data-overlay']);
+  const splatRow = rows.find((r) => r.attrs['data-overlay'] === SPLAT.id);
+  const odmRow = rows.find((r) => r.attrs['data-overlay'] === ODM.id);
+  const group = splatRow.find((n) => /gev-ov-detail/.test(n.className))[0];
+  assert.ok(group, 'detail group on the splat row');
+  assert.equal(group.hidden, undefined, 'the detail group shows');
+  assert.equal(group.attrs['aria-label'], 'Splat detail');
+  const chips = group.children;
+  assert.deepEqual(
+    chips.map((c) => c.textContent),
+    ['0.5x', '1x', '2x', '4x'],
+  );
+  assert.deepEqual(
+    chips.map((c) => c.attrs['aria-pressed']),
+    ['false', 'false', 'true', 'false'],
+  );
+  chips[3].listeners.click();
+  assert.deepEqual(calls, [[SPLAT.id, 4]]);
+  panel.update({
+    layers: [
+      row3d({ splat: true, detail: 4 }),
+      row3d({ id: ODM.id, name: ODM.name }),
+    ],
+  });
+  assert.deepEqual(
+    group.children.map((c) => c.attrs['aria-pressed']),
+    ['false', 'false', 'false', 'true'],
+    'the active button follows the state',
+  );
+  group.children[0].listeners.click();
+  assert.deepEqual(calls.at(-1), [SPLAT.id, 0.5]);
+  assert.equal(
+    odmRow.find((n) => /gev-ov-detail/.test(n.className)).length,
+    0,
+    'an ODM mesh row keeps only its canopy chips',
+  );
 });

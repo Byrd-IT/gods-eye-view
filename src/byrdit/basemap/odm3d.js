@@ -19,6 +19,7 @@
  */
 
 import { createOdmRequestGateResource } from './odmRequestGate.js';
+import { detailError, normalizeDetailFactor } from './splatDetail.js';
 
 export const FT_TO_M = 0.3048;
 const MIB = 1024 * 1024;
@@ -256,6 +257,11 @@ export class Odm3dLayer {
     this.alignedM = 0;
     this.cutFt = null;
     this.opacity = 1;
+    // Splat detail (budget) factor: the screen space error the layer would
+    // use is divided by it (1 = unchanged, 2 = sharper, 0.5 = coarser).
+    this.detailFactor = 1;
+    /** The screen space error before the detail factor, once built. */
+    this._baseError = null;
     this.destroyed = false;
     this._loading = null;
     /** Phone pressure: queued work, heap ratio, loaded tiles + the gate. */
@@ -398,9 +404,9 @@ export class Odm3dLayer {
         const tileset = await Cesium.Cesium3DTileset.fromUrl(tilesetUrl, {
           // Photo meshes are heavy: stay coarse until the camera is close.
           // A phone starts even coarser and refines down after settling.
-          maximumScreenSpaceError: this.phoneActive
-            ? this.phoneLimits.initialError
-            : DESKTOP_SSE,
+          maximumScreenSpaceError: this._errorFor(
+            this.phoneActive ? this.phoneLimits.initialError : DESKTOP_SSE,
+          ),
           // Explicit both ways: `undefined` would silently adopt Cesium's
           // built-in 512 MiB + 512 MiB defaults and change the desktop budget.
           cacheBytes: this.phoneActive
@@ -416,6 +422,9 @@ export class Odm3dLayer {
           return;
         }
         this.tileset = tileset;
+        this._baseError = this.phoneActive
+          ? this.phoneLimits.initialError
+          : DESKTOP_SSE;
         viewer.scene.primitives.add(tileset);
         // GEV draws on demand (requestRenderMode): tile decoding only moves
         // when frames are drawn, so keep frames coming while tiles are
@@ -661,11 +670,13 @@ export class Odm3dLayer {
   _refine() {
     const tileset = this.tileset;
     if (!tileset || !this.phoneActive) return false;
-    if (tileset.maximumScreenSpaceError === this.phoneLimits.phoneFineError) {
+    if (
+      tileset.maximumScreenSpaceError ===
+      this._errorFor(this.phoneLimits.phoneFineError)
+    ) {
       return false;
     }
-    tileset.maximumScreenSpaceError = this.phoneLimits.phoneFineError;
-    this.viewer.scene.requestRender?.();
+    this._setError(this.phoneLimits.phoneFineError);
     return true;
   }
 
@@ -720,9 +731,9 @@ export class Odm3dLayer {
         this.load();
         return;
       }
-      this.tileset.maximumScreenSpaceError = on
-        ? this.phoneLimits.initialError
-        : this.phoneLimits.fineError;
+      this._setError(
+        on ? this.phoneLimits.initialError : this.phoneLimits.fineError,
+      );
       if (on && this.status === 'ready') this._pump();
       this._syncShow();
     }
@@ -774,6 +785,34 @@ export class Odm3dLayer {
       new Cesium.Cartesian3(),
     );
     this.tileset.modelMatrix = Cesium.Matrix4.fromTranslation(shift);
+  }
+
+  /** The screen space error for `base` at the current detail factor. */
+  _errorFor(base) {
+    return detailError(base, this.detailFactor);
+  }
+
+  /** Set the tileset's screen space error from its pre-detail value. */
+  _setError(base) {
+    this._baseError = base;
+    if (!this.tileset) return;
+    this.tileset.maximumScreenSpaceError = this._errorFor(base);
+    this.viewer.scene.requestRender?.();
+  }
+
+  /**
+   * Splat detail buttons (0.5x / 1x / 2x / 4x): divide whatever screen space
+   * error the layer runs at (desktop, phone coarse or phone fine) by the
+   * factor, now and on every later change. 1x is the plain behaviour.
+   */
+  setDetail(factor) {
+    const next = normalizeDetailFactor(factor);
+    if (next === this.detailFactor) return;
+    this.detailFactor = next;
+    if (this.destroyed || !this.tileset || this._baseError === null) return;
+    this._setError(this._baseError);
+    // On-demand rendering: keep frames coming while the new detail loads.
+    if (this.status === 'ready') this._pump();
   }
 
   setCut(cutFt) {
@@ -856,7 +895,7 @@ export class Odm3dLayer {
         if (this.status === 'ready') {
           this._refined = false;
           if (!this._pressed) {
-            tileset.maximumScreenSpaceError = this.phoneLimits.initialError;
+            this._setError(this.phoneLimits.initialError);
             this._pump();
           }
         }
