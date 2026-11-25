@@ -25,6 +25,7 @@ import {
   formatAcres,
   formatSavedDate,
   ringAcres,
+  ringBounds,
   shapeFromBox,
   shapeFromEdit,
   shapeFromRing,
@@ -286,9 +287,15 @@ export function attachSplatAreasPanel({
       reportRing: true,
       onRing: (ring) => {
         const shape = shapeFromRing(ring);
-        const acres = ringAcres(shape.ring);
-        if (acres > MAX_ACRES) {
-          say(errorText('too-large'), 'warn');
+        // The same side limits as a box (the corner editor checks them too).
+        const checked = validateAreaBox(ringBounds(shape.ring) ?? {});
+        if (!checked.ok) {
+          say(
+            checked.reason === 'degenerate'
+              ? errorText('too-small')
+              : t(checked.message),
+            'warn',
+          );
           return false;
         }
         acceptDraft(shape);
@@ -335,7 +342,7 @@ export function attachSplatAreasPanel({
       owner: EDIT_OWNER,
       documentRef: doc,
       onCommit: (id, shape) => commitEdit(id, shape),
-      onReject: (message) => say(message, 'warn'),
+      onReject: (message) => say(t(message), 'warn'),
       onChange: () => sync(),
       onActive: (active) => {
         if (active) {

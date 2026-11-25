@@ -341,7 +341,7 @@ test('free shape: polygon tool with its own owner, live acres from the ring, Fin
   assert.equal(create[1].shape.ring.length, 4);
 });
 
-test('a free shape over the acre limit is refused and drawing goes on', async () => {
+test('a free shape over the side limits (or too small) is refused and drawing goes on', async () => {
   const m = mount();
   await open(m);
   m.byText('Draw shape').click();
@@ -351,7 +351,14 @@ test('a free shape over the acre limit is refused and drawing goes on', async ()
     { lon: -94, lat: 33 },
   ];
   assert.equal(m.made.polygon.options.onRing(huge), false);
-  assert(m.root.textContent.includes('too large'));
+  assert(m.root.textContent.includes('3 km a side at most'));
+  const speck = [
+    { lon: -95, lat: 32 },
+    { lon: -94.99999, lat: 32 },
+    { lon: -94.99999, lat: 32.00001 },
+  ];
+  assert.equal(m.made.polygon.options.onRing(speck), false);
+  assert(m.root.textContent.includes('The area is too small'));
   const draft = m.root.find((n) => n.className === 'gev-splat-areas-draft');
   assert.equal(draft.hidden, true);
 });
@@ -425,6 +432,7 @@ test('show/hide, fly to, rename, delete with confirm', async () => {
 });
 
 test('edit corners: the drone plan corner tool, saved shape, revert on failure', async () => {
+  // (the real corner tool's rejections arrive as catalog keys; see below)
   const m = mount();
   await open(m);
   await drawAndSave(m, 'One');
@@ -461,6 +469,9 @@ test('edit corners: the drone plan corner tool, saved shape, revert on failure',
   assert.equal(remove.disabled, false);
   remove.click();
   assert.equal(edit.removed, true);
+  // The corner tool's own refusals are translated before they are shown.
+  edit.options.onReject('A polygon needs at least 3 corners', 'too-few-corners');
+  assert(m.root.textContent.includes('A polygon needs at least 3 corners'));
   m.byText('Done editing').click();
   assert.equal(edit.active, false);
   assert.equal(editRow.hidden, true);

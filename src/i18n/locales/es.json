@@ -5347,5 +5347,5 @@
   "The build areas could not be loaded": "No se pudieron cargar las áreas de splat",
   "Loading...": "Cargando...",
   "Drag a bigger box": "Arrastra un recuadro más grande",
-  "Box is too big for a build area (20 km a side at most)": "El recuadro es demasiado grande para un área de splat (20 km por lado como máximo)"
+  "Box is too big for a build area (3 km a side at most)": "El recuadro es demasiado grande para un área de splat (3 km por lado como máximo)"
 }

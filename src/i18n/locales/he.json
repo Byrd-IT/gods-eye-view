@@ -5347,5 +5347,5 @@
   "The build areas could not be loaded": "לא ניתן היה לטעון את אזורי splat",
   "Loading...": "טוען...",
   "Drag a bigger box": "גררו מלבן גדול יותר",
-  "Box is too big for a build area (20 km a side at most)": "המלבן גדול מדי לאזור splat (20 ק״מ לכל צלע לכל היותר)"
+  "Box is too big for a build area (3 km a side at most)": "המלבן גדול מדי לאזור splat (3 ק״מ לכל צלע לכל היותר)"
 }

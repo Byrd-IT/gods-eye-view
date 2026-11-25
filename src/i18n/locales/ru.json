@@ -5462,5 +5462,5 @@
   "The build areas could not be loaded": "Не удалось загрузить области сборки",
   "Loading...": "Загрузка...",
   "Drag a bigger box": "Растяните рамку больше",
-  "Box is too big for a build area (20 km a side at most)": "Рамка слишком велика для области сборки (не более 20 км по стороне)"
+  "Box is too big for a build area (3 km a side at most)": "Рамка слишком велика для области сборки (не более 3 км по стороне)"
 }

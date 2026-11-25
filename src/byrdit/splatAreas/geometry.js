@@ -16,10 +16,13 @@ import {
 } from '../dronePlan/geo.js';
 
 export const SQ_M_PER_ACRE = 4046.8564224;
-/** A box side below this many metres is a slip of the mouse, not an area. */
-export const MIN_BOX_SIDE_M = 5;
-/** The largest box side, metres: far bigger than any splat build. */
-export const MAX_BOX_SIDE_M = 20_000;
+/**
+ * Box side limits, metres. The same as the Drone Flight Plan's (its corner
+ * editor reshapes areas and holds them to these), so an area that can be
+ * drawn can also be edited.
+ */
+export const MIN_BOX_SIDE_M = 20;
+export const MAX_BOX_SIDE_M = 3000;
 /** The server refuses more than this; the panel says so before it asks. */
 export const MAX_ACRES = 50_000;
 export const MAX_NAME_LENGTH = 120;
@@ -159,7 +162,7 @@ export function validateAreaBox(box) {
     return {
       ok: false,
       reason: 'too-large',
-      message: msg('Box is too big for a build area (20 km a side at most)'),
+      message: msg('Box is too big for a build area (3 km a side at most)'),
     };
   }
   return { ok: true, box: normalized };
