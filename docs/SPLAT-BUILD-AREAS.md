@@ -117,7 +117,9 @@ permission is `403`, a missing area is `404`, and a full store is `409`.
 
 ## Reading it from a build tool
 
-Read `<root>/*.json`, skip the `deleted/` directory and any `*.tmp` file, and
+Read only the top-level `<root>/*.json` files. Ignore the `deleted/`
+subfolder (deleted areas, kept for the record, are never builds) and any
+`*.tmp` file, and
 check `schema === "gev-splat-area/1"` before using a document. Skip a file you
 cannot parse rather than failing the whole run. Read only; the build tool
 should never write to this directory.
