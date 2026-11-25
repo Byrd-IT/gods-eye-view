@@ -300,6 +300,11 @@
   margin-top: 10px;
 }
 
+/* The rows below are flex boxes; keep the hidden attribute winning. */
+.gev-splat-areas [hidden] {
+  display: none !important;
+}
+
 .gev-splat-areas-hint,
 .gev-splat-areas-signin,
 .gev-splat-areas-empty,
