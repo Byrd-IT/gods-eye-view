@@ -31,6 +31,7 @@ import { createBasemapHealthMonitor, loadBasemapHealth } from './health.js';
 import { cesiumViewerFor } from '../cesiumViewer.js';
 import { ensureMapLayersCard } from './mapLayersCard.js';
 import { attachCoveragePanel } from '../photoCoverage/panel.js';
+import { attachSplatAreasPanel } from '../splatAreas/panel.js';
 
 /**
  * Entry point used by src/app/scene.js (BASEMAP.md 4.3).
@@ -248,6 +249,16 @@ export async function openBasemap({
           })
         : null;
       if (detachCoverage) coverageCard.show();
+      // Splat build areas: a section of the same Map layers card, below
+      // Photo coverage. It only stores areas; it never starts a build.
+      const detachSplatAreas = coverageCard
+        ? attachSplatAreasPanel({
+            viewer,
+            sceneViewer,
+            container: coverageCard.body,
+            fetchImpl,
+          })
+        : null;
       const imageryVoice = createImageryVoice({
         getNaip: () => naip,
         getCatalog: () => config.naip,
@@ -277,6 +288,7 @@ export async function openBasemap({
           delete hookWindow.__gevOverlays;
         overlays?.();
         detachCoverage?.();
+        detachSplatAreas?.();
         coverageCard?.hide();
         naip?.();
         buildings?.();

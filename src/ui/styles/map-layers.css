@@ -293,3 +293,93 @@
   font-size: 0.85em;
   overflow-wrap: anywhere;
 }
+
+/* Splat build areas: draw, name and keep the places a splat should be built
+   from. Finger-sized buttons (the card is used on phones too). */
+.gev-splat-areas {
+  margin-top: 10px;
+}
+
+.gev-splat-areas-hint,
+.gev-splat-areas-signin,
+.gev-splat-areas-empty,
+.gev-splat-areas-meta {
+  font-size: 0.85em;
+  opacity: 0.85;
+  overflow-wrap: anywhere;
+}
+
+.gev-splat-areas > button,
+.gev-splat-areas-row,
+.gev-splat-areas-draft,
+.gev-splat-areas-actions,
+.gev-splat-areas-rename,
+.gev-splat-areas-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.gev-splat-areas button,
+.gev-splat-areas input[type='text'] {
+  min-height: 36px;
+  touch-action: manipulation;
+}
+
+.gev-splat-areas button[aria-pressed='true'] {
+  outline: 2px solid #ffbf1a;
+}
+
+.gev-splat-areas-draft label {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 100%;
+  gap: 4px;
+}
+
+.gev-splat-areas-live {
+  font-weight: 600;
+}
+
+.gev-splat-areas-live:empty,
+.gev-splat-areas-status:empty {
+  display: none;
+}
+
+.gev-splat-areas-status[data-tone='warn'] {
+  color: #ffb86c;
+}
+
+.gev-splat-areas-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
+.gev-splat-areas-item {
+  border-top: 1px solid rgb(255 255 255 / 15%);
+  padding: 6px 0;
+}
+
+.gev-splat-areas-show {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+}
+
+.gev-splat-areas-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.gev-splat-areas-confirm p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.gev-splat-areas-confirm .danger {
+  color: #ff5555;
+}
