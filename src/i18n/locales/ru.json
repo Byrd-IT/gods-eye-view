@@ -5446,7 +5446,7 @@
   "Click corners on the map. Click the first dot, press Enter or use Finish shape to close.": "Нажимайте на углы на карте. Нажмите на первую точку, нажмите Enter или выберите «Завершить фигуру».",
   "Drawing is not available here": "Рисование здесь недоступно",
   "Area {n}": "Область {n}",
-  "{acres} drawn. Name it and save": "Нарисовано {acres}. Введите название и сохраните",
+  "{acres} acres drawn. Name it and save": "Нарисовано {acres} акров. Введите название и сохраните",
   "Saving...": "Сохранение...",
   "Saved {name}": "Сохранено: {name}",
   "Deleted {name}": "Удалено: {name}",

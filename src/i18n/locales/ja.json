@@ -5101,7 +5101,7 @@
   "Click corners on the map. Click the first dot, press Enter or use Finish shape to close.": "地図上で角をクリックします。最初の点をクリックするか、Enter キーまたは「図形を完成」で閉じます。",
   "Drawing is not available here": "ここでは描画できません",
   "Area {n}": "エリア {n}",
-  "{acres} drawn. Name it and save": "{acres} を描画しました。名前を付けて保存してください",
+  "{acres} acres drawn. Name it and save": "{acres} エーカーを描画しました。名前を付けて保存してください",
   "Saving...": "保存中...",
   "Saved {name}": "{name} を保存しました",
   "Deleted {name}": "{name} を削除しました",

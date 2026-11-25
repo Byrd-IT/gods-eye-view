@@ -5101,7 +5101,7 @@
   "Click corners on the map. Click the first dot, press Enter or use Finish shape to close.": "在地图上点击各个顶点。点击第一个点、按 Enter 或使用“完成绘制”闭合。",
   "Drawing is not available here": "此处不支持绘制",
   "Area {n}": "区域 {n}",
-  "{acres} drawn. Name it and save": "已绘制 {acres}。请命名并保存",
+  "{acres} acres drawn. Name it and save": "已绘制 {acres} 英亩。请命名并保存",
   "Saving...": "正在保存...",
   "Saved {name}": "已保存 {name}",
   "Deleted {name}": "已删除 {name}",

@@ -5676,7 +5676,7 @@
   "Click corners on the map. Click the first dot, press Enter or use Finish shape to close.": "انقر على زوايا الخريطة. انقر على النقطة الأولى، واضغط Enter أو استخدم إنهاء الشكل للإغلاق.",
   "Drawing is not available here": "الرسم غير متاح هنا",
   "Area {n}": "منطقة {n}",
-  "{acres} drawn. Name it and save": "تم رسم {acres} فدان. سمّها واحفظها",
+  "{acres} acres drawn. Name it and save": "تم رسم {acres} فدان. سمّها واحفظها",
   "Saving...": "جارٍ الحفظ...",
   "Saved {name}": "تم حفظ {name}",
   "Deleted {name}": "تم حذف {name}",

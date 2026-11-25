@@ -5216,7 +5216,7 @@
   "Click corners on the map. Click the first dot, press Enter or use Finish shape to close.": "Klicka på hörn i kartan. Klicka på första punkten, tryck Enter eller använd Slutför form för att stänga.",
   "Drawing is not available here": "Ritning är inte tillgänglig här",
   "Area {n}": "Område {n}",
-  "{acres} drawn. Name it and save": "{acres} ritade. Namnge och spara",
+  "{acres} acres drawn. Name it and save": "{acres} acre ritade. Namnge och spara",
   "Saving...": "Sparar...",
   "Saved {name}": "Sparade {name}",
   "Deleted {name}": "Tog bort {name}",

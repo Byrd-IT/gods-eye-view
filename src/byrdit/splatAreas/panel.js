@@ -342,7 +342,17 @@ export function attachSplatAreasPanel({
       owner: EDIT_OWNER,
       documentRef: doc,
       onCommit: (id, shape) => commitEdit(id, shape),
-      onReject: (message) => say(t(message), 'warn'),
+      // The editor checks with the drone plan's limits (the same sizes) but
+      // words them for flying; say them as build-area limits instead.
+      onReject: (message, reason) =>
+        say(
+          reason === 'too-large'
+            ? t('Box is too big for a build area (3 km a side at most)')
+            : reason === 'degenerate'
+              ? errorText('too-small')
+              : t(message),
+          'warn',
+        ),
       onChange: () => sync(),
       onActive: (active) => {
         if (active) {
@@ -410,7 +420,9 @@ export function attachSplatAreasPanel({
     showLive(null);
     nameInput.value = defaultAreaName(areas, t('Area {n}'));
     say(
-      t('{acres} drawn. Name it and save', { acres: acresText(acres) }),
+      t('{acres} acres drawn. Name it and save', {
+        acres: formatAcres(acres, locale),
+      }),
       'info',
     );
     sync();

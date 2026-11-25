@@ -5331,7 +5331,7 @@
   "Click corners on the map. Click the first dot, press Enter or use Finish shape to close.": "Fai clic sugli angoli della mappa. Fai clic sul primo punto, premi Invio o usa Chiudi forma per chiudere.",
   "Drawing is not available here": "Il disegno non è disponibile qui",
   "Area {n}": "Zona {n}",
-  "{acres} drawn. Name it and save": "{acres} disegnati. Assegna un nome e salva",
+  "{acres} acres drawn. Name it and save": "{acres} acri disegnati. Assegna un nome e salva",
   "Saving...": "Salvataggio...",
   "Saved {name}": "Salvato: {name}",
   "Deleted {name}": "Eliminato: {name}",

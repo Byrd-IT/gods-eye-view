@@ -5216,7 +5216,7 @@
   "Click corners on the map. Click the first dot, press Enter or use Finish shape to close.": "Klicke auf die Ecken der Karte. Klicke auf den ersten Punkt, drücke Enter oder nutze Form abschließen zum Schließen.",
   "Drawing is not available here": "Zeichnen ist hier nicht verfügbar",
   "Area {n}": "Bereich {n}",
-  "{acres} drawn. Name it and save": "{acres} gezeichnet. Benennen und speichern",
+  "{acres} acres drawn. Name it and save": "{acres} Acres gezeichnet. Benennen und speichern",
   "Saving...": "Speichern...",
   "Saved {name}": "{name} gespeichert",
   "Deleted {name}": "{name} gelöscht",

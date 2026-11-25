@@ -513,7 +513,8 @@
     "3D",
     "KT",
     "Manual",
-    "{seconds} s"
+    "{seconds} s",
+    "{acres} acres"
   ],
   "fr": [
     "1 min/s",
@@ -778,7 +779,8 @@
     "{n} mm",
     "3D",
     "KT",
-    "{seconds} s"
+    "{seconds} s",
+    "{acres} acres"
   ],
   "it": [
     "1 min/s",
@@ -1309,7 +1311,8 @@
     "3D",
     "KT",
     "Manual",
-    "{seconds} s"
+    "{seconds} s",
+    "{acres} acres"
   ],
   "ru": [
     "1900–1945",

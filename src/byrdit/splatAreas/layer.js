@@ -61,15 +61,18 @@ export function areaDrawItems(areas, { draft = null } = {}) {
 export function flyDestination(ring) {
   const box = ringBounds(ring);
   if (!box) return null;
-  const width = box.east >= box.west ? box.east - box.west : 0;
+  // A ring across the antimeridian has west > east; its width wraps.
+  const width =
+    box.east >= box.west ? box.east - box.west : box.east + 360 - box.west;
   const height = box.north - box.south;
   const padLon = Math.max(width * FLY_MARGIN, 0.0005);
   const padLat = Math.max(height * FLY_MARGIN, 0.0005);
+  const wrap = (lon) => ((((lon + 180) % 360) + 360) % 360) - 180;
   return {
     rect: {
-      west: Math.max(-180, box.west - padLon),
+      west: box.east >= box.west ? Math.max(-180, box.west - padLon) : wrap(box.west - padLon),
       south: Math.max(-90, box.south - padLat),
-      east: Math.min(180, box.east + padLon),
+      east: box.east >= box.west ? Math.min(180, box.east + padLon) : wrap(box.east + padLon),
       north: Math.min(90, box.north + padLat),
     },
   };
