@@ -91,7 +91,9 @@ function expectedAcres(ring) {
 }
 
 async function boot({ trusted = '127.0.0.1', now, env = {} } = {}) {
-  const root = mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), 'gevsplat-'));
+  const root = mkdtempSync(
+    path.join(process.env.TMPDIR ?? tmpdir(), 'gevsplat-'),
+  );
   const store = createStore({ root, now });
   const handler = createSplatAreasHandler({
     store,
@@ -163,8 +165,11 @@ test('no identity: /me says no areas, everything else is 401', async () => {
     assert.deepEqual(me.json, { areas: false });
     assert.equal((await s.call('GET', '')).status, 401);
     assert.equal(
-      (await s.call('POST', '', { body: { name: 'x', shape: box(0, 0, 1, 1) } }))
-        .status,
+      (
+        await s.call('POST', '', {
+          body: { name: 'x', shape: box(0, 0, 1, 1) },
+        })
+      ).status,
       401,
     );
     assert.equal((await s.call('GET', '/sa_0000000000000000')).status, 401);
@@ -317,7 +322,10 @@ test('list is newest updated_at first', async () => {
     }
     const r = await s.call('GET', '', { user: 'bob' });
     assert.equal(r.status, 200);
-    assert.deepEqual(r.json.areas.map((a) => a.name), ['C', 'B', 'A']);
+    assert.deepEqual(
+      r.json.areas.map((a) => a.name),
+      ['C', 'B', 'A'],
+    );
   } finally {
     await s.close();
   }
@@ -334,7 +342,9 @@ test('get returns the stored area', async () => {
     const got = await s.call('GET', `/${id}`, { user: 'bob' });
     assert.equal(got.status, 200);
     assert.deepEqual(got.json.area, made.json.area);
-    const missing = await s.call('GET', '/sa_0000000000000000', { user: 'bob' });
+    const missing = await s.call('GET', '/sa_0000000000000000', {
+      user: 'bob',
+    });
     assert.equal(missing.status, 404);
     assert.equal(missing.json.error, 'not-found');
   } finally {
@@ -470,8 +480,14 @@ test('DELETE moves the file to deleted/ and it leaves the list', async () => {
     assert.ok(doc.deleted_at);
     assert.equal(doc.deleted_by, 'alice');
 
-    assert.deepEqual((await s.call('GET', '', { user: 'alice' })).json.areas, []);
-    assert.equal((await s.call('GET', `/${id}`, { user: 'alice' })).status, 404);
+    assert.deepEqual(
+      (await s.call('GET', '', { user: 'alice' })).json.areas,
+      [],
+    );
+    assert.equal(
+      (await s.call('GET', `/${id}`, { user: 'alice' })).status,
+      404,
+    );
   } finally {
     await s.close();
   }
@@ -500,10 +516,7 @@ test('bad ids and path traversal write nothing outside the root', async () => {
     ];
     for (const [method, p, body] of attempts) {
       const r = await s.call(method, p, { user: 'alice', body });
-      assert.ok(
-        [400, 404].includes(r.status),
-        `${method} ${p} -> ${r.status}`,
-      );
+      assert.ok([400, 404].includes(r.status), `${method} ${p} -> ${r.status}`);
       texts.push(r.text);
     }
     assert.deepEqual(
@@ -718,10 +731,7 @@ test('atomic writes leave no temp files; stale temps and garbage are handled', a
     assert.ok(!readdirSync(s.root).some((n) => n.endsWith('.tmp')));
 
     // A temp file from a crashed write, older than an hour, is swept on list.
-    const stale = path.join(
-      s.root,
-      'sa_0000000000000000.json.1.abcd.tmp',
-    );
+    const stale = path.join(s.root, 'sa_0000000000000000.json.1.abcd.tmp');
     writeFileSync(stale, 'partial');
     const old = new Date(Date.now() - 2 * 3_600_000);
     utimesSync(stale, old, old);
@@ -742,7 +752,10 @@ test('atomic writes leave no temp files; stale temps and garbage are handled', a
 
     const list = await s.call('GET', '', { user: 'alice' });
     assert.equal(list.status, 200);
-    assert.deepEqual(list.json.areas.map((a) => a.id), [id]);
+    assert.deepEqual(
+      list.json.areas.map((a) => a.id),
+      [id],
+    );
     assert.equal(existsSync(stale), false, 'stale temp file removed');
     assert.equal(existsSync(fresh), true, 'recent temp file kept');
     assert.ok(existsSync(path.join(s.root, 'sa_1111111111111111.json')));
@@ -782,7 +795,8 @@ test('malformed request target: ours is 400, others fall through', async () => {
     const out = await new Promise((resolve) => {
       const res = { statusCode: 0 };
       res.setHeader = () => {};
-      res.end = (text) => resolve({ code: res.statusCode, body: JSON.parse(text) });
+      res.end = (text) =>
+        resolve({ code: res.statusCode, body: JSON.parse(text) });
       s.handler({ method: 'GET', url: '/other%', headers: {} }, res, () =>
         resolve(null),
       );
@@ -801,7 +815,10 @@ test('unknown routes and methods answer JSON 404/405', async () => {
       body: { name: 'A', shape: box(-94.95, 32.6, -94.94, 32.61) },
     });
     const id = made.json.area.id;
-    assert.equal((await s.call('PUT', '', { user: 'alice', body: {} })).status, 405);
+    assert.equal(
+      (await s.call('PUT', '', { user: 'alice', body: {} })).status,
+      405,
+    );
     assert.equal(
       (await s.call('POST', `/${id}`, { user: 'alice', body: {} })).status,
       405,
