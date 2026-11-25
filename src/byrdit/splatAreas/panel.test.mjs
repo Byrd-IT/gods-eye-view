@@ -482,7 +482,10 @@ test('edit corners: the drone plan corner tool, saved shape, revert on failure',
   );
   assert(m.root.textContent.includes('A polygon needs at least 3 corners'));
   // The editor's flying-worded size limits are said as build-area limits.
-  edit.options.onReject('Box is too big to fly (3 km a side at most)', 'too-large');
+  edit.options.onReject(
+    'Box is too big to fly (3 km a side at most)',
+    'too-large',
+  );
   assert(m.root.textContent.includes('too big for a build area'));
   assert(!m.root.textContent.includes('to fly'));
   edit.options.onReject('Drag a bigger box', 'degenerate');
