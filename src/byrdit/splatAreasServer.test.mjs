@@ -831,3 +831,31 @@ test('unknown routes and methods answer JSON 404/405', async () => {
     await s.close();
   }
 });
+
+test('a new area never writes over an existing one with the same id', () => {
+  const root = mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), 'gevsplat-'));
+  try {
+    const ids = ['sa_aaaaaaaaaaaaaaaa', 'sa_aaaaaaaaaaaaaaaa', 'sa_bbbbbbbbbbbbbbbb'];
+    const store = createStore({ root, newId: () => ids.shift() });
+    const one = store.create('alice', {
+      name: 'One',
+      shape: box(-94.95, 32.6, -94.94, 32.61),
+    });
+    const two = store.create('alice', {
+      name: 'Two',
+      shape: box(-94.95, 32.6, -94.94, 32.61),
+    });
+    assert.equal(one.id, 'sa_aaaaaaaaaaaaaaaa');
+    assert.equal(two.id, 'sa_bbbbbbbbbbbbbbbb');
+    assert.equal(store.get(one.id).name, 'One');
+    // An id source that never finds a free id fails without writing.
+    const stuck = createStore({ root, newId: () => 'sa_aaaaaaaaaaaaaaaa' });
+    assert.throws(
+      () => stuck.create('alice', { name: 'X', shape: box(-94.95, 32.6, -94.94, 32.61) }),
+      { code: 'internal' },
+    );
+    assert.equal(store.list().length, 2);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -20,6 +20,7 @@ import {
   rmSync,
   statSync,
   writeSync,
+  existsSync,
 } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { homedir } from 'node:os';
@@ -232,6 +233,7 @@ function isArea(doc, id) {
 export function createStore({
   root = defaultRoot(),
   now = () => Date.now(),
+  newId = () => `sa_${randomBytes(8).toString('hex')}`,
 } = {}) {
   const base = path.resolve(root);
   const deletedDir = path.join(base, 'deleted');
@@ -340,7 +342,18 @@ export function createStore({
           409,
         );
       }
-      const id = `sa_${randomBytes(8).toString('hex')}`;
+      // 64 random bits; still, never write over an area that has the id.
+      let id = newId();
+      for (
+        let i = 0;
+        !AREA_ID.test(id) || existsSync(path.join(base, `${id}.json`));
+        i += 1
+      ) {
+        if (i >= 8) {
+          throw new LibraryError('internal', 'No free area id', 500);
+        }
+        id = newId();
+      }
       const time = iso(now());
       // The server owns the identity and the measurements; any client-sent
       // id/author/acres/created_at is ignored (unknown keys are dropped).

@@ -384,6 +384,23 @@ test('starting one tool stops the other; Cancel stops drawing', async () => {
   assert.equal(m.byText('Finish shape').parentNode.hidden, true);
 });
 
+test('closing the section drops the draft and any open question', async () => {
+  const m = mount();
+  await open(m);
+  await drawAndSave(m, 'One');
+  m.byText('Delete').click();
+  m.byText('Draw box').click();
+  m.made.box.options.onBox(BOX);
+  m.byText('Hide build areas').click();
+  await open(m);
+  assert.equal(
+    m.root.find((n) => n.className === 'gev-splat-areas-draft').hidden,
+    true,
+  );
+  assert.equal(m.byText('Yes, delete'), null);
+  assert.equal(m.client.calls.filter((c) => c[0] === 'create').length, 1);
+});
+
 test('discard drops the draft without a request', async () => {
   const m = mount();
   await open(m);
@@ -467,6 +484,23 @@ test('edit corners: the drone plan corner tool, saved shape, revert on failure',
   assert.equal(edit.started.length, 2);
   assert.equal(edit.started[1].box.north, 32.62);
   m.client.fail.delete('update');
+  // While a reshape is being saved, another one is refused, not raced.
+  let release;
+  const realUpdate = m.client.update;
+  m.client.update = (...args) =>
+    new Promise((resolve) => {
+      release = () => resolve(realUpdate.apply(m.client, args));
+    });
+  assert.equal(edit.options.onCommit(id, { kind: 'rect', box: bigger }), true);
+  assert.equal(
+    edit.options.onCommit(id, { kind: 'rect', box: evenBigger }),
+    false,
+  );
+  release();
+  await settle();
+  m.client.update = realUpdate;
+  assert.equal(edit.options.onCommit(id, { kind: 'rect', box: bigger }), true);
+  await settle();
   // Remove corner follows the tool's selection
   const remove = m.byText('Remove corner');
   assert.equal(remove.disabled, true);

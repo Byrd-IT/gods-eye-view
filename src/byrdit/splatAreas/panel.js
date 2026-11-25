@@ -481,6 +481,12 @@ export function attachSplatAreasPanel({
     const area = areas.find((a) => a.id === id);
     const shape = shapeFromEdit(editedShape);
     if (!area || !shape) return false;
+    // One save at a time: a reshape while the last one is still being
+    // saved is refused (the tool puts the shape back) instead of racing it.
+    if (busy) {
+      say(t('Saving...'));
+      return false;
+    }
     const acres = ringAcres(shape.ring);
     if (acres < MIN_ACRES || acres > MAX_ACRES) {
       say(errorText(acres < MIN_ACRES ? 'too-small' : 'too-large'), 'warn');
@@ -493,9 +499,13 @@ export function attachSplatAreasPanel({
         ? { ...a, shape: { ...shape, kind: a.shape.kind }, acres }
         : a,
     );
+    busy = true;
     sync();
     client
       .update(id, { shape: { ...shape, kind: before.shape.kind } })
+      .finally(() => {
+        busy = false;
+      })
       .then((saved) => {
         if (detached) return;
         if (saved?.id === id)
@@ -718,6 +728,11 @@ export function attachSplatAreasPanel({
     shown = false;
     drawing = null;
     editing = null;
+    // Closing the section drops an unsaved area and any open rename or
+    // delete question; they are not shown on the map once it is closed.
+    draft = null;
+    renaming = null;
+    confirming = null;
     liveRing = null;
     showLive(null);
     loadEpoch += 1;
