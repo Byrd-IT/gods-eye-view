@@ -67,6 +67,9 @@ export function attachCoveragePanel({
     // The same-area walk, kept while the user steps along it so the
     // position on screen stays put.
     areaWalk = null;
+  // The coverage layer's terrain anchor, kept between redraws of one model
+  // so a redraw (a Previous / Next step) needs no terrain request.
+  const terrainCache = new Map();
   const section = doc.createElement('section');
   section.className = 'gev-photo-coverage';
   const heading = doc.createElement('h3');
@@ -210,6 +213,9 @@ export function attachCoveragePanel({
     selected = { type: 'photo', name: s.photos[target].name };
     multi = [];
     multiStatus.textContent = '0 selected';
+    // Same model and terrain: put the photo (and, looking through, the
+    // camera) at the new pose now, not after the layer is redrawn.
+    applyPhotoView();
     update(store.snapshot());
   }
   /** Overlay / Look through toggle, Previous / Next, order and position. */
@@ -476,6 +482,7 @@ export function attachCoveragePanel({
       const next = await createLayer({
         viewer,
         state: s,
+        terrainCache,
         onPick: (p) => {
           selected = p;
           multi = [];
@@ -508,6 +515,8 @@ export function attachCoveragePanel({
     photoView?.clear();
     viewMode = 'overlay';
     areaWalk = null;
+    // A new model (or a reopen) asks the terrain again.
+    terrainCache.clear();
   }
   async function load() {
     resetPhotoView();

@@ -23,6 +23,8 @@ const photo = (name, extra = {}) => ({
   x: 0,
   y: 0,
   z: 10,
+  lat: 32.6,
+  lon: -94.9,
   fwd: [0, 0, -1],
   ...extra,
 });
@@ -50,6 +52,11 @@ test('navigable accepts only placed photos with a full pose', () => {
   assert.equal(navigable(photo('a.JPG', { z: '1' })), false);
   assert.equal(navigable(photo('a.JPG', { fwd: [0, 0] })), false);
   assert.equal(navigable(photo('a.JPG', { fwd: [0, 0, Infinity] })), false);
+  // No usable place on the globe: no tools (the pose could not be drawn).
+  assert.equal(navigable(photo('a.JPG', { lat: undefined })), false);
+  assert.equal(navigable(photo('a.JPG', { lon: NaN })), false);
+  assert.equal(navigable(photo('a.JPG', { lat: 91 })), false);
+  assert.equal(navigable(photo('a.JPG', { lon: -181 })), false);
   assert.equal(navigable(null), false);
   assert.equal(navigable(undefined), false);
 });

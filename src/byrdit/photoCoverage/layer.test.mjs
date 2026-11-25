@@ -291,3 +291,21 @@ test('clicks route photo, direction and footprint hits and ignore foreign sets',
   h.click(null);
   assert.deepEqual(picks, Array(3).fill({ type: 'photo', name: 'p.jpg' }));
 });
+
+test('a terrain cache from the caller is filled once and reused', async () => {
+  const h = harness();
+  const terrainCache = new Map();
+  const a = await h.make(state, { terrainCache });
+  a.destroy();
+  assert.equal(h.sampled.length, 1);
+  assert.equal(terrainCache.get('0,0'), 100);
+  const b = await h.make(state, { terrainCache });
+  // The redraw asked nothing and placed the camera at the same height.
+  assert.equal(h.sampled.length, 1);
+  const pts = h.draw.set('photo-coverage-cameras').items;
+  assert.deepEqual(pts.get('photo:p.jpg').pos, fromDegrees(0, 0, 115));
+  b.destroy();
+  // Without a cache every draw asks again (the old behaviour).
+  await h.make(state);
+  assert.equal(h.sampled.length, 2);
+});

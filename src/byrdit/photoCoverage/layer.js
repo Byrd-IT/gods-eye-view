@@ -30,6 +30,7 @@ export async function createCoverageLayer({
   query,
   input,
   heights,
+  terrainCache,
 }) {
   if (!viewer || !state) throw new Error('Coverage map unavailable');
   try {
@@ -84,7 +85,16 @@ export async function createCoverageLayer({
     // at the model origin; sampling at each camera would add terrain slope twice.
     const origin = modelLatLon(state.meta.origin, 0, 0);
     let terrainHeight = null;
-    if (positions.length || gpsOnly.length) {
+    // The caller may keep the anchor between redraws of one model (a Map
+    // it clears when the model changes): a redraw then needs no terrain
+    // request and lands at once.
+    const anchorKey = `${origin.lon},${origin.lat}`;
+    if (
+      (positions.length || gpsOnly.length) &&
+      Number.isFinite(terrainCache?.get(anchorKey))
+    ) {
+      terrainHeight = terrainCache.get(anchorKey);
+    } else if (positions.length || gpsOnly.length) {
       let terrain;
       try {
         terrain = await heights.batch([{ lon: origin.lon, lat: origin.lat }], {
@@ -97,6 +107,7 @@ export async function createCoverageLayer({
       if (terrain?.length !== 1 || !Number.isFinite(terrain[0]))
         throw new Error('Terrain height unavailable');
       terrainHeight = terrain[0];
+      terrainCache?.set(anchorKey, terrainHeight);
     }
     const heightOf = (z) => modelHeight(z, state.meta.ground_z, terrainHeight);
     const byCell = new Map(state.cells.k.map((k, i) => [k, state.counts[i]]));

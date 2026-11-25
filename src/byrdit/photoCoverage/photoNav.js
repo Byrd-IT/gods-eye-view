@@ -20,6 +20,16 @@ export function navigable(photo) {
   ) {
     return false;
   }
+  // The pose is placed on the globe from lat/lon: without them the tools
+  // would show but nothing could be drawn.
+  if (
+    !isFiniteNumber(photo.lat) ||
+    !isFiniteNumber(photo.lon) ||
+    Math.abs(photo.lat) > 90 ||
+    Math.abs(photo.lon) > 180
+  ) {
+    return false;
+  }
   return (
     Array.isArray(photo.fwd) &&
     photo.fwd.length === 3 &&

@@ -345,8 +345,10 @@ test('selected photo: Overlay / Look through toggle, Previous / Next in Same are
     return ok([]);
   };
   let pick;
+  const caches = new Set();
   const createLayer = async (x) => {
     pick = x.onPick;
+    caches.add(x.terrainCache);
     return { destroy() {}, heightOf: (z) => 100 + z };
   };
   const shows = [];
@@ -398,8 +400,15 @@ test('selected photo: Overlay / Look through toggle, Previous / Next in Same are
   assert.equal(look.getAttribute('aria-pressed'), 'true');
   assert.equal(shows.at(-1).mode, 'look');
 
-  // Next (nearest overlapping first): x=8, then x=16. Mode is kept.
+  // Next (nearest overlapping first): x=8, then x=16. Mode is kept, and
+  // the new pose is shown at once, before the layer is redrawn.
   btn('gev-photo-next').onclick();
+  assert.equal(
+    shows.at(-1).image,
+    `/api/byrdit/coverage/${model}/thumbs/DJI_20261116100002_0002_D.jpg`,
+    'Next moves the photo view without waiting for the redraw',
+  );
+  assert.equal(shows.at(-1).mode, 'look');
   await tick();
   assert.equal(where(), `${rows[0].name}: 2 of 3`);
   assert.equal(shows.at(-1).mode, 'look', 'Next keeps look-through');
@@ -411,6 +420,9 @@ test('selected photo: Overlay / Look through toggle, Previous / Next in Same are
   btn('gev-photo-prev').onclick();
   await tick();
   assert.equal(where(), `${rows[0].name}: 2 of 3`, 'same walk going back');
+  // Every redraw of this model got the panel's one terrain cache.
+  assert.equal(caches.size, 1);
+  assert.ok([...caches][0] instanceof Map);
 
   // Flight path: shooting order across the whole flight, far photo included.
   const order = btn('gev-photo-order');
