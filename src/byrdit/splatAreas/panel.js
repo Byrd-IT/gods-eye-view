@@ -470,7 +470,9 @@ export function attachSplatAreasPanel({
     const before = area;
     // Shown at once; the server's copy replaces it when it answers.
     areas = areas.map((a) =>
-      a.id === id ? { ...a, shape: { ...shape, kind: a.shape.kind }, acres } : a,
+      a.id === id
+        ? { ...a, shape: { ...shape, kind: a.shape.kind }, acres }
+        : a,
     );
     sync();
     client
@@ -556,7 +558,10 @@ export function attachSplatAreasPanel({
     const check = el('input', '', showLabel);
     check.type = 'checkbox';
     check.checked = !hidden.has(area.id);
-    check.setAttribute('aria-label', t('Show {name} on the map', { name: area.name }));
+    check.setAttribute(
+      'aria-label',
+      t('Show {name} on the map', { name: area.name }),
+    );
     check.addEventListener('change', () => {
       if (check.checked) hidden.delete(area.id);
       else hidden.add(area.id);

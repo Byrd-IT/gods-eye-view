@@ -369,7 +369,10 @@ export function createStore({
         updated_at: iso(now()),
         updated_by: user,
       };
-      atomicWrite(path.join(base, `${id}.json`), JSON.stringify(updated, null, 1));
+      atomicWrite(
+        path.join(base, `${id}.json`),
+        JSON.stringify(updated, null, 1),
+      );
       return updated;
     },
 
