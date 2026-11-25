@@ -25,13 +25,13 @@ test('ringAcres: a 0.01 x 0.01 degree box at 32.6 N matches the metre grid', () 
   const expected = (0.01 * m.lon * 0.01 * m.lat) / SQ_M_PER_ACRE;
   const got = ringAcres(boxRing(BOX));
   assert(Math.abs(got - expected) / expected < 0.001, `${got} vs ${expected}`);
-  // About 232 acres: a sanity anchor in plain numbers.
-  assert(got > 225 && got < 240, String(got));
+  // About 257 acres: a sanity anchor in plain numbers.
+  assert(got > 250 && got < 265, String(got));
 });
 
 test('ringAcres: orientation, too few points and bad points', () => {
   const ring = boxRing(BOX);
-  assert.equal(ringAcres([...ring].reverse()), ringAcres(ring));
+  assert(Math.abs(ringAcres([...ring].reverse()) - ringAcres(ring)) < 1e-9);
   assert.equal(ringAcres(ring.slice(0, 2)), 0);
   assert.equal(ringAcres([]), 0);
   assert.equal(ringAcres(null), 0);

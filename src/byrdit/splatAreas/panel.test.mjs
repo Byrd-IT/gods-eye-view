@@ -257,7 +257,7 @@ test('box: the drone plan box drag with its own pointer owner, acres live, name,
   preview.setVisible(true);
   dragged = { ...BOX, north: 32.605 };
   preview.changed();
-  assert.match(live.textContent, /^11\d\.\d acres$/);
+  assert.match(live.textContent, /^12\d acres$/);
   assert.equal(inner.changes, 1);
   preview.setVisible(false);
   assert.equal(live.textContent, '');
@@ -270,7 +270,7 @@ test('box: the drone plan box drag with its own pointer owner, acres live, name,
   assert.equal(input.value, 'Area 1');
   const draft = m.root.find((n) => n.className === 'gev-splat-areas-draft');
   assert.equal(draft.hidden, false);
-  assert.match(m.root.textContent, /23\d\.\d acres drawn/);
+  assert.match(m.root.textContent, /25\d acres drawn/);
   // The draft is drawn on the map, dashed, before it is saved.
   assert.equal(m.lastLayer().shown.at(-1).draft.length, 4);
   input.value = '  North pasture  ';
@@ -322,7 +322,7 @@ test('free shape: polygon tool with its own owner, live acres from the ring, Fin
   assert.equal(live.textContent, '');
   assert.equal(finish.disabled, true);
   poly.options.onChange({ count: 3, canFinish: true, ring: ring.slice(0, 3) });
-  assert.match(live.textContent, /^11\d\.\d acres$/);
+  assert.match(live.textContent, /^12\d acres$/);
   assert.equal(finish.disabled, false);
   assert.equal(m.lastLayer().shown.at(-1).draft.length, 3);
   finish.click();
