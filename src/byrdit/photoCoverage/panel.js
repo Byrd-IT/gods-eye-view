@@ -70,6 +70,8 @@ export function attachCoveragePanel({
   // The coverage layer's terrain anchor, kept between redraws of one model
   // so a redraw (a Previous / Next step) needs no terrain request.
   const terrainCache = new Map();
+  // The last coverage layer's height function (same model), see applyPhotoView.
+  let lastHeightOf = null;
   const section = doc.createElement('section');
   section.className = 'gev-photo-coverage';
   const heading = doc.createElement('h3');
@@ -292,9 +294,13 @@ export function attachCoveragePanel({
         ? s.photos.find((x) => x.name === selected.name)
         : null;
     const image = p ? thumbUrl(s.model, p) : '';
+    // While the layer is being redrawn (layer null) the last one's heights
+    // still hold for this model, so look-through is not dropped mid-step.
+    if (layer?.heightOf) lastHeightOf = layer.heightOf.bind(layer);
+    const heightOf = lastHeightOf;
     const pose =
-      p && image && navigable(p) && layer?.heightOf
-        ? photoCameraPose(p, layer.heightOf(p.z))
+      p && image && navigable(p) && heightOf
+        ? photoCameraPose(p, heightOf(p.z))
         : null;
     if (!pose) {
       if (!p) viewMode = 'overlay';
@@ -517,6 +523,7 @@ export function attachCoveragePanel({
     areaWalk = null;
     // A new model (or a reopen) asks the terrain again.
     terrainCache.clear();
+    lastHeightOf = null;
   }
   async function load() {
     resetPhotoView();

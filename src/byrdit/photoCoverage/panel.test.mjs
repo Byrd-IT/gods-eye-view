@@ -409,6 +409,13 @@ test('selected photo: Overlay / Look through toggle, Previous / Next in Same are
     'Next moves the photo view without waiting for the redraw',
   );
   assert.equal(shows.at(-1).mode, 'look');
+  // Look through toggled twice while the layer is being redrawn: the
+  // view stays drawn (no clear) because the last heights still hold.
+  const clearsBefore = clears;
+  btn('gev-photo-look').onclick();
+  btn('gev-photo-look').onclick();
+  assert.equal(clears, clearsBefore, 'no clear while the layer is redrawn');
+  assert.equal(shows.at(-1).mode, 'look');
   await tick();
   assert.equal(where(), `${rows[0].name}: 2 of 3`);
   assert.equal(shows.at(-1).mode, 'look', 'Next keeps look-through');

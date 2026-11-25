@@ -346,7 +346,9 @@ export function createStore({
       let id = newId();
       for (
         let i = 0;
-        !AREA_ID.test(id) || existsSync(path.join(base, `${id}.json`));
+        !AREA_ID.test(id) ||
+        existsSync(path.join(base, `${id}.json`)) ||
+        existsSync(path.join(deletedDir, `${id}.json`));
         i += 1
       ) {
         if (i >= 8) {

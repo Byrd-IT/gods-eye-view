@@ -854,6 +854,15 @@ test('a new area never writes over an existing one with the same id', () => {
     assert.equal(one.id, 'sa_aaaaaaaaaaaaaaaa');
     assert.equal(two.id, 'sa_bbbbbbbbbbbbbbbb');
     assert.equal(store.get(one.id).name, 'One');
+    // An id still kept under deleted/ is not handed out again either.
+    store.remove('alice', two.id);
+    const reuse = ['sa_bbbbbbbbbbbbbbbb', 'sa_cccccccccccccccc'];
+    const three = createStore({ root, newId: () => reuse.shift() }).create(
+      'alice',
+      { name: 'Three', shape: box(-94.95, 32.6, -94.94, 32.61) },
+    );
+    assert.equal(three.id, 'sa_cccccccccccccccc');
+    store.remove('alice', three.id);
     // An id source that never finds a free id fails without writing.
     const stuck = createStore({ root, newId: () => 'sa_aaaaaaaaaaaaaaaa' });
     assert.throws(
@@ -864,7 +873,7 @@ test('a new area never writes over an existing one with the same id', () => {
         }),
       { code: 'internal' },
     );
-    assert.equal(store.list().length, 2);
+    assert.equal(store.list().length, 1);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

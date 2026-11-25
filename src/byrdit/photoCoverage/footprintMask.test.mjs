@@ -104,7 +104,10 @@ test('a rising ray is blocked at its lowest point inside a wall', () => {
     ...state,
     cells: { ...grid, z: k.map((i) => (i % nx === 5 ? 10 : 0)) },
   };
-  assert.equal(footprintMask(noWall, 0).filter((i) => i % nx === 5).length, ny);
+  assert.equal(
+    footprintMask(noWall, 0).filter((i) => i % nx === 5).length,
+    ny,
+  );
 });
 
 test('missing cells.z fails closed instead of throwing', () => {
