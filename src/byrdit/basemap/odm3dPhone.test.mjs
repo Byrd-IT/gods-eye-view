@@ -1436,3 +1436,21 @@ test('detail: a mesh layer never given a factor runs exactly as before', async (
   assert.equal(layer.detailFactor, 1);
   layer.destroy();
 });
+
+test('detail: a factor set while the tileset is still loading applies when it lands', async () => {
+  const f = fake();
+  const { timers } = timersOf();
+  const layer = new Odm3dLayer({
+    Cesium: f.Cesium,
+    viewer: f.viewer,
+    entry: entry3d(),
+    phoneMode: false,
+    timers,
+    sampleTerrain: null,
+  });
+  const loading = layer.load();
+  layer.setDetail(4);
+  await loading;
+  assert.equal(f.calls.added[0].maximumScreenSpaceError, DESKTOP_SSE / 4);
+  layer.destroy();
+});

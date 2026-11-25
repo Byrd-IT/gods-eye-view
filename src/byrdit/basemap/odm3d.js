@@ -425,6 +425,8 @@ export class Odm3dLayer {
         this._baseError = this.phoneActive
           ? this.phoneLimits.initialError
           : DESKTOP_SSE;
+        // A detail change while the tileset was being fetched: apply it now.
+        tileset.maximumScreenSpaceError = this._errorFor(this._baseError);
         viewer.scene.primitives.add(tileset);
         // GEV draws on demand (requestRenderMode): tile decoding only moves
         // when frames are drawn, so keep frames coming while tiles are
