@@ -746,6 +746,12 @@ test('atomic writes leave no temp files; stale temps and garbage are handled', a
     assert.equal(existsSync(stale), false, 'stale temp file removed');
     assert.equal(existsSync(fresh), true, 'recent temp file kept');
     assert.ok(existsSync(path.join(s.root, 'sa_1111111111111111.json')));
+    // Reading one of those files directly is a plain 404, not a 500.
+    for (const bad of ['sa_1111111111111111', 'sa_2222222222222222']) {
+      const one = await s.call('GET', `/${bad}`, { user: 'alice' });
+      assert.equal(one.status, 404);
+      assert.equal(one.json.error, 'not-found');
+    }
   } finally {
     await s.close();
   }

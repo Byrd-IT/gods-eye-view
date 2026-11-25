@@ -250,7 +250,9 @@ export function createStore({
     try {
       doc = readJson(file);
     } catch (error) {
-      if (error?.code === 'ENOENT') {
+      // A missing file, or one that is not JSON (a hand edit gone wrong),
+      // is no area; the list skips the same files.
+      if (error?.code === 'ENOENT' || error instanceof SyntaxError) {
         throw new LibraryError('not-found', 'No such area', 404);
       }
       throw error;
