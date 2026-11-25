@@ -15,6 +15,7 @@ import { featureFlagsHtmlPlugins } from '../byrdit/featureFlags.js';
 import { planLibraryPlugins } from '../byrdit/planLibrary/api.js';
 import { surfacePlugins } from '../byrdit/surfaces/api.js';
 import { coveragePlugins } from '../byrdit/coverage/api.js';
+import { splatAreasPlugins } from '../byrdit/splatAreas/api.js';
 import { unwatchedRuntimeDirsPlugin } from './unwatched-cache.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -34,6 +35,7 @@ export function standaloneConfig(
       ...planLibraryPlugins(),
       ...surfacePlugins(),
       ...coveragePlugins(),
+      ...splatAreasPlugins(),
       ...historyPlugins(),
       ...basemapPlugins(),
       ...waybackPlugins(),
