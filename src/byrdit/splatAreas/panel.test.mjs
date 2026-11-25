@@ -18,7 +18,9 @@ const settle = async () => {
 };
 
 /** An in-memory stand-in for the server, with the same answers. */
-function fakeClient({ me = { areas: true, user: 'byrdit', admin: false } } = {}) {
+function fakeClient({
+  me = { areas: true, user: 'byrdit', admin: false },
+} = {}) {
   let n = 0;
   const calls = [];
   const store = new Map();
@@ -216,7 +218,9 @@ test('no request before the section is opened; it says saving is not a build', a
   assert.equal(m.client.calls.length, 0);
   assert.equal(m.layers.length, 0);
   assert(m.root.textContent.includes('Saving an area never starts a build'));
-  const controls = m.root.find((n) => n.className === 'gev-splat-areas-controls');
+  const controls = m.root.find(
+    (n) => n.className === 'gev-splat-areas-controls',
+  );
   assert.equal(controls.hidden, true);
   await open(m);
   assert.deepEqual(
@@ -293,7 +297,9 @@ test('box: the drone plan box drag with its own pointer owner, acres live, name,
   assert(row.textContent.includes('acres'));
   assert(row.textContent.includes('byrdit'));
   assert(row.textContent.includes('2026'));
-  assert.deepEqual(m.lastLayer().shown.at(-1).ids, [row.getAttribute('data-area-id')]);
+  assert.deepEqual(m.lastLayer().shown.at(-1).ids, [
+    row.getAttribute('data-area-id'),
+  ]);
   assert.equal(m.lastLayer().shown.at(-1).draft, null);
 });
 
@@ -408,9 +414,7 @@ test('show/hide, fly to, rename, delete with confirm', async () => {
   assert.equal(m.lastLayer().flights.length, 1);
   // rename
   m.byText('Rename').click();
-  const input = row().find(
-    (n) => n.tagName === 'INPUT' && n.type === 'text',
-  );
+  const input = row().find((n) => n.tagName === 'INPUT' && n.type === 'text');
   assert.equal(input.value, 'One');
   input.value = 'Two';
   m.byText('Save').click();
@@ -470,7 +474,10 @@ test('edit corners: the drone plan corner tool, saved shape, revert on failure',
   remove.click();
   assert.equal(edit.removed, true);
   // The corner tool's own refusals are translated before they are shown.
-  edit.options.onReject('A polygon needs at least 3 corners', 'too-few-corners');
+  edit.options.onReject(
+    'A polygon needs at least 3 corners',
+    'too-few-corners',
+  );
   assert(m.root.textContent.includes('A polygon needs at least 3 corners'));
   m.byText('Done editing').click();
   assert.equal(edit.active, false);
@@ -478,7 +485,7 @@ test('edit corners: the drone plan corner tool, saved shape, revert on failure',
   assert.deepEqual(m.lastLayer().shown.at(-1).ids, [id]);
 });
 
-test('someone else\'s area is read-only; the admin may change it', async () => {
+test("someone else's area is read-only; the admin may change it", async () => {
   const client = fakeClient({ me: { areas: true, user: 'pat', admin: false } });
   client.store.set('sa_00000000000000aa', {
     id: 'sa_00000000000000aa',
@@ -494,8 +501,13 @@ test('someone else\'s area is read-only; the admin may change it', async () => {
   assert.equal(m.byText('Rename'), null);
   assert.equal(m.byText('Edit corners'), null);
   assert.equal(m.byText('Delete'), null);
-  const admin = fakeClient({ me: { areas: true, user: 'byrdit2', admin: true } });
-  admin.store.set('sa_00000000000000aa', client.store.get('sa_00000000000000aa'));
+  const admin = fakeClient({
+    me: { areas: true, user: 'byrdit2', admin: true },
+  });
+  admin.store.set(
+    'sa_00000000000000aa',
+    client.store.get('sa_00000000000000aa'),
+  );
   const a = mount({ client: admin });
   await open(a);
   assert.ok(a.byText('Delete'));
