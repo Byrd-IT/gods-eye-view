@@ -80,6 +80,15 @@ test('flyDestination frames the area with a margin; null without a ring', () => 
     { lon: 1.000001, lat: 1.000001 },
   ]);
   assert(tiny.rect.east - tiny.rect.west >= 0.001);
+  // Across the antimeridian the frame keeps west > east and is padded.
+  const across = flyDestination([
+    { lon: 179.99, lat: 0 },
+    { lon: -179.99, lat: 0 },
+    { lon: -179.99, lat: 0.02 },
+    { lon: 179.99, lat: 0.02 },
+  ]);
+  assert(across.rect.west > 179 && across.rect.west < 179.99);
+  assert(across.rect.east < -179 && across.rect.east > -179.99);
 });
 
 test('layer: draws through the ports, flies, and gives the sets back', () => {

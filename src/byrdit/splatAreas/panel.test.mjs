@@ -277,6 +277,8 @@ test('box: the drone plan box drag with its own pointer owner, acres live, name,
   const draft = m.root.find((n) => n.className === 'gev-splat-areas-draft');
   assert.equal(draft.hidden, false);
   assert.match(m.root.textContent, /25\d acres drawn/);
+  // The unit is said once (the number goes into the sentence bare).
+  assert.doesNotMatch(m.root.textContent, /acres acres/);
   // The draft is drawn on the map, dashed, before it is saved.
   assert.equal(m.lastLayer().shown.at(-1).draft.length, 4);
   input.value = '  North pasture  ';
@@ -479,6 +481,12 @@ test('edit corners: the drone plan corner tool, saved shape, revert on failure',
     'too-few-corners',
   );
   assert(m.root.textContent.includes('A polygon needs at least 3 corners'));
+  // The editor's flying-worded size limits are said as build-area limits.
+  edit.options.onReject('Box is too big to fly (3 km a side at most)', 'too-large');
+  assert(m.root.textContent.includes('too big for a build area'));
+  assert(!m.root.textContent.includes('to fly'));
+  edit.options.onReject('Drag a bigger box', 'degenerate');
+  assert(m.root.textContent.includes('The area is too small'));
   m.byText('Done editing').click();
   assert.equal(edit.active, false);
   assert.equal(editRow.hidden, true);
