@@ -4,6 +4,12 @@ A "splat build area" is a named patch of ground the owner marked on the map as
 a place he wants a 3D Gaussian splat built from. Each area is a box or a
 polygon drawn in the browser and saved by the map UI.
 
+In God's Eye View the tool is the **Splat build areas** section of the Map
+layers card in the right-side menu: Draw box or Draw shape, read the size in
+acres while drawing, name it, Save. Saved areas are listed with name, acres,
+date and who saved them, and each can be shown or hidden, flown to, renamed,
+reshaped (Edit corners) or deleted after a confirm step.
+
 Saving an area **never** starts, queues or requests a build. The server only
 writes one JSON file per area; a separate build tool reads those files when it
 is run. Nothing in this feature touches the build pipeline.
@@ -118,8 +124,9 @@ should never write to this directory.
 
 ## How to undo
 
-Deleting the area files is enough to remove an area from the queue (they are
-plain files; removing them does not affect the app). To remove this feature
+Deleting an area's file removes it from the list (they are plain files;
+removing them does not affect the app). Saved areas can be deleted with
+`rm ~/gev-data/splat-areas/sa_*.json` (and `~/gev-data/splat-areas/deleted/`). To remove this feature
 from the running app, revert the deploy on S4:
 
 ```sh

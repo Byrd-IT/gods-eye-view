@@ -383,6 +383,23 @@ test('PATCH rename/note and a shape change recomputes acres and bbox', async () 
       north: 32.62,
     });
 
+    // A reshape keeps the size limits of a new area, and a refused one
+    // leaves the file as it was.
+    const tooBig = await s.call('PATCH', `/${id}`, {
+      user: 'alice',
+      body: { shape: box(-96, 32, -94, 34) },
+    });
+    assert.equal(tooBig.status, 400);
+    assert.equal(tooBig.json.error, 'too-large');
+    const tooSmall = await s.call('PATCH', `/${id}`, {
+      user: 'alice',
+      body: { shape: box(-94.95, 32.6, -94.94999, 32.60001) },
+    });
+    assert.equal(tooSmall.status, 400);
+    assert.equal(tooSmall.json.error, 'too-small');
+    const kept = await s.call('GET', `/${id}`, { user: 'alice' });
+    assert.equal(kept.json.area.acres, expectedAcres(bigger.ring));
+
     // Nothing to change is refused; so is blanking the name.
     const empty = await s.call('PATCH', `/${id}`, { user: 'alice', body: {} });
     assert.equal(empty.status, 400);

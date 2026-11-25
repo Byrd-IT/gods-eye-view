@@ -205,6 +205,8 @@ function cleanUpdate(body) {
   if (body?.shape !== undefined) {
     out.shape = cleanShape(body.shape);
     Object.assign(out, areaGeometry(out.shape));
+    // A reshape is held to the same size limits as a new area.
+    checkAcres(out.acres);
   }
   if (!Object.keys(out).length) {
     throw new LibraryError('nothing-to-change', 'Nothing to change');
