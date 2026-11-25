@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fromDegrees } from '../../geo/ellipsoid.js';
 import { createCoverageLayer } from './layer.js';
-import { fakeDrawPort, fakeInput } from '../../testSupport/fakeCoverageInput.mjs';
+import {
+  fakeDrawPort,
+  fakeInput,
+} from '../../testSupport/fakeCoverageInput.mjs';
 
 function harness({ fail = false, height = 100 } = {}) {
   const draw = fakeDrawPort(),
@@ -34,7 +37,8 @@ function harness({ fail = false, height = 100 } = {}) {
     });
   const live = () => [...draw.sets.values()].filter((s) => !s.disposed);
   /** Deliver a click whose top draw hit is `hit`. */
-  const click = (hit) => input.subs.click.forEach((s) => s.fn({ drawHit: hit }));
+  const click = (hit) =>
+    input.subs.click.forEach((s) => s.fn({ drawHit: hit }));
   return { draw, input, query, heights, sampled, make, live, click };
 }
 const state = {
@@ -78,7 +82,9 @@ test('layer draws ground and terrain-aligned camera then removes everything exac
   assert.deepEqual(cam.outlineColor, [0, 0, 0, 1]);
   assert.equal(cam.outlineWidth, 1);
   assert.deepEqual(cam.meta, { type: 'photo', name: 'p.jpg' });
-  const dir = h.draw.set('photo-coverage-directions').items.get('direction:p.jpg');
+  const dir = h.draw
+    .set('photo-coverage-directions')
+    .items.get('direction:p.jpg');
   assert.equal(dir.mode, '3d');
   assert.equal(dir.widthPx, 2);
   assert.equal(dir.style.kind, 'solid');
@@ -251,7 +257,11 @@ test('GPS-only unplaced photos draw yellow and clickable without pose or bulk se
   assert.equal(pts.has('photo:bad-lat.jpg'), false);
   assert.equal(h.draw.set('photo-coverage-cells').items.size, 1);
   assert.deepEqual(layer.screenPoints(), [{ name: 'p.jpg', x: 3, y: 4 }]);
-  h.click({ set: 'photo-coverage-cameras', id: 'photo:gps.jpg', meta: gps.meta });
+  h.click({
+    set: 'photo-coverage-cameras',
+    id: 'photo:gps.jpg',
+    meta: gps.meta,
+  });
   assert.deepEqual(picks, [{ type: 'photo', name: 'gps.jpg' }]);
   layer.destroy();
 });
