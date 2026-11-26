@@ -24,7 +24,15 @@ export const LOOK_ALPHA = 0.6;
 
 const copy = (v) => ({ x: v.x, y: v.y, z: v.z });
 
-export function createPhotoView({ viewer, camera = null, draw = null } = {}) {
+export function createPhotoView({
+  viewer,
+  camera = null,
+  draw = null,
+  tag = '',
+} = {}) {
+  // Two photo views can be live at once (SPLAT TOOLS and RANCH MAPS), so the
+  // caller may suffix the quad set id; no tag keeps today's id.
+  const setId = PHOTO_VIEW_SET_ID + (typeof tag === 'string' ? tag : '');
   let set = null,
     saved = null,
     fovHeld = false,
@@ -67,7 +75,7 @@ export function createPhotoView({ viewer, camera = null, draw = null } = {}) {
       ports();
       const look = mode === 'look';
       const quad = photoQuad(pose, look ? LOOK_DISTANCE_M : OVERLAY_DISTANCE_M);
-      set ??= draw.quads({ id: PHOTO_VIEW_SET_ID });
+      set ??= draw.quads({ id: setId });
       if (look) {
         // Remember the view once: Previous / Next in look-through move from
         // photo to photo, and leaving still goes back to the original view.
