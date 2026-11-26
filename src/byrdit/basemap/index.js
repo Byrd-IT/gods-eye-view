@@ -303,6 +303,7 @@ export async function openBasemap({
         detachCoverage?.();
         detachSplatAreas?.();
         coverageCard?.hide();
+        splatCard?.hide();
         naip?.();
         buildings?.();
         detachSwitch();

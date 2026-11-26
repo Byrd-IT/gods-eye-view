@@ -5428,6 +5428,8 @@
   "The server could not be reached": "Не удалось связаться с сервером",
   "The change could not be saved": "Не удалось сохранить изменения",
   "Splat build areas": "Области сборки splat",
+  "SPLAT TOOLS": "ИНСТРУМЕНТЫ SPLAT",
+  "Splat tools": "Инструменты splat",
   "Mark where you want a splat built. Saving an area never starts a build.": "Отметьте, где нужно построить splat. Сохранение области никогда не запускает сборку.",
   "Show build areas": "Показать области сборки",
   "Draw box": "Нарисовать рамку",

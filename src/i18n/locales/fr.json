@@ -5313,6 +5313,8 @@
   "The server could not be reached": "Le serveur est injoignable",
   "The change could not be saved": "La modification n'a pas pu être enregistrée",
   "Splat build areas": "Zones de splat",
+  "SPLAT TOOLS": "OUTILS SPLAT",
+  "Splat tools": "Outils splat",
   "Mark where you want a splat built. Saving an area never starts a build.": "Marquez l'endroit où générer un splat. Enregistrer une zone ne lance jamais de génération.",
   "Show build areas": "Afficher les zones de splat",
   "Draw box": "Tracer un rectangle",

@@ -5198,6 +5198,8 @@
   "The server could not be reached": "Servern kunde inte nås",
   "The change could not be saved": "Ändringen kunde inte sparas",
   "Splat build areas": "Byggområden för splat",
+  "SPLAT TOOLS": "SPLAT-VERKTYG",
+  "Splat tools": "Splat-verktyg",
   "Mark where you want a splat built. Saving an area never starts a build.": "Markera var du vill att en splat ska byggas. Att spara ett område startar aldrig ett bygge.",
   "Show build areas": "Visa byggområden",
   "Draw box": "Rita ruta",

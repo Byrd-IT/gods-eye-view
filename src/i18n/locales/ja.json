@@ -5083,6 +5083,8 @@
   "The server could not be reached": "サーバーに接続できませんでした",
   "The change could not be saved": "変更を保存できませんでした",
   "Splat build areas": "splat ビルドエリア",
+  "SPLAT TOOLS": "splat ツール",
+  "Splat tools": "splat ツール",
   "Mark where you want a splat built. Saving an area never starts a build.": "splat を作成したい場所を指定します。エリアを保存してもビルドは開始されません。",
   "Show build areas": "ビルドエリアを表示",
   "Draw box": "ボックスを描画",

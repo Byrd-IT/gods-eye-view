@@ -5658,6 +5658,8 @@
   "The server could not be reached": "تعذّر الوصول إلى الخادم",
   "The change could not be saved": "تعذّر حفظ التغيير",
   "Splat build areas": "مناطق splat",
+  "SPLAT TOOLS": "أدوات splat",
+  "Splat tools": "أدوات splat",
   "Mark where you want a splat built. Saving an area never starts a build.": "حدّد المكان الذي تريد إنشاء splat فيه. حفظ المنطقة لا يبدأ الإنشاء أبدًا.",
   "Show build areas": "إظهار مناطق splat",
   "Draw box": "رسم مستطيل",

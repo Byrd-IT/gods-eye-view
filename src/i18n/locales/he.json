@@ -5313,6 +5313,8 @@
   "The server could not be reached": "לא ניתן להגיע לשרת",
   "The change could not be saved": "לא ניתן היה לשמור את השינוי",
   "Splat build areas": "אזורי splat",
+  "SPLAT TOOLS": "כלי splat",
+  "Splat tools": "כלי splat",
   "Mark where you want a splat built. Saving an area never starts a build.": "סמנו היכן שתרצו ליצור splat. שמירת אזור לא מתחילה יצירה.",
   "Show build areas": "הצג אזורי splat",
   "Draw box": "צייר מלבן",

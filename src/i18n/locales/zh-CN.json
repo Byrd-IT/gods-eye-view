@@ -5083,6 +5083,8 @@
   "The server could not be reached": "无法连接服务器",
   "The change could not be saved": "无法保存更改",
   "Splat build areas": "splat 构建区域",
+  "SPLAT TOOLS": "splat 工具",
+  "Splat tools": "splat 工具",
   "Mark where you want a splat built. Saving an area never starts a build.": "标出您希望构建 splat 的位置。保存区域不会启动构建。",
   "Show build areas": "显示构建区域",
   "Draw box": "绘制矩形",

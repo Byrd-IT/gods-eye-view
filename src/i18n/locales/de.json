@@ -5198,6 +5198,8 @@
   "The server could not be reached": "Der Server ist nicht erreichbar",
   "The change could not be saved": "Die Änderung konnte nicht gespeichert werden",
   "Splat build areas": "Splat-Bereiche",
+  "SPLAT TOOLS": "SPLAT-WERKZEUGE",
+  "Splat tools": "Splat-Werkzeuge",
   "Mark where you want a splat built. Saving an area never starts a build.": "Markiere, wo ein Splat erstellt werden soll. Speichern startet nie einen Build.",
   "Show build areas": "Splat-Bereiche anzeigen",
   "Draw box": "Rechteck zeichnen",

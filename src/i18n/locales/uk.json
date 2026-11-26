@@ -5428,6 +5428,8 @@
   "The server could not be reached": "Не вдалося зв'язатися із сервером",
   "The change could not be saved": "Не вдалося зберегти зміни",
   "Splat build areas": "Області збірки splat",
+  "SPLAT TOOLS": "ІНСТРУМЕНТИ SPLAT",
+  "Splat tools": "Інструменти splat",
   "Mark where you want a splat built. Saving an area never starts a build.": "Позначте, де потрібно збудувати splat. Збереження області ніколи не запускає збірку.",
   "Show build areas": "Показати області збірки",
   "Draw box": "Намалювати рамку",

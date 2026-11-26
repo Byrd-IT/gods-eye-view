@@ -5313,6 +5313,8 @@
   "The server could not be reached": "Impossibile raggiungere il server",
   "The change could not be saved": "Impossibile salvare la modifica",
   "Splat build areas": "Aree splat",
+  "SPLAT TOOLS": "STRUMENTI SPLAT",
+  "Splat tools": "Strumenti splat",
   "Mark where you want a splat built. Saving an area never starts a build.": "Segna dove vuoi creare uno splat. Salvare un'area non avvia mai una creazione.",
   "Show build areas": "Mostra aree splat",
   "Draw box": "Disegna rettangolo",
