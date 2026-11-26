@@ -5374,5 +5374,19 @@
     "one": "{count} splat",
     "other": "{count} splats",
     "many": "{count} splats"
-  }
+  },
+  "{count} photos": {
+    "one": "{count} foto",
+    "other": "{count} fotos",
+    "many": "{count} fotos"
+  },
+  "{first} – {last} ({days} days)": {
+    "one": "{first} – {last} ({days} día)",
+    "other": "{first} – {last} ({days} días)",
+    "many": "{first} – {last} ({days} días)"
+  },
+  "Grew from {parent}": "Creció desde {parent}",
+  "Published {date}": "Publicado el {date}",
+  "Current": "Actual",
+  "No coverage data for this map yet": "Aún no hay datos de cobertura para este mapa"
 }

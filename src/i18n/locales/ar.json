@@ -5725,5 +5725,25 @@
     "few": "{count} سبلات",
     "many": "{count} سبلات",
     "other": "{count} سبلات"
-  }
+  },
+  "{count} photos": {
+    "zero": "{count} صورة",
+    "one": "{count} صورة",
+    "two": "{count} صورتان",
+    "few": "{count} صور",
+    "many": "{count} صورة",
+    "other": "{count} صورة"
+  },
+  "{first} – {last} ({days} days)": {
+    "zero": "{first} – {last} ({days} يوم)",
+    "one": "{first} – {last} ({days} يوم)",
+    "two": "{first} – {last} ({days} يومان)",
+    "few": "{first} – {last} ({days} أيام)",
+    "many": "{first} – {last} ({days} يومًا)",
+    "other": "{first} – {last} ({days} يومًا)"
+  },
+  "Grew from {parent}": "توسّعت من {parent}",
+  "Published {date}": "نُشر في {date}",
+  "Current": "الحالي",
+  "No coverage data for this map yet": "لا توجد بيانات تغطية لهذه الخريطة بعد"
 }

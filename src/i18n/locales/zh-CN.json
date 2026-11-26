@@ -5140,5 +5140,15 @@
   "Ranch maps": "牧场地图",
   "{count} splats": {
     "other": "{count} 个 splat"
-  }
+  },
+  "{count} photos": {
+    "other": "{count} 张照片"
+  },
+  "{first} – {last} ({days} days)": {
+    "other": "{first} – {last}（{days} 天）"
+  },
+  "Grew from {parent}": "由 {parent} 扩展",
+  "Published {date}": "发布于 {date}",
+  "Current": "当前",
+  "No coverage data for this map yet": "此地图暂无覆盖数据"
 }

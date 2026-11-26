@@ -5374,5 +5374,19 @@
     "one": "{count} ספלאט",
     "two": "{count} ספלאטים",
     "other": "{count} ספלאטים"
-  }
+  },
+  "{count} photos": {
+    "one": "{count} תמונה",
+    "two": "{count} תמונות",
+    "other": "{count} תמונות"
+  },
+  "{first} – {last} ({days} days)": {
+    "one": "{first} – {last} ({days} יום)",
+    "two": "{first} – {last} ({days} יומיים)",
+    "other": "{first} – {last} ({days} ימים)"
+  },
+  "Grew from {parent}": "נבנתה מ־{parent}",
+  "Published {date}": "פורסם ב־{date}",
+  "Current": "נוכחי",
+  "No coverage data for this map yet": "אין עדיין נתוני כיסוי למפה הזו"
 }

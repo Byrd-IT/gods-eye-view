@@ -5140,5 +5140,15 @@
   "Ranch maps": "牧場マップ",
   "{count} splats": {
     "other": "{count} 件のスプラット"
-  }
+  },
+  "{count} photos": {
+    "other": "{count} 枚の写真"
+  },
+  "{first} – {last} ({days} days)": {
+    "other": "{first} – {last}（{days} 日）"
+  },
+  "Grew from {parent}": "{parent} から成長",
+  "Published {date}": "{date} 公開",
+  "Current": "現行",
+  "No coverage data for this map yet": "このマップのカバレッジデータはまだありません"
 }

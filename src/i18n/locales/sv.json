@@ -5257,5 +5257,17 @@
   "{count} splats": {
     "one": "{count} splat",
     "other": "{count} splats"
-  }
+  },
+  "{count} photos": {
+    "one": "{count} foto",
+    "other": "{count} foton"
+  },
+  "{first} – {last} ({days} days)": {
+    "one": "{first} – {last} ({days} dag)",
+    "other": "{first} – {last} ({days} dagar)"
+  },
+  "Grew from {parent}": "Växte från {parent}",
+  "Published {date}": "Publicerad {date}",
+  "Current": "Aktuell",
+  "No coverage data for this map yet": "Inga täckningsdata för den här kartan än"
 }

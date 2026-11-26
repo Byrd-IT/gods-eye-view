@@ -523,6 +523,33 @@
   overflow-wrap: anywhere;
   color: var(--text-primary);
 }
+/* The CURRENT mark on a published version row, and the line under it: photo
+   count, capture range, the version it grew from, its publish date. */
+.gev-rm-current {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  color: #0b0f14;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  text-transform: uppercase;
+  background: var(--accent, #00d4ff);
+  border-radius: 8px;
+  vertical-align: middle;
+}
+.gev-rm-current[hidden] {
+  display: none;
+}
+.gev-rm-info {
+  margin: 0;
+  color: var(--text-secondary, rgba(255, 255, 255, 0.72));
+  font-size: 11px;
+  line-height: 1.35;
+}
+.gev-rm-info:empty {
+  display: none;
+}
 .gev-rm-switch {
   width: 18px;
   height: 18px;
