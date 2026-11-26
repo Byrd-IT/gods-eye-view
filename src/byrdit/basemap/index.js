@@ -31,7 +31,10 @@ import { createBasemapHealthMonitor, loadBasemapHealth } from './health.js';
 import { cesiumViewerFor } from '../cesiumViewer.js';
 import { ensureMapLayersCard } from './mapLayersCard.js';
 import { ensureSplatToolsCard } from '../splatTools/splatToolsCard.js';
+import { ensureRanchMapsCard } from '../ranchMaps/ranchMapsCard.js';
+import { attachRanchMapsPanel } from '../ranchMaps/panel.js';
 import { attachCoveragePanel } from '../photoCoverage/panel.js';
+import { createCoverageStore } from '../photoCoverage/store.js';
 import { attachSplatAreasPanel } from '../splatAreas/panel.js';
 
 /**
@@ -207,6 +210,11 @@ export async function openBasemap({
               createSplit: createNaipSplit,
             })
           : null;
+      // The RANCH MAPS panel (src/byrdit/ranchMaps) is mounted further down,
+      // but the overlay rows it lists are made by attachOverlays, whose menu
+      // panel runs update() before the mount can happen. Declared here so the
+      // wrapped panel below can forward into it once it exists.
+      let ranchMaps = null;
       // M2: overlay layers (only when the server offers an overlays block).
       const overlays =
         config.available && config.overlays?.available
@@ -218,8 +226,11 @@ export async function openBasemap({
               overlays: config.overlays,
               // The NAIP / historic aerial year slider stays in Time Travel;
               // the Map layers card links to it.
-              createPanel: (options) =>
-                createOverlaysMenuPanel({
+              // The MAP LAYERS panel keeps its exact behaviour: the wrapper
+              // forwards its three methods and adds the same state to the
+              // RANCH MAPS panel (which lists the splat rows) when mounted.
+              createPanel: (options) => {
+                const panel = createOverlaysMenuPanel({
                   ...options,
                   onOpenAerial: naip
                     ? () => {
@@ -235,7 +246,17 @@ export async function openBasemap({
                           ?.scrollIntoView?.({ block: 'start' });
                       }
                     : null,
-                }),
+                });
+                return {
+                  element: panel.element,
+                  setVisible: (visible) => panel.setVisible?.(visible),
+                  update: (state) => {
+                    panel.update?.(state);
+                    ranchMaps?.update?.(state);
+                  },
+                  destroy: () => panel.destroy?.(),
+                };
+              },
             })
           : null;
       const hookWindow = viewer?.container?.ownerDocument?.defaultView ?? null;
@@ -266,6 +287,32 @@ export async function openBasemap({
         // Old shell: the sections are still in MAP LAYERS, so it opens for
         // them exactly as it always did.
         coverageCard?.show();
+      }
+      // RANCH MAPS (src/byrdit/ranchMaps/panel.js): every COLMAP map build and
+      // every splat, each with a map switch and a cameras switch. It needs the
+      // overlay rows (for the splats and their switches), so it mounts only
+      // when the card exists and the overlays are on offer.
+      const ranchCard = ensureRanchMapsCard(cardDoc);
+      if (ranchCard && overlays) {
+        const coverageStore = createCoverageStore({ fetchImpl });
+        ranchMaps = attachRanchMapsPanel({
+          container: ranchCard.body,
+          listMaps: () => coverageStore.listMaps(),
+          attachCoverage: attachCoveragePanel,
+          viewer,
+          fetchImpl,
+          // Lazy: the panel asks the overlays for a switch or a fly-to long
+          // after the mount, and the overlays may already be detached.
+          overlays: {
+            setEnabled: (id, on) => overlays?.setEnabled(id, on) ?? false,
+            flyTo: (id) => overlays?.flyTo(id) ?? false,
+          },
+        });
+        if (ranchMaps) {
+          ranchCard.show();
+          // The first update ran before the mount: hand it the current rows.
+          ranchMaps.update(overlays.state());
+        }
       }
       // MAP LAYERS now holds only the overlay layers. Its own panel opens the
       // card (createOverlaysMenuPanel -> card.show()) when the rows are on
@@ -299,11 +346,14 @@ export async function openBasemap({
         if (hookWindow?.__gevNaip === naip) delete hookWindow.__gevNaip;
         if (hookWindow?.__gevOverlays === overlays)
           delete hookWindow.__gevOverlays;
+        ranchMaps?.detach?.();
+        ranchMaps = null;
         overlays?.();
         detachCoverage?.();
         detachSplatAreas?.();
         coverageCard?.hide();
         splatCard?.hide();
+        ranchCard?.hide();
         naip?.();
         buildings?.();
         detachSwitch();

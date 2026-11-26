@@ -217,6 +217,25 @@ watch(
         :aria-label="t('Map layers')"
       ></div>
     </RailPanel>
+    <!-- byrdit/ranchMaps/panel.js fills the body: every COLMAP map build and
+         every splat, each with a "Map" switch and a "Cameras" switch for the
+         cameras attached to it (the splat viewer's look/check tools). The
+         owner wanted these apart from the MAP LAYERS menu. -->
+    <RailPanel
+      id="ranch-maps-panel"
+      start-collapsed
+      hidden
+      :title="t('RANCH MAPS')"
+      sideways
+      rail-scroller
+    >
+      <div
+        id="gev-ranch-maps-body"
+        class="gev-rm-body"
+        role="group"
+        :aria-label="t('Ranch maps')"
+      ></div>
+    </RailPanel>
     <!-- byrdit/splatTools/splatToolsCard.js hosts these two sections:
          byrdit/splatAreas/panel.js (the "Splat build areas" tool) and
          byrdit/photoCoverage/panel.js (coverage, look-through, Previous/Next).

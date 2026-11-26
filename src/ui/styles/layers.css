@@ -150,6 +150,7 @@
 #right-context-rail > #time-travel-panel,
 #right-context-rail > #drone-plan-panel,
 #right-context-rail > #map-layers-panel,
+#right-context-rail > #ranch-maps-panel,
 #right-context-rail > #splat-tools-panel,
 #right-context-rail > #solunar-panel,
 #right-context-rail > #sky-view-panel,
@@ -171,6 +172,7 @@
 #right-context-rail #time-travel-panel,
 #right-context-rail #drone-plan-panel,
 #right-context-rail #map-layers-panel,
+#right-context-rail #ranch-maps-panel,
 #right-context-rail #splat-tools-panel,
 #right-context-rail #solunar-panel,
 #right-context-rail #sky-view-panel {
@@ -184,6 +186,7 @@
 #right-context-rail > #time-travel-panel:not(.collapsed),
 #right-context-rail > #drone-plan-panel:not(.collapsed),
 #right-context-rail > #map-layers-panel:not(.collapsed),
+#right-context-rail > #ranch-maps-panel:not(.collapsed),
 #right-context-rail > #splat-tools-panel:not(.collapsed),
 #right-context-rail > #solunar-panel:not(.collapsed),
 #right-context-rail > #sky-view-panel:not(.collapsed) {
@@ -199,6 +202,7 @@
 #right-context-rail #time-travel-panel.collapsed,
 #right-context-rail #drone-plan-panel.collapsed,
 #right-context-rail #map-layers-panel.collapsed,
+#right-context-rail #ranch-maps-panel.collapsed,
 #right-context-rail #splat-tools-panel.collapsed,
 #right-context-rail #solunar-panel.collapsed,
 #right-context-rail #sky-view-panel.collapsed {
@@ -220,6 +224,7 @@
 #right-context-rail #time-travel-panel.collapsed .time-travel-panel-inner,
 #right-context-rail #drone-plan-panel.collapsed .drone-plan-panel-inner,
 #right-context-rail #map-layers-panel.collapsed .map-layers-panel-inner,
+#right-context-rail #ranch-maps-panel.collapsed .ranch-maps-panel-inner,
 #right-context-rail #splat-tools-panel.collapsed .splat-tools-panel-inner,
 #right-context-rail #solunar-panel.collapsed .solunar-panel-inner,
 #right-context-rail #sky-view-panel.collapsed .sky-view-panel-inner,
@@ -241,6 +246,7 @@
 #right-context-rail #time-travel-panel:not(.collapsed) .time-travel-panel-inner,
 #right-context-rail #drone-plan-panel:not(.collapsed) .drone-plan-panel-inner,
 #right-context-rail #map-layers-panel:not(.collapsed) .map-layers-panel-inner,
+#right-context-rail #ranch-maps-panel:not(.collapsed) .ranch-maps-panel-inner,
 #right-context-rail #splat-tools-panel:not(.collapsed) .splat-tools-panel-inner,
 #right-context-rail #solunar-panel:not(.collapsed) .solunar-panel-inner,
 #right-context-rail #sky-view-panel:not(.collapsed) .sky-view-panel-inner {
@@ -333,6 +339,7 @@ body.recording-mode .gev-panel-rail {
 #right-context-rail.layout-focus > #time-travel-panel:not(.collapsed),
 #right-context-rail.layout-focus > #drone-plan-panel:not(.collapsed),
 #right-context-rail.layout-focus > #map-layers-panel:not(.collapsed),
+#right-context-rail.layout-focus > #ranch-maps-panel:not(.collapsed),
 #right-context-rail.layout-focus > #splat-tools-panel:not(.collapsed),
 #right-context-rail.layout-focus > #solunar-panel:not(.collapsed),
 #right-context-rail.layout-focus > #sky-view-panel:not(.collapsed),
@@ -367,6 +374,9 @@ body.recording-mode .gev-panel-rail {
 #right-context-rail.layout-focus
   > #map-layers-panel:not(.collapsed)
   .map-layers-panel-inner,
+#right-context-rail.layout-focus
+  > #ranch-maps-panel:not(.collapsed)
+  .ranch-maps-panel-inner,
 #right-context-rail.layout-focus
   > #splat-tools-panel:not(.collapsed)
   .splat-tools-panel-inner,
@@ -470,6 +480,9 @@ body.recording-mode .gev-panel-rail {
 #right-context-rail[data-rail-measuring]
   > [data-panel-id]:not(.collapsed)
   > .map-layers-panel-inner,
+#right-context-rail[data-rail-measuring]
+  > [data-panel-id]:not(.collapsed)
+  > .ranch-maps-panel-inner,
 #right-context-rail[data-rail-measuring]
   > [data-panel-id]:not(.collapsed)
   > .splat-tools-panel-inner,
@@ -1378,6 +1391,7 @@ body.recording-mode #right-context-rail > [data-panel-id] {
   #right-context-rail #time-travel-panel.collapsed,
   #right-context-rail #drone-plan-panel.collapsed,
   #right-context-rail #map-layers-panel.collapsed,
+  #right-context-rail #ranch-maps-panel.collapsed,
   #right-context-rail #splat-tools-panel.collapsed,
   #right-context-rail #solunar-panel.collapsed,
   #right-context-rail #sky-view-panel.collapsed {
