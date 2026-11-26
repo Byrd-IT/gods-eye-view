@@ -14,6 +14,10 @@ import {
 } from './photoNav.js';
 import { photoCameraPose } from './photoPose.js';
 import { createPhotoView } from './photoView.js';
+import {
+  CAPTURE_SOURCE,
+  registerCaptureDescriber,
+} from '../viewCapture/describers.js';
 
 const THUMB = /^thumbs\/[A-Za-z0-9][A-Za-z0-9._-]{0,150}\.jpg$/;
 /** The photo's thumbnail through the coverage proxy, or '' for a bad path. */
@@ -41,6 +45,8 @@ function photoNumber(photo, keys) {
 
 /** The model id shape the store accepts (the server checks membership). */
 const MODEL_ID = /^[a-z0-9][a-z0-9_-]{0,40}$/;
+/** How many coverage panels this page has attached, for capture sources. */
+let coverageCaptures = 0;
 
 /** Small Map Layers card section. No request is made until explicitly enabled. */
 export function attachCoveragePanel({
@@ -744,8 +750,75 @@ export function attachCoveragePanel({
       report('Keep set could not be loaded');
     }
   };
+  // ------------------------------------------------------------ capture ----
+  /**
+   * What this instance has on screen, for the view capture: the selection it
+   * carries (one photo, one cell, or a box/circle set) and the model it is on.
+   * Nothing selected, or a closed panel, describes nothing.
+   * @returns {object|object[]|null}
+   */
+  function describeCoverage() {
+    // A closed panel is in the DOM but not on the screen.
+    if (controls.hidden) return null;
+    const modelId =
+      typeof current?.model === 'string' && current.model
+        ? current.model
+        : String(model.value ?? '');
+    const ofModel = modelId ? ` · model ${modelId}` : '';
+    if (multi.length)
+      return {
+        title: 'Selected photos',
+        text: `${multi.length} photos selected${ofModel}`,
+      };
+    if (selected?.type === 'photo')
+      return {
+        title: 'Selected photo',
+        text: `${selected.name} (${viewMode})${ofModel}`,
+      };
+    if (selected?.type === 'cell') {
+      const cells = current?.cells;
+      const index = Array.isArray(cells?.k)
+        ? cells.k.indexOf(selected.key)
+        : -1;
+      const seen =
+        index < 0
+          ? null
+          : photosForCell(
+              cells,
+              current.photos,
+              index,
+              current.discarded,
+              visibleNames(current),
+            ).length;
+      return {
+        title: 'Selected cell',
+        text: `coverage cell ${selected.key}${
+          seen === null
+            ? ''
+            : seen === 1
+              ? ' · 1 photo sees this cell'
+              : ` · ${seen} photos see this cell`
+        }${ofModel}`,
+      };
+    }
+    return null;
+  }
+
+  // Two coverage panels can be attached at once (SPLAT TOOLS and the one
+  // RANCH MAPS opens), so each registers under its own source.
+  coverageCaptures += 1;
+  const captureTag =
+    typeof tag === 'string'
+      ? tag.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '')
+      : '';
+  const unregisterCapture = registerCaptureDescriber(
+    `${CAPTURE_SOURCE.photoCoverage}${captureTag ? `-${captureTag}` : ''}-${coverageCaptures}`,
+    describeCoverage,
+  );
+
   const detach = () => {
     epoch++;
+    unregisterCapture();
     store.clear();
     cancelSelection?.();
     layer?.destroy();

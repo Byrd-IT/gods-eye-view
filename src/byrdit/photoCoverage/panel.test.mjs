@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeDocument } from '../historyUi/fakeDom.mjs';
 import { attachCoveragePanel } from './panel.js';
+import { collectCaptureDescriptions } from '../viewCapture/describers.js';
 import { beginScreenSelection } from './screenSelection.js';
 import { fakeInput } from '../../testSupport/fakeCoverageInput.mjs';
 const model = 's4_today';
@@ -397,6 +398,12 @@ test('selected photo: Overlay / Look through toggle, Previous / Next in Same are
   assert.equal(look.getAttribute('aria-pressed'), 'false');
   look.onclick();
   assert.equal(look.textContent, 'Look through');
+  // The view capture hears the mode change (generic describer, t_b5fa742a).
+  assert.match(
+    collectCaptureDescriptions().find((e) => e.source.startsWith('photo-coverage'))
+      .text,
+    /^DJI_20261116100001_0001_D\.JPG \(look\) · model s4_today$/,
+  );
   assert.equal(look.getAttribute('aria-pressed'), 'true');
   assert.equal(shows.at(-1).mode, 'look');
 
@@ -894,4 +901,49 @@ test('the panel tag reaches the coverage layer and the photo view', async () => 
   assert.equal(p.views.length, 1);
   assert.equal(p.views[0].tag, '-ranch');
   p.detach();
+});
+
+// --------------------------------------------------------------- capture --
+/** What the coverage panels say is on screen, through the capture registry. */
+const shownCoverage = () =>
+  collectCaptureDescriptions().filter((entry) =>
+    entry.source.startsWith('photo-coverage'),
+  );
+
+test('the capture describer names the selection and its model', async () => {
+  const p = optionsPanel({ panel: { tag: '-ranch' } });
+  assert.deepEqual(shownCoverage(), [], 'a closed panel is not on screen');
+  p.detach.open();
+  await tick();
+  await tick();
+  assert.deepEqual(shownCoverage(), [], 'open with nothing selected');
+
+  p.layers.at(-1).onPick({ type: 'photo', name: 'p.jpg' });
+  await tick();
+  const [photo] = shownCoverage();
+  assert.equal(photo.title, 'Selected photo');
+  assert.equal(photo.text, 'p.jpg (overlay) · model s4_today');
+  assert.match(photo.source, /^photo-coverage-ranch-[0-9]+$/);
+
+  // A second panel is a second source: the page can hold both at once.
+  const q = optionsPanel();
+  q.detach.open();
+  await tick();
+  await tick();
+  q.layers.at(-1).onPick({ type: 'cell', key: 0 });
+  await tick();
+  const both = shownCoverage();
+  assert.equal(both.length, 2);
+  assert.equal(new Set(both.map((entry) => entry.source)).size, 2);
+  assert.equal(both[1].title, 'Selected cell');
+  assert.equal(both[1].text, 'coverage cell 0 · 1 photo sees this cell · model s4_today');
+
+  // Detaching drops that panel's entry and leaves the other one alone.
+  p.detach();
+  assert.deepEqual(
+    shownCoverage().map((entry) => entry.title),
+    ['Selected cell'],
+  );
+  q.detach();
+  assert.deepEqual(shownCoverage(), []);
 });

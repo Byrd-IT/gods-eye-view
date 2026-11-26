@@ -1936,6 +1936,15 @@ export class StyleManager extends ShellFacade {
         this._solunar = solunar.mountSolunarForShell(this);
       })
       .catch((error) => console.warn('[Solunar] card unavailable:', error));
+    import('../byrdit/viewCapture/viewCaptureShell.js')
+      .then((viewCapture) => {
+        if (this._disposed) return; // shell torn down while the module loaded
+        this._viewCapture?.destroy();
+        this._viewCapture = viewCapture.mountViewCaptureForShell(this);
+      })
+      .catch((error) =>
+        console.warn('[Capture] control unavailable:', error?.message),
+      );
   }
 
   // ── Share Button ─────────────────────────────
@@ -2083,6 +2092,7 @@ export class StyleManager extends ShellFacade {
     this._cameraOrientationControls?.destroy();
     this._navControl?.destroy();
     this._solunar?.destroy();
+    this._viewCapture?.destroy();
     this._cleanViewEye?.destroy();
     this._clearLayersControl?.destroy();
     this._releaseGlobeActions();

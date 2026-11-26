@@ -53,6 +53,7 @@
 @import './src/byrdit/skyView/skyView.css';
 @import './src/byrdit/cleanView/cleanView.css';
 @import './src/byrdit/basemap/naipSplit.css';
+@import './src/byrdit/viewCapture/viewCapture.css';
 @import './src/ui/styles/segmented-control.css';
 @import './src/ui/styles/library.css';
 @import './src/ui/styles/kit.css';

@@ -26,6 +26,10 @@
  * usable in an embed without a rail.
  */
 import { formatNumber, msg, t, tn } from '../../i18n/index.js';
+import {
+  CAPTURE_SOURCE,
+  registerCaptureDescriber,
+} from '../viewCapture/describers.js';
 
 export const RANCH_MAPS_CLASS = 'gev-rm-panel';
 /** Suffix for the draw set ids of this card's coverage instance (C3). */
@@ -910,6 +914,51 @@ export function attachRanchMapsPanel({
     applyMaps(failed ? null : result);
   }
 
+  // ------------------------------------------------------------ capture ----
+  /** The photo count a row's map carries, as far as the panel knows it. */
+  function photosOfRow(entry) {
+    const photos =
+      entry.kind === 'version'
+        ? entry.version?.photos
+        : entry.kind === 'splat'
+          ? splatCameras.get(entry.id)?.photos
+          : builds.find((build) => build.id === entry.id)?.photos;
+    return Number.isInteger(photos) ? photos : null;
+  }
+
+  /**
+   * What this card has on screen, for the view capture (never a hardcoded
+   * map list: the rows are the card's own state). The map whose cameras are
+   * open, then every row whose Map switch is on.
+   * @returns {object[]|null}
+   */
+  function describeRanchMaps() {
+    const entries = [];
+    const opened = active?.entry ?? null;
+    if (opened) {
+      const version = opened.version ?? null;
+      const parts = [];
+      if (version?.current === true) parts.push('CURRENT');
+      if (version?.version) parts.push(`v ${version.version}`);
+      const photos = photosOfRow(opened);
+      if (photos !== null)
+        parts.push(photos === 1 ? '1 photo' : `${formatNumber(photos)} photos`);
+      const detail = parts.length ? ` (${parts.join(' · ')})` : '';
+      const cameras = opened.camOn ? ' · cameras on' : '';
+      entries.push({
+        title: 'Ranch map',
+        text: `${opened.label || opened.id}${detail}${cameras}`,
+      });
+    }
+    const on = [];
+    for (const entry of [...colmapRows.values(), ...splatRows.values()])
+      if (isCoverageRow(entry) ? entry.mapOn : entry.enabled)
+        on.push(entry.label || entry.id);
+    if (on.length)
+      entries.push({ title: 'Ranch maps on', text: on.join(', ') });
+    return entries.length ? entries : null;
+  }
+
   // ------------------------------------------------------------- public ----
   function update(next) {
     if (closed || !next) return;
@@ -929,10 +978,18 @@ export function attachRanchMapsPanel({
     loadMaps();
   }
 
+  // The view capture asks this card what it has on screen; one call, undone
+  // by detach() below.
+  const unregisterCapture = registerCaptureDescriber(
+    CAPTURE_SOURCE.ranchMaps,
+    describeRanchMaps,
+  );
+
   function detach() {
     if (closed) return;
     closed = true;
     mapsEpoch += 1;
+    unregisterCapture();
     release();
     // Both roots go: the map list and the splat list live in different cards.
     mapRoot.remove();

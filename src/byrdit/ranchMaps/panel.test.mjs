@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeDocument } from '../historyUi/fakeDom.mjs';
 import { attachRanchMapsPanel } from './panel.js';
+import { collectCaptureDescriptions } from '../viewCapture/describers.js';
 
 const SPLAT = {
   id: 'odm-sp-t2-w9o00-10k',
@@ -1220,4 +1221,76 @@ test('without a splat card both panels share the container, map panel first', as
   assert.equal(row(h.root, 's4_today').hidden, false);
   h.panel.detach();
   assert.equal(h.root.children.length, 0);
+});
+
+// --------------------------------------------------------------- capture --
+/** What this card says is on screen, through the view capture's registry. */
+const shownBy = (source) =>
+  collectCaptureDescriptions().filter((entry) => entry.source === source);
+
+test('the capture describer names the open map and the maps switched on', async () => {
+  const h = build({ maps: mapsWith() });
+  const shown = () => shownBy('ranch-maps');
+  h.panel.update(uiState(SPLAT));
+  await settle();
+  assert.deepEqual(shown(), [], 'nothing open, nothing drawn by this card');
+
+  // Cameras on the current version row: that map, its version and its photos.
+  setSwitch(switches(row(h.root, CURRENT))[1], true);
+  const [opened] = shown();
+  assert.equal(opened.title, 'Ranch map');
+  assert.equal(
+    opened.text,
+    `${CURRENT} (CURRENT · v ${CURRENT} · 7,543 photos) · cameras on`,
+  );
+
+  // Cameras imply Map, so the open row is also listed as on.
+  assert.equal(
+    shown().find((entry) => entry.title === 'Ranch maps on').text,
+    CURRENT,
+  );
+  // One coverage map at a time: a Map switch on another row takes over, and
+  // the description follows what the card really shows.
+  setSwitch(switches(row(h.root, 's4_today'))[0], true);
+  const on = shown().find((entry) => entry.title === 'Ranch maps on');
+  assert.equal(on.text, 'Nov 16 S4 map');
+  assert.equal(shown()[0].text.startsWith('Nov 16 S4 map'), true);
+
+  // A detach takes the describer with it.
+  h.panel.detach();
+  assert.deepEqual(shown(), []);
+});
+
+test('a splat opened for its cameras describes itself and its photo count', async () => {
+  const h = build({
+    maps: {
+      builds: [],
+      splats: [
+        {
+          layer: SPLAT.id,
+          model: 'box9_t2_w9o00',
+          label: 'Ranch box9',
+          photos: 1234,
+        },
+      ],
+    },
+  });
+  h.panel.update(uiState(SPLAT));
+  await settle();
+  setSwitch(switches(row(h.splatRoot, SPLAT.id))[1], true);
+  const [entry] = shownBy('ranch-maps');
+  assert.equal(entry.title, 'Ranch map');
+  assert.equal(
+    entry.text,
+    `${SPLAT.name} (1,234 photos) · cameras on`,
+  );
+  h.panel.detach();
+});
+
+test('a card with no rows and nothing open describes nothing', async () => {
+  const h = build({ maps: { builds: [], splats: [] } });
+  h.panel.update(uiState());
+  await settle();
+  assert.deepEqual(shownBy('ranch-maps'), []);
+  h.panel.detach();
 });
