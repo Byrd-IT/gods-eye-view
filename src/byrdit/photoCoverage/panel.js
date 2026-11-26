@@ -124,6 +124,10 @@ export function attachCoveragePanel({
     else if (!option.textContent) option.textContent = pinned;
   }
   model.value = pinned || 's4_today';
+  // A pinned instance belongs to one map row (RANCH MAPS): the row owns the
+  // choice of map, so the picker is hidden rather than left to drift away
+  // from the row that opened it.
+  model.hidden = Boolean(pinned);
   const buildGroup = doc.createElement('optgroup');
   buildGroup.label = t('COLMAP map builds');
   let listEpoch = 0;

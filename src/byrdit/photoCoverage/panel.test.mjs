@@ -712,6 +712,7 @@ test('a heading and a pinned model with its own label; refreshBuilds keeps it', 
   assert.equal(section.children[0].textContent, 'Ranch box9 map');
   assert.equal(p.detach.isOpen(), false);
   assert.equal(p.select.value, PINNED, 'selected from the start');
+  assert.equal(p.select.hidden, true, 'the map row owns the choice of map');
   assert.equal(
     optionWith(p.select, PINNED)[0].textContent,
     'Ranch box9 (box9_t2_w9o00)',
@@ -748,6 +749,8 @@ test('a static initialModel is selected in place; an unusable one is ignored', a
     ['s4_today', 's6_shop800', 'nov16plus'],
   );
   pinned.detach();
+  // an unpinned panel (the Photo coverage layer) keeps its picker
+  assert.notEqual(optionsPanel({}).select.hidden, true);
   for (const bad of ['', 'Not A Model', 'a'.repeat(42), 'cm_s5_XYZ', 5, null]) {
     const p = optionsPanel({ panel: { initialModel: bad } });
     assert.equal(p.select.value, 's4_today', `ignored: ${String(bad)}`);

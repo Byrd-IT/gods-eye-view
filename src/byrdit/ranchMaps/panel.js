@@ -783,9 +783,12 @@ export function attachRanchMapsPanel({
     // Same for a version row whose build link went away or now points at
     // another build: the open coverage is for the old model.
     if (active?.entry.kind === 'version') {
-      const linked =
+      // Usable only while the builds manifest (the server allowlist) lists
+      // it too - the same rule renderColmap applies to the switches.
+      const named =
         versions.find((version) => version.version === active.entry.id)
           ?.build ?? null;
+      const linked = builds.some((build) => build.id === named) ? named : null;
       if (linked !== active.model) release();
     }
     renderStatus();

@@ -853,3 +853,21 @@ test('CURRENT needs the named row to be marked current, like the store', async (
   await settle();
   assert.equal(h.root.findAll((n) => n.getAttribute('data-current')).length, 0);
 });
+
+test('a version whose build leaves the builds manifest releases its coverage', async () => {
+  const maps = mapsWith();
+  const h = build({ maps });
+  h.panel.update(uiState(SPLAT));
+  await settle();
+  setSwitch(switches(row(h.root, CURRENT))[0], true);
+  assert.equal(h.cov.made[0].opens, 1);
+  // same ranchMaps (the version still names BUILD), but the allowlist dropped it
+  maps.builds = [];
+  h.panel.refresh();
+  await settle();
+  assert.equal(h.cov.made[0].detached, true);
+  for (const control of switches(row(h.root, CURRENT))) {
+    assert.equal(control.disabled, true);
+    assert.equal(control.checked, false);
+  }
+});
