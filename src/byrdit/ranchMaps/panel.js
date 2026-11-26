@@ -109,6 +109,8 @@ function cleanSplats(rows) {
  * repaired where that is safe (parent, build) or dropped otherwise.
  * @returns {object[]} [] when the manifest carries no versions.
  */
+const MAX_CAPTURE_DAYS = 1_000_000;
+
 function cleanVersions(ranchMaps) {
   if (!ranchMaps || typeof ranchMaps !== 'object' || Array.isArray(ranchMaps))
     return [];
@@ -145,7 +147,9 @@ function cleanVersions(ranchMaps) {
           ? row.capture_last
           : null,
       capture_days:
-        Number.isInteger(row.capture_days) && row.capture_days >= 0
+        Number.isInteger(row.capture_days) &&
+        row.capture_days >= 0 &&
+        row.capture_days <= MAX_CAPTURE_DAYS
           ? row.capture_days
           : 0,
       build:
@@ -154,14 +158,16 @@ function cleanVersions(ranchMaps) {
     });
     if (listed.length >= MAX_VERSIONS) break;
   }
-  // The manifest names its current version; a row's own flag counts only when
-  // nothing names it. At most one row is current.
+  // Same rule as the server and the store: the manifest's `current` must name
+  // a row that is itself marked current (the first such row); otherwise no
+  // row is current.
   const named =
     typeof ranchMaps.current === 'string' ? ranchMaps.current : null;
   const versions = [];
   let current = null;
   for (const row of listed) {
-    const isCurrent = named ? row.version === named : !current && row.marked;
+    const isCurrent =
+      !current && named !== null && row.version === named && row.marked;
     if (isCurrent) current = row.version;
     versions.push({ ...row, current: isCurrent });
   }
@@ -608,16 +614,20 @@ export function attachRanchMapsPanel({
     // maps and the builds. A build a version was published from is not listed
     // again below: the version row owns it.
     const linked = new Set();
+    // A version's build is usable only when this same listing names it: the
+    // builds manifest is the server's only allowlist for cm_ ids.
+    const listedBuilds = new Set(builds.map((build) => build.id));
     for (const version of versions) {
+      const model = listedBuilds.has(version.build) ? version.build : null;
       wanted.push({
         kind: 'version',
         id: version.version,
         label: version.version,
         photos: NaN,
-        model: version.build,
+        model,
         version,
       });
-      if (version.build) linked.add(version.build);
+      if (model) linked.add(model);
     }
     for (const map of STATIC_MAPS)
       wanted.push({

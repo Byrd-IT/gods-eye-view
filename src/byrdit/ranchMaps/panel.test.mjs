@@ -607,8 +607,11 @@ const ranchMaps = () => ({
     },
   ],
 });
+// The builds manifest is the allowlist for cm_ ids: a version's build is
+// usable only when the same listing names it.
+const BUILD_ROW = { id: BUILD, label: 'Ranch grow build', photos: 7543 };
 const mapsWith = (extra = {}) => ({
-  builds: [],
+  builds: [BUILD_ROW],
   splats: [],
   ranchMaps: ranchMaps(),
   ...extra,
@@ -742,7 +745,9 @@ test('a version with no linked build cannot open coverage and says why', async (
   const linked = ranchMaps();
   linked.versions[0].build = null;
   linked.versions[1].build = BUILD;
-  const h2 = build({ maps: { builds: [], splats: [], ranchMaps: linked } });
+  const h2 = build({
+    maps: { builds: [BUILD_ROW], splats: [], ranchMaps: linked },
+  });
   h2.panel.update(uiState(SPLAT));
   await settle();
   const later = row(h2.root, 'adjusted_h3weak');
@@ -825,4 +830,26 @@ test('no ranch_maps keeps the plain COLMAP rows and adds no version rows', async
   const [map] = switches(row(h.root, 's4_today'));
   setSwitch(map, true);
   assert.equal(h.cov.calls[0].initialModel, 's4_today');
+});
+
+test('a version build the builds manifest does not list stays disabled', async () => {
+  const h = build({ maps: mapsWith({ builds: [] }) });
+  h.panel.update(uiState(SPLAT));
+  await settle();
+  const target = row(h.root, CURRENT);
+  for (const control of switches(target)) {
+    assert.equal(control.disabled, true);
+    assert.equal(control.getAttribute('title'), 'No coverage data for this map yet');
+  }
+  setSwitch(switches(target)[0], true);
+  assert.equal(h.cov.calls.length, 0);
+});
+
+test('CURRENT needs the named row to be marked current, like the store', async () => {
+  const maps = ranchMaps();
+  maps.versions[0].current = false; // named but not marked
+  const h = build({ maps: mapsWith({ ranchMaps: maps }) });
+  h.panel.update(uiState(SPLAT));
+  await settle();
+  assert.equal(h.root.findAll((n) => n.getAttribute('data-current')).length, 0);
 });

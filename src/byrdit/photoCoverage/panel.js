@@ -1,4 +1,4 @@
-import { createCoverageStore } from './store.js';
+import { createCoverageStore, isModelId } from './store.js';
 import { createCoverageLayer } from './layer.js';
 import { photosForCell, coverageCounts } from './coverageCore.js';
 import { rankGaps } from './gaps.js';
@@ -116,7 +116,7 @@ export function attachCoveragePanel({
   // option exists from the start, so a reopen and refreshBuilds both keep it
   // selected instead of resetting to s4_today. Any other value is ignored.
   const pinned =
-    typeof initialModel === 'string' && MODEL_ID.test(initialModel)
+    isModelId(initialModel) && MODEL_ID.test(initialModel)
       ? initialModel
       : '';
   if (pinned) {
