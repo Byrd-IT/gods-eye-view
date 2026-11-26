@@ -1,7 +1,8 @@
 // RANCH MAPS is a card in the right-hand rail of panels (ContextView.vue
-// #ranch-maps-panel), wired like MAP LAYERS: it hosts byrdit/ranchMaps (every
-// COLMAP map build and every splat, each with a map switch and a cameras
-// switch), mounted from src/byrdit/basemap/index.js. Behaviour of the panel is
+// #ranch-maps-panel), wired like MAP LAYERS: it hosts byrdit/ranchMaps (the
+// COLMAP map builds only, each with a map switch and a cameras switch; the
+// splats moved to the top of SPLAT TOOLS, owner correction 2026-11-26),
+// mounted from src/byrdit/basemap/index.js. Behaviour of the panel is
 // in ranchMaps/panel.test.mjs; this file checks the wiring and the stylesheets.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

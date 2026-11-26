@@ -217,10 +217,12 @@ watch(
         :aria-label="t('Map layers')"
       ></div>
     </RailPanel>
-    <!-- byrdit/ranchMaps/panel.js fills the body: every COLMAP map build and
-         every splat, each with a "Map" switch and a "Cameras" switch for the
-         cameras attached to it (the splat viewer's look/check tools). The
-         owner wanted these apart from the MAP LAYERS menu. -->
+    <!-- byrdit/ranchMaps/panel.js fills the body: every COLMAP map build, each
+         with a "Map" switch and a "Cameras" switch for the cameras attached to
+         it. The splats moved to their own section at the top of SPLAT TOOLS
+         (owner correction 2026-11-26, separate menus), so this card lists the
+         map builds only. The owner wanted these apart from the MAP LAYERS
+         menu. -->
     <RailPanel
       id="ranch-maps-panel"
       start-collapsed
@@ -236,10 +238,13 @@ watch(
         :aria-label="t('Ranch maps')"
       ></div>
     </RailPanel>
-    <!-- byrdit/splatTools/splatToolsCard.js hosts these two sections:
-         byrdit/splatAreas/panel.js (the "Splat build areas" tool) and
-         byrdit/photoCoverage/panel.js (coverage, look-through, Previous/Next).
-         They sat at the bottom of MAP LAYERS, out of sight. -->
+    <!-- byrdit/splatTools/splatToolsCard.js hosts these three parts: the
+         "Splats" list (prepended by byrdit/ranchMaps/panel.js through its
+         splatContainer option, with its own count, search and On only
+         filter), byrdit/splatAreas/panel.js (the "Splat build areas" tool) and
+         byrdit/photoCoverage/panel.js (coverage, look-through, Previous/Next),
+         which open below the list. The sections sat at the bottom of MAP
+         LAYERS, out of sight; the list used to be mixed into RANCH MAPS. -->
     <RailPanel
       id="splat-tools-panel"
       start-collapsed

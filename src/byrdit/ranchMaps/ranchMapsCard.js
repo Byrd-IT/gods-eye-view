@@ -1,9 +1,10 @@
 /**
  * The Ranch maps card: ONE right-rail card (#ranch-maps-panel in
  * #right-context-rail, the sibling between MAP LAYERS and SPLAT TOOLS) that
- * hosts every COLMAP map build and every splat, each with a switch for the
- * map itself and a "Cameras" switch for the cameras attached to it, using the
- * same look/check tools the splat viewer has (src/byrdit/photoCoverage).
+ * hosts every COLMAP map build, each with a switch for the map itself and a
+ * "Cameras" switch for the cameras attached to it. The splats moved to their
+ * own section at the top of SPLAT TOOLS (owner correction 2026-11-26,
+ * separate menus); this card now lists the map builds only.
  * The owner wanted the splat COLMAP maps apart from the MAP LAYERS menu.
  * The card's markup is static (src/ui/views/ContextView.vue) so the panel
  * chrome, rail layout, themes and mobile sheets treat it like any other rail

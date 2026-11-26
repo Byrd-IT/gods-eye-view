@@ -1,5 +1,7 @@
 // SPLAT TOOLS is a card in the right-hand rail of panels (ContextView.vue
-// #splat-tools-panel), wired like MAP LAYERS: it hosts byrdit/splatAreas (the
+// #splat-tools-panel), wired like MAP LAYERS: it hosts the "Splats" list
+// (prepended by byrdit/ranchMaps/panel.js through its splatContainer option —
+// owner correction 2026-11-26, separate menus) above byrdit/splatAreas (the
 // "Splat build areas" tool) and byrdit/photoCoverage (look-through,
 // Previous/Next), which used to sit at the very bottom of MAP LAYERS, below
 // nine layer groups, where they could not be found.
@@ -116,4 +118,32 @@ test('the basemap mounts both sections into the SPLAT TOOLS body, areas first', 
     /splatCard\?\.hide\(\);/,
     'detaching the basemap takes the SPLAT TOOLS card away again',
   );
+});
+
+test('the basemap sends the splats list to SPLAT TOOLS from the RANCH MAPS mount', () => {
+  const index = read('src/byrdit/basemap/index.js');
+  const ranch = index.slice(
+    index.indexOf('const ranchCard = ensureRanchMapsCard'),
+    index.indexOf('const imageryVoice'),
+  );
+  assert.match(ranch, /attachRanchMapsPanel\(\{/, 'the panel still mounts');
+  assert.match(
+    ranch,
+    /splatContainer: splatCard\?\.body \?\? ranchCard\.body/,
+    'the splat list is prepended into the SPLAT TOOLS body, ranch body as the old-shell fallback',
+  );
+  const call = ranch.slice(ranch.indexOf('attachRanchMapsPanel({'));
+  assert.ok(
+    call.indexOf('splatContainer:') < call.indexOf('listMaps:'),
+    'the splat container rides on the attach call with the map list',
+  );
+  // The card must be on screen for the splat list even when neither of its own
+  // two sections attached, so the RANCH MAPS block opens it too.
+  const shown = ranch.slice(ranch.indexOf('if (ranchMaps)'));
+  assert.match(
+    shown,
+    /ranchCard\.show\(\);[\s\S]*?splatCard\?\.show\(\);/,
+    'SPLAT TOOLS opens for the splat list alongside RANCH MAPS',
+  );
+  assert.match(shown, /ranchMaps\.update\(overlays\.state\(\)\)/);
 });
