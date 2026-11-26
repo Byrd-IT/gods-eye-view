@@ -35,6 +35,15 @@
 // GEV_COVERAGE_BUILDS_FILE env var. Only ids listed in a valid manifest are
 // proxied; a missing, oversize or malformed manifest means no builds. The
 // manifest path and content are never echoed into a response or log.
+//
+// Splat cameras come from a second manifest, ~/gev-data/splat-cameras.json by
+// default or the path in GEV_SPLAT_CAMERAS_FILE. It maps a splat overlay layer
+// (id shape `odm-...`) to the coverage model that holds that splat's cameras.
+// It is listed as `splats` beside `models`/`builds`, and a model it lists is
+// proxied exactly like a build. Same rules: a missing, oversize or malformed
+// manifest means no splats, and its path/content never reach a response or a
+// log. `splats` is omitted from the list body when there are none, so the
+// pre-splat body shape is unchanged for callers that have no manifest.
 
 import { readFileSync, statSync } from 'node:fs';
 import os from 'node:os';
@@ -154,6 +163,97 @@ function cachedBuildsReader(env) {
     }
     if (k !== key) {
       value = readCoverageBuilds(file);
+      key = k;
+    }
+    return value;
+  };
+}
+
+// ---- splat cameras (splat overlay layer -> coverage model) ----
+
+export const COVERAGE_SPLATS_ENV = 'GEV_SPLAT_CAMERAS_FILE';
+/** Same shape as the upstream S3 server's COV_ID_RE. */
+export const SPLAT_CAMERA_MODEL_ID = /^[a-z0-9][a-z0-9_-]{0,40}$/;
+/** A splat overlay layer id, e.g. `odm-sp-t2-w9o00-10k`. */
+export const SPLAT_LAYER_ID = /^odm-[a-z0-9][a-z0-9-]{0,100}$/;
+export const COVERAGE_SPLATS_MAX_BYTES = 1024 * 1024;
+export const COVERAGE_SPLATS_MAX = 2000;
+const SPLAT_SCHEMA = 'gev-splat-cameras/1';
+
+function validSplat(s) {
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return null;
+  const int = (v, lo, hi) => Number.isSafeInteger(v) && v >= lo && v <= hi;
+  if (typeof s.layer !== 'string' || !SPLAT_LAYER_ID.test(s.layer)) return null;
+  if (typeof s.model !== 'string' || !SPLAT_CAMERA_MODEL_ID.test(s.model))
+    return null;
+  if (
+    typeof s.label !== 'string' ||
+    s.label.length < 1 ||
+    s.label.length > 160 ||
+    CONTROL.test(s.label)
+  )
+    return null;
+  if (!int(s.photos, 0, 10_000_000)) return null;
+  return { layer: s.layer, model: s.model, label: s.label, photos: s.photos };
+}
+
+/**
+ * Read and validate the splat cameras manifest. Never throws; any problem with
+ * the file means no splats. An invalid row is dropped on its own, and a
+ * duplicated `layer` keeps the first row.
+ * @param {string} file
+ * @returns {{layer: string, model: string, label: string, photos: number}[]}
+ */
+export function readSplatCameras(file) {
+  try {
+    if (typeof file !== 'string' || !file) return [];
+    const st = statSync(file);
+    if (!st.isFile() || st.size > COVERAGE_SPLATS_MAX_BYTES) return [];
+    const doc = JSON.parse(readFileSync(file, 'utf8'));
+    if (
+      !doc ||
+      doc.schema !== SPLAT_SCHEMA ||
+      !Array.isArray(doc.layers)
+    )
+      return [];
+    const out = [];
+    const seen = new Set();
+    for (const raw of doc.layers.slice(0, COVERAGE_SPLATS_MAX)) {
+      const s = validSplat(raw);
+      if (!s || seen.has(s.layer)) continue;
+      seen.add(s.layer);
+      out.push(s);
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function splatCamerasFileFor(env) {
+  const v = env?.[COVERAGE_SPLATS_ENV];
+  return typeof v === 'string' && v
+    ? v
+    : path.join(os.homedir(), 'gev-data', 'splat-cameras.json');
+}
+
+/** A reader that re-parses only when the file's mtime or size changes. */
+function cachedSplatsReader(env) {
+  let key = null;
+  let value = [];
+  return () => {
+    const file = splatCamerasFileFor(env);
+    let k;
+    try {
+      const st = statSync(file);
+      k = `${file}|${st.mtimeMs}|${st.size}`;
+    } catch {
+      key = null;
+      value = [];
+      return value;
+    }
+    if (k !== key) {
+      value = readSplatCameras(file);
       key = k;
     }
     return value;
@@ -344,24 +444,30 @@ function limitFor(name, overrides) {
 /**
  * Match the route segments after /api/byrdit/coverage. Unknown paths return
  * null (404); this is a closed allowlist, never a passthrough.
+ *
+ * A model id is accepted when it is one of the static ids, a build id listed
+ * in the builds manifest, or a model listed in the splat cameras manifest.
  * @param {string[]} rest
  * @param {Record<string, unknown>} limits
+ * @param {Set<string>} [buildIds]
+ * @param {Set<string>} [splatIds]
  */
-export function matchCoverageRoute(rest, limits = {}, buildIds = new Set()) {
+export function matchCoverageRoute(
+  rest,
+  limits = {},
+  buildIds = new Set(),
+  splatIds = new Set(),
+) {
   if (!rest.length || (rest.length === 1 && rest[0] === 'models')) {
     return { kind: 'models', allow: ['GET'] };
   }
   const [model, ...tail] = rest;
-  if (
-    !(
-      COVERAGE_MODEL_IDS.includes(model) ||
-      (typeof model === 'string' &&
-        COVERAGE_BUILD_ID.test(model) &&
-        buildIds.has(model))
-    ) ||
-    !tail.length
-  )
-    return null;
+  const known =
+    typeof model === 'string' &&
+    (COVERAGE_MODEL_IDS.includes(model) ||
+      (COVERAGE_BUILD_ID.test(model) && buildIds.has(model)) ||
+      (SPLAT_CAMERA_MODEL_ID.test(model) && splatIds.has(model)));
+  if (!known || !tail.length) return null;
   const name = tail.join('/');
   if (tail.length === 1 && JSON_ASSETS.has(name)) {
     return {
@@ -611,18 +717,23 @@ async function callUpstream({
   }
 }
 
-async function route(req, res, rest, options) {
-  let builds = [];
+function readList(read, fallback = []) {
   try {
-    const got = options.readBuilds();
-    if (Array.isArray(got)) builds = got;
+    const got = read();
+    return Array.isArray(got) ? got : fallback;
   } catch {
-    builds = [];
+    return fallback;
   }
+}
+
+async function route(req, res, rest, options) {
+  const builds = readList(options.readBuilds);
+  const splats = readList(options.readSplats);
   const matched = matchCoverageRoute(
     rest,
     options.limits,
     new Set(builds.map((b) => b?.id)),
+    new Set(splats.map((s) => s?.model)),
   );
   if (!matched) throw new CoverageError('not-found', 404);
   const method = req.method;
@@ -636,7 +747,7 @@ async function route(req, res, rest, options) {
     throw new CoverageError('csrf', 403);
 
   if (matched.kind === 'models') {
-    return sendJson(res, 200, {
+    const body = {
       source: 'static',
       models: COVERAGE_MODELS,
       builds: builds.map((b) => ({
@@ -650,7 +761,17 @@ async function route(req, res, rest, options) {
         finished: b.finished,
         parts: b.parts,
       })),
-    });
+    };
+    // Only present when a manifest lists rows: the body shape for a host with
+    // no splat cameras manifest is exactly the pre-splat one.
+    if (splats.length)
+      body.splats = splats.map((s) => ({
+        layer: s.layer,
+        model: s.model,
+        label: s.label,
+        photos: s.photos,
+      }));
+    return sendJson(res, 200, body);
   }
 
   // Validate what can be validated without touching the credential file.
@@ -734,6 +855,7 @@ async function route(req, res, rest, options) {
  *   postBodyLimit?: number,
  *   limits?: Record<string, number>,
  *   readBuilds?: () => object[],
+ *   readSplats?: () => object[],
  * }} [options]
  * @returns {(req, res, next?) => void}
  */
@@ -746,9 +868,11 @@ export function createCoverageHandler({
   postBodyLimit = COVERAGE_POST_BODY_BYTES,
   limits = {},
   readBuilds = cachedBuildsReader(env),
+  readSplats = cachedSplatsReader(env),
 } = {}) {
   const options = {
     readBuilds,
+    readSplats,
     env,
     fetchImpl,
     readToken,

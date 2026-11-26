@@ -12,7 +12,13 @@ import {
   COVERAGE_BUILDS_MAX,
   COVERAGE_BUILDS_MAX_BYTES,
   COVERAGE_BUILD_ID,
+  COVERAGE_SPLATS_ENV,
+  COVERAGE_SPLATS_MAX,
+  COVERAGE_SPLATS_MAX_BYTES,
+  SPLAT_CAMERA_MODEL_ID,
+  SPLAT_LAYER_ID,
   readCoverageBuilds,
+  readSplatCameras,
   COVERAGE_API_PREFIX,
   COVERAGE_ASSET_LIMITS,
   COVERAGE_MODEL_IDS,
@@ -1153,6 +1159,233 @@ test('a manifest path or label never appears in error responses or logs', async 
     }
     assert.ok(!JSON.stringify(s.logs).includes(file));
     assert.ok(!JSON.stringify(s.logs).includes('SECRET-LABEL-XYZ'));
+  } finally {
+    await s.close();
+  }
+});
+
+// ---- splat cameras manifest (gev-splat-cameras/1) ----
+const SPLAT = {
+  layer: 'odm-sp-t2-w9o00-10k',
+  model: 'box9_t2_w9o00',
+  label: 'Ranch box9 t2_W9O00 tile (auto-discovered parent straight)',
+  photos: 486,
+};
+const HYPHEN_MODEL = 'box9_shopmap-bv1hb-t1-house-best';
+function splatManifestFile(layers, extra = {}) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'cov-splats-'));
+  tmpDirs.push(dir);
+  const file = path.join(dir, 'splat-cameras.json');
+  writeFileSync(
+    file,
+    JSON.stringify({ schema: 'gev-splat-cameras/1', updated: 'x', layers, ...extra }),
+  );
+  return file;
+}
+
+test('splat cameras constants are exported as contracted', () => {
+  assert.equal(COVERAGE_SPLATS_ENV, 'GEV_SPLAT_CAMERAS_FILE');
+  assert.equal(COVERAGE_SPLATS_MAX_BYTES, 1024 * 1024);
+  assert.equal(COVERAGE_SPLATS_MAX, 2000);
+  assert.ok(SPLAT_CAMERA_MODEL_ID.test(SPLAT.model));
+  assert.ok(SPLAT_CAMERA_MODEL_ID.test(HYPHEN_MODEL));
+  assert.ok(!SPLAT_CAMERA_MODEL_ID.test('A_upper'));
+  assert.ok(!SPLAT_CAMERA_MODEL_ID.test('../x'));
+  assert.ok(!SPLAT_CAMERA_MODEL_ID.test(`${'a'.repeat(42)}`));
+  assert.ok(SPLAT_LAYER_ID.test(SPLAT.layer));
+  assert.ok(!SPLAT_LAYER_ID.test('sp-t2-w9o00'));
+  assert.ok(!SPLAT_LAYER_ID.test('odm-'));
+  assert.ok(!SPLAT_LAYER_ID.test(`${'odm-'}${'a'.repeat(102)}`));
+});
+
+test('readSplatCameras: valid, missing, oversize, bad JSON, wrong schema', () => {
+  assert.deepEqual(readSplatCameras(splatManifestFile([SPLAT])), [SPLAT]);
+  assert.deepEqual(
+    readSplatCameras(path.join(tmpdir(), 'no-such-splat-cameras-file')),
+    [],
+  );
+  assert.deepEqual(readSplatCameras(undefined), []);
+  assert.deepEqual(readSplatCameras(rawFile('{nope')), []);
+  assert.deepEqual(
+    readSplatCameras(splatManifestFile([SPLAT], { schema: 'gev-splat-cameras/2' })),
+    [],
+  );
+  assert.deepEqual(readSplatCameras(splatManifestFile({ not: 'array' })), []);
+  const big = rawFile(
+    JSON.stringify({
+      schema: 'gev-splat-cameras/1',
+      layers: [SPLAT],
+      pad: 'x'.repeat(COVERAGE_SPLATS_MAX_BYTES),
+    }),
+  );
+  assert.deepEqual(readSplatCameras(big), []);
+});
+
+test('readSplatCameras drops invalid rows, keeps the first duplicate layer, caps at 2000', () => {
+  const bad = [
+    { layer: 'sp-t2-w9o00', model: SPLAT.model },
+    { layer: 'odm-', model: SPLAT.model },
+    { layer: `${SPLAT.layer} `, model: SPLAT.model },
+    { layer: SPLAT.layer, model: 'A_upper' },
+    { layer: SPLAT.layer, model: '../x' },
+    { layer: SPLAT.layer, model: `${'a'.repeat(42)}` },
+    { layer: SPLAT.layer, model: SPLAT.model, label: '' },
+    { layer: SPLAT.layer, model: SPLAT.model, label: 'x'.repeat(161) },
+    { layer: SPLAT.layer, model: SPLAT.model, label: 'a\nb' },
+    { layer: SPLAT.layer, model: SPLAT.model, label: 'a\u0000b' },
+    { layer: SPLAT.layer, model: SPLAT.model, photos: -1 },
+    { layer: SPLAT.layer, model: SPLAT.model, photos: 1.5 },
+    { layer: SPLAT.layer, model: SPLAT.model, photos: '486' },
+    { layer: SPLAT.layer, model: SPLAT.model, photos: 10_000_001 },
+    null,
+    'str',
+    [],
+  ];
+  for (const row of bad)
+    assert.deepEqual(readSplatCameras(splatManifestFile([row])), [], JSON.stringify(row));
+  const ok2 = { ...SPLAT, layer: 'odm-sp-t2-w9o00-5k', model: HYPHEN_MODEL };
+  assert.deepEqual(readSplatCameras(splatManifestFile([...bad, SPLAT, ok2])), [
+    SPLAT,
+    ok2,
+  ]);
+  assert.equal(
+    readSplatCameras(splatManifestFile([SPLAT, { ...SPLAT, model: HYPHEN_MODEL }]))[0]
+      .model,
+    SPLAT.model,
+  );
+  assert.equal(
+    readSplatCameras(splatManifestFile([{ ...SPLAT, photos: 0 }])).length,
+    1,
+  );
+  assert.equal(
+    readSplatCameras(splatManifestFile([{ ...SPLAT, label: 'x'.repeat(160) }])).length,
+    1,
+  );
+  const many = Array.from({ length: 2001 }, (_, i) => ({
+    ...SPLAT,
+    layer: `odm-sp-${i}-10k`,
+  }));
+  const got = readSplatCameras(splatManifestFile(many));
+  assert.equal(got.length, 2000);
+  assert.equal(got[1999].layer, 'odm-sp-1999-10k');
+});
+
+test('models route: splats listed beside models and builds; nothing when unlisted', async () => {
+  const none = await boot({ readBuilds: () => [], readSplats: () => [] });
+  const some = await boot({ readBuilds: () => [GOOD], readSplats: () => [SPLAT] });
+  try {
+    const r0 = await none.call('GET', '/models');
+    assert.deepEqual(r0.json, { source: 'static', models: COVERAGE_MODELS, builds: [] });
+    for (const suffix of ['', '/']) {
+      const bare = await none.call('GET', suffix);
+      assert.equal(bare.json.splats, undefined, suffix);
+    }
+    const r1 = await some.call('GET', '/models');
+    assert.equal(r1.json.source, 'static');
+    assert.deepEqual(r1.json.models, COVERAGE_MODELS);
+    assert.deepEqual(r1.json.builds.map((b) => b.id), [GOOD.id]);
+    assert.deepEqual(r1.json.splats, [SPLAT]);
+    const r2 = await some.call('GET', '');
+    assert.deepEqual(r2.json.splats, [SPLAT]);
+    assert.equal(some.calls.length, 0);
+  } finally {
+    await none.close();
+    await some.close();
+  }
+});
+
+test('a listed splat model proxies; an unlisted or malformed one stays 404', async () => {
+  const s = await boot({
+    readBuilds: () => [GOOD],
+    readSplats: () => [SPLAT, { ...SPLAT, layer: 'odm-sp-b', model: HYPHEN_MODEL }],
+    fetchImpl: async () => jsonResponse({ id: SPLAT.model }),
+  });
+  try {
+    for (const model of [SPLAT.model, HYPHEN_MODEL]) {
+      const r = await s.call('GET', `/${model}/model.json`);
+      assert.equal(r.status, 200, model);
+      assert.equal(s.calls.at(-1).url, `${UPSTREAM}/${model}/model.json`);
+    }
+    const before = s.calls.length;
+    for (const id of [
+      'box9_t2_w9o00x',
+      'box9_other_map',
+      'A_upper',
+      'odm-sp-t2-w9o00-10k',
+      'cm_s5_ffffffffff',
+      `${SPLAT.model}y`,
+    ]) {
+      const bad = await s.call('GET', `/${id}/model.json`);
+      assert.equal(bad.status, 404, id);
+    }
+    assert.equal(s.calls.length, before, 'unlisted ids never reach upstream');
+  } finally {
+    await s.close();
+  }
+  // The static ids and listed builds keep working through the same gate.
+  const builds = new Set([GOOD.id]);
+  const splats = new Set([SPLAT.model]);
+  assert.equal(matchCoverageRoute(['s4_today', 'cells.json']).kind, 'json');
+  assert.equal(matchCoverageRoute([GOOD.id, 'model.json'], {}, builds).kind, 'json');
+  assert.equal(
+    matchCoverageRoute([SPLAT.model, 'model.json'], {}, builds, splats).kind,
+    'json',
+  );
+  assert.equal(
+    matchCoverageRoute([SPLAT.model, 'thumbs', 'a.jpg'], {}, builds, splats).kind,
+    'thumb',
+  );
+  assert.equal(matchCoverageRoute([SPLAT.model, 'model.json'], {}, builds), null);
+  assert.equal(
+    matchCoverageRoute(['box9_other_map', 'model.json'], {}, builds, splats),
+    null,
+  );
+  assert.equal(
+    matchCoverageRoute([SPLAT.model, 'index.json'], {}, builds, splats),
+    null,
+  );
+});
+
+test('the splat env var picks the manifest; the cache re-reads when it changes', async () => {
+  const file = splatManifestFile([SPLAT]);
+  const s = await boot({ env: { GEV_SPLAT_CAMERAS_FILE: file } });
+  try {
+    let r = await s.call('GET', '/models');
+    assert.deepEqual(r.json.splats.map((x) => x.layer), [SPLAT.layer]);
+    const second = { ...SPLAT, layer: 'odm-sp-b-10k', model: HYPHEN_MODEL };
+    writeFileSync(
+      file,
+      JSON.stringify({ schema: 'gev-splat-cameras/1', layers: [SPLAT, second] }),
+    );
+    r = await s.call('GET', '/models');
+    assert.deepEqual(r.json.splats.map((x) => x.layer), [SPLAT.layer, second.layer]);
+    writeFileSync(file, '{broken');
+    r = await s.call('GET', '/models');
+    assert.equal(r.json.splats, undefined);
+  } finally {
+    await s.close();
+  }
+});
+
+test('a splat manifest path or label never appears in responses or logs', async () => {
+  const file = splatManifestFile([{ ...SPLAT, label: 'SPLAT-SECRET-LABEL' }]);
+  const s = await boot({
+    env: { GEV_SPLAT_CAMERAS_FILE: file },
+    fetchImpl: async () => {
+      throw new Error(`boom ${file} SPLAT-SECRET-LABEL`);
+    },
+  });
+  try {
+    for (const suffix of [`/${SPLAT.model}/model.json`, '/box9_other_map/model.json']) {
+      const r = await s.call('GET', suffix);
+      assert.ok(r.status >= 400, suffix);
+      assert.ok(!r.text.includes(file));
+      assert.ok(!r.text.includes('SPLAT-SECRET-LABEL'));
+    }
+    const listing = await s.call('GET', '/models');
+    assert.ok(!listing.text.includes(file));
+    assert.ok(!JSON.stringify(s.logs).includes(file));
+    assert.ok(!JSON.stringify(s.logs).includes('SPLAT-SECRET-LABEL'));
   } finally {
     await s.close();
   }

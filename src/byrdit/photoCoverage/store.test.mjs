@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createCoverageStore } from './store.js';
+import { createCoverageStore, isModelId } from './store.js';
 const model = 's4_today';
 const photos = [
   { name: 'a.jpg', placed: true, looks_at_ground: true, x: 0, y: 0 },
@@ -142,5 +142,89 @@ test('load accepts a build id and rejects malformed ids', async () => {
   assert.equal((await store.load(id)).model, id);
   assert.ok(urls.every((u) => u.includes(`/${id}/`)));
   for (const bad of ['cm_s5_012345678', 'cm_s5_0123456789a', 'cm_s5_012345678G', 'cm_5_0123456789', '../x', 'cm_s5_0123456789/..'])
+    await assert.rejects(store.load(bad), /Unknown coverage model/, bad);
+});
+
+test('listMaps returns builds and splats from one listing request', async () => {
+  const good = {
+    id: 'cm_s5_0123456789',
+    label: 'S5 build',
+    photos: 10,
+    placed: 9,
+    host: 'S5',
+    finished: '2026-11-21T15:33:00-06:00',
+    parts: 2,
+  };
+  const splat = {
+    layer: 'odm-sp-t2-w9o00-10k',
+    model: 'box9_shopmap-bv1hb-t1-house-best',
+    label: 'Ranch box9 t2_W9O00 tile',
+    photos: 486,
+  };
+  const urls = [];
+  const store = createCoverageStore({
+    fetchImpl: async (url) => {
+      urls.push(url);
+      return ok({
+        source: 'static',
+        models: [],
+        builds: [good, { ...good, id: 'cm_bad' }, null],
+        splats: [
+          splat,
+          { ...splat, layer: 'sp-t2-w9o00' },
+          { ...splat, layer: 'odm-sp-b', model: 'A_upper' },
+          { ...splat, layer: 'odm-sp-c', model: '../x' },
+          { ...splat, layer: 'odm-sp-d', model: 'a'.repeat(42) },
+          { ...splat, layer: 'odm-sp-e', label: '' },
+          { ...splat, layer: 'odm-sp-f', label: 'x'.repeat(161) },
+          { ...splat, layer: 'odm-sp-g', label: 'a\nb' },
+          { ...splat, layer: 'odm-sp-h', photos: -1 },
+          { ...splat, layer: 'odm-sp-i', photos: 1.5 },
+          { ...splat, layer: 'odm-sp-j', photos: 10_000_001 },
+          { ...splat, layer: splat.layer, label: 'second wins never' },
+          null,
+          'str',
+        ],
+      });
+    },
+  });
+  const maps = await store.listMaps();
+  assert.deepEqual(maps, { builds: [good], splats: [splat] });
+  assert.deepEqual(urls, ['/api/byrdit/coverage/models']);
+  // The builds-only view of the same listing is unchanged.
+  assert.deepEqual(await store.listBuilds(), [good]);
+});
+
+test('listMaps tolerates a listing with no splats or builds', async () => {
+  for (const body of [
+    { models: [] },
+    { models: [], builds: null, splats: null },
+    { builds: {}, splats: 'nope' },
+  ]) {
+    const store = createCoverageStore({ fetchImpl: async () => ok(body) });
+    assert.deepEqual(await store.listMaps(), { builds: [], splats: [] });
+  }
+  const down = createCoverageStore({ fetchImpl: async () => ({ ok: false }) });
+  await assert.rejects(down.listMaps(), /Coverage service unavailable/);
+});
+
+test('load accepts a hyphenated splat model id and refuses malformed ids', async () => {
+  const id = 'box9_shopmap-bv1hb-t1-house-best';
+  const urls = [];
+  const store = createCoverageStore({
+    fetchImpl: async (url) => {
+      urls.push(url);
+      if (url.endsWith('/model.json')) return ok({ id });
+      if (url.endsWith('/photos.json')) return ok({ model: id, photos });
+      return ok({ ...cells, model: id });
+    },
+  });
+  assert.equal((await store.load(id)).model, id);
+  assert.ok(urls.every((u) => u.includes(`/${id}/`)));
+  for (const good of ['s4_today', 's6_shop800', 'nov16plus', 'odm-sp-t2-w9o00-10k'])
+    assert.ok(isModelId(good), good);
+  for (const bad of ['../x', 'A_upper', 'box9 t2', 'cm_s5_0123456789a', 'cm_5_0123456789', ''])
+    assert.equal(isModelId(bad), false, bad);
+  for (const bad of ['../x', 'A_upper', 'cm_s5_0123456789a'])
     await assert.rejects(store.load(bad), /Unknown coverage model/, bad);
 });
