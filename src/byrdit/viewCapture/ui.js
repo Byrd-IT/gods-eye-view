@@ -44,8 +44,17 @@ export const WARNING_CLASS = 'gev-capture-warning';
 
 /** How often the popover asks the server how a queued capture is doing. */
 export const POLL_MS = 1500;
-/** How long a capture may stay unanswered before the UI gives up. */
+/** How long a capture may stay unclaimed and unanswered before the UI gives up. */
 export const POLL_TIMEOUT_MS = 150_000;
+/**
+ * Once the relay has claimed a capture the SERVER is the judge: it answers
+ * sent / failed from result.json, or relay-stopped once state.sending is older
+ * than SENDING_TIMEOUT_MS and the capture older than QUEUE_TIMEOUT_MS +
+ * SENDING_TIMEOUT_MS (server/byrdit/viewCapture/store.js). This cap only
+ * guards against a server that never decides; it must stay well above that
+ * window (180 s) so it can never call a live send failed.
+ */
+export const CLAIMED_POLL_TIMEOUT_MS = 600_000;
 /** How long "Sent to Telegram ✓" stays up before the popover closes. */
 export const SENT_CLOSE_MS = 4000;
 /** A poll that errors this many times in a row is a network failure. */
@@ -132,6 +141,7 @@ export function createCaptureControl({
   now = () => Date.now(),
   pollMs = POLL_MS,
   pollTimeoutMs = POLL_TIMEOUT_MS,
+  claimedPollTimeoutMs = CLAIMED_POLL_TIMEOUT_MS,
   sentCloseMs = SENT_CLOSE_MS,
   warn = (message) => globalThis.console?.warn?.(message),
 } = {}) {
@@ -466,9 +476,9 @@ export function createCaptureControl({
   }
 
   function startPolling() {
-    // The wait restarts once the relay has claimed the capture: a capture that
-    // sat in the queue still gets the relay's whole send window (the server
-    // reports a stopped relay itself after 120 s of sending).
+    // Unclaimed, the UI gives up after pollTimeoutMs. Once the relay has
+    // claimed the capture the server decides (see CLAIMED_POLL_TIMEOUT_MS),
+    // so a long queue wait never eats into the send window.
     let deadline = now() + pollTimeoutMs;
     let claimed = false;
     let errors = 0;
@@ -477,7 +487,13 @@ export function createCaptureControl({
       pollTimer = null;
       if (destroyed || !pollActive) return;
       if (now() >= deadline) {
-        failWith(t('Failed: no answer from Hermes after 150 seconds'));
+        failWith(
+          claimed
+            ? t('Failed: {reason}', {
+                reason: pollFailureText({ reason: 'relay-stopped' }),
+              })
+            : t('Failed: no answer from Hermes after 150 seconds'),
+        );
         return;
       }
       let answer = null;
@@ -506,7 +522,7 @@ export function createCaptureControl({
         if (answer.state === 'sending') {
           if (!claimed) {
             claimed = true;
-            deadline = now() + pollTimeoutMs;
+            deadline = now() + claimedPollTimeoutMs;
           }
           setPhase('relay-sending');
           setStatus(t('Sending to Telegram…'), 'info');

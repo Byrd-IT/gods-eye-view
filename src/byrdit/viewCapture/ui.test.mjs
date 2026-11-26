@@ -349,10 +349,43 @@ test('the wait restarts when the relay claims the capture', async () => {
   await send(h);
   await h.clock.run(150_000);
   assert.equal(statusOf(h.doc), 'Sending to Telegram…');
+  // 195 s after the POST, 155 s after the claim: the server's send window
+  // (queue 60 s + send 120 s from creation) is not over, so neither is ours.
   await h.clock.run(45_000);
+  assert.equal(statusOf(h.doc), 'Sending to Telegram…');
+});
+
+test('a claimed capture follows the server, not a UI clock', async () => {
+  // The server answers sending, sending, then sent after ~4 minutes.
+  const sending = Array.from({ length: 160 }, () => ({
+    body: { id: ID, state: 'sending' },
+  }));
+  const h = harness({
+    polls: [...sending, { body: { id: ID, state: 'sent' } }],
+  });
+  await h.control.ready;
+  await flush();
+  await capture(h);
+  await send(h);
+  await h.clock.run(245_000);
+  assert.equal(statusOf(h.doc), 'Sent to Telegram ✓');
+});
+
+test('a claimed capture the server never decides gives up as relay-stopped', async () => {
+  const sending = Array.from({ length: 500 }, () => ({
+    body: { id: ID, state: 'sending' },
+  }));
+  const h = harness({ polls: sending });
+  await h.control.ready;
+  await flush();
+  await capture(h);
+  await send(h);
+  await h.clock.run(599_000);
+  assert.equal(statusOf(h.doc), 'Sending to Telegram…');
+  await h.clock.run(5_000);
   assert.equal(
     statusOf(h.doc),
-    'Failed: no answer from Hermes after 150 seconds',
+    'Failed: the relay stopped while sending; it may not have arrived',
   );
 });
 
