@@ -5240,5 +5240,22 @@
   "{label} ({count} photos)": {
     "one": "{label} ({count} Foto)",
     "other": "{label} ({count} Fotos)"
+  },
+  "Nov 16 S4 map": "Karte S4 16. Nov.",
+  "Shop 800 S6 map": "Karte Werkstatt 800 S6",
+  "Nov 16 + Nov 17 combined map": "Karte 16. + 17. Nov. kombiniert",
+  "RANCH MAPS": "RANCH-KARTEN",
+  "Search ranch maps": "Ranch-Karten durchsuchen",
+  "On only": "Nur aktive",
+  "Splats": "Splats",
+  "Map": "Karte",
+  "Go to": "Gehe zu",
+  "No camera data for this map": "Keine Kameradaten für diese Karte",
+  "Camera list is unavailable": "Kameraliste nicht verfügbar",
+  "Coverage map is unavailable": "Abdeckungskarte nicht verfügbar",
+  "Ranch maps": "Ranch-Karten",
+  "{count} splats": {
+    "one": "{count} Splat",
+    "other": "{count} Splats"
   }
 }

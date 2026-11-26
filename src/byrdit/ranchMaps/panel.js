@@ -18,7 +18,7 @@
  * the overlays api is optional, so this module stays testable with fakes and
  * usable in an embed without a rail.
  */
-import { t, tn } from '../../i18n/index.js';
+import { msg, t, tn } from '../../i18n/index.js';
 
 export const RANCH_MAPS_CLASS = 'gev-rm-panel';
 /** Suffix for the draw set ids of this card's coverage instance (C3). */
@@ -26,9 +26,12 @@ export const RANCH_MAPS_TAG = '-ranch';
 
 /** The three built-in coverage models, always listed, in this order. */
 const STATIC_MAPS = Object.freeze([
-  Object.freeze({ id: 's4_today', label: 'Nov 16 S4 map' }),
-  Object.freeze({ id: 's6_shop800', label: 'Shop 800 S6 map' }),
-  Object.freeze({ id: 'nov16plus', label: 'Nov 16 + Nov 17 combined map' }),
+  Object.freeze({ id: 's4_today', label: msg('Nov 16 S4 map') }),
+  Object.freeze({ id: 's6_shop800', label: msg('Shop 800 S6 map') }),
+  Object.freeze({
+    id: 'nov16plus',
+    label: msg('Nov 16 + Nov 17 combined map'),
+  }),
 ]);
 
 function el(doc, tag, parent, { text, cls, attrs } = {}) {
@@ -413,6 +416,11 @@ export function attachRanchMapsPanel({
   // ----------------------------------------------------------- splat rows --
   function syncSplats(layers) {
     const seen = new Set();
+    // update() runs on every overlay refresh (each camera move). Moving a row
+    // in the DOM blurs a focused switch, so rows are only re-appended when
+    // the order or the set of rows actually changed.
+    const before = [...splatRows.keys()].join('\n');
+    const order = [];
     for (const layer of layers) {
       if (!layer?.id) continue;
       seen.add(layer.id);
@@ -425,8 +433,7 @@ export function attachRanchMapsPanel({
       entry.nameEl.textContent = entry.label;
       entry.enabled = Boolean(layer.enabled);
       paintLabels(entry);
-      // Appending in state order keeps the rows in the MAP LAYERS order.
-      splatBody.append(entry.rowEl);
+      if (!order.includes(layer.id)) order.push(layer.id);
       paint(entry);
     }
     for (const [id, entry] of [...splatRows]) {
@@ -434,6 +441,15 @@ export function attachRanchMapsPanel({
       if (active?.key === entry.key) release();
       entry.rowEl.remove();
       splatRows.delete(id);
+    }
+    if (order.join('\n') !== before) {
+      // Appending in state order keeps the rows in the MAP LAYERS order.
+      const sorted = new Map(order.map((id) => [id, splatRows.get(id)]));
+      splatRows.clear();
+      for (const [id, entry] of sorted) {
+        splatRows.set(id, entry);
+        splatBody.append(entry.rowEl);
+      }
     }
     splatCount.textContent = tn(
       splatRows.size,

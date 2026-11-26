@@ -421,3 +421,128 @@
 .gev-splat-areas-confirm .danger {
   color: #ff5555;
 }
+
+/* Photo coverage: the camera-only tools sit in one wrapper so RANCH MAPS can
+   open a ground-only panel. `display: contents` keeps the SPLAT TOOLS layout
+   exactly as it was before the wrapper; hidden must still win. */
+.gev-photo-camera-tools {
+  display: contents;
+}
+.gev-photo-camera-tools[hidden] {
+  display: none;
+}
+
+/* RANCH MAPS (src/byrdit/ranchMaps/panel.js): COLMAP map builds and splats,
+   each row with a Map and a Cameras switch. Finger-sized controls: the card
+   is used on phones too. */
+.gev-rm-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.gev-rm-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.gev-rm-search {
+  box-sizing: border-box;
+  flex: 1 1 140px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 8px;
+  color: var(--text-primary);
+  font: inherit;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--btn-radius);
+}
+.gev-rm-on,
+.gev-rm-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  cursor: pointer;
+}
+.gev-rm-status {
+  margin: 0;
+  color: #ffb347;
+}
+.gev-rm-status[hidden],
+.gev-rm-row[hidden],
+.gev-rm-detail[hidden] {
+  display: none;
+}
+.gev-rm-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.gev-rm-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 4px 0 0;
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.gev-rm-count {
+  font-weight: 500;
+  text-transform: none;
+}
+.gev-rm-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.gev-rm-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.gev-rm-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.gev-rm-name {
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+}
+.gev-rm-switch {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent, #00d4ff);
+}
+.gev-rm-switch:disabled + .gev-rm-switch-text {
+  opacity: 0.45;
+}
+.gev-rm-go {
+  min-height: 32px;
+  touch-action: manipulation;
+}
+.gev-rm-detail {
+  padding: 4px 0 4px 8px;
+  border-left: 2px solid var(--accent, #00d4ff);
+}
+/* The row's switches own the coverage here: the panel's own show/hide button
+   and model picker would only fight them. */
+.gev-rm-detail .gev-photo-coverage > button,
+.gev-rm-detail .gev-photo-coverage select[aria-label='Coverage model'] {
+  display: none;
+}

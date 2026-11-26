@@ -5472,5 +5472,24 @@
     "few": "{label} ({count} фото)",
     "many": "{label} ({count} фото)",
     "other": "{label} ({count} фото)"
+  },
+  "Nov 16 S4 map": "Карта S4 16 нояб.",
+  "Shop 800 S6 map": "Карта мастерской 800 S6",
+  "Nov 16 + Nov 17 combined map": "Сводная карта 16 + 17 нояб.",
+  "RANCH MAPS": "КАРТЫ РАНЧО",
+  "Search ranch maps": "Поиск карт ранчо",
+  "On only": "Только включённые",
+  "Splats": "Сплаты",
+  "Map": "Карта",
+  "Go to": "Перейти",
+  "No camera data for this map": "Нет данных камер для этой карты",
+  "Camera list is unavailable": "Список камер недоступен",
+  "Coverage map is unavailable": "Карта покрытия недоступна",
+  "Ranch maps": "Карты ранчо",
+  "{count} splats": {
+    "one": "{count} сплат",
+    "few": "{count} сплата",
+    "many": "{count} сплатов",
+    "other": "{count} сплата"
   }
 }

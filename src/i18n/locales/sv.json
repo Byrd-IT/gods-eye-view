@@ -5240,5 +5240,22 @@
   "{label} ({count} photos)": {
     "one": "{label} ({count} foto)",
     "other": "{label} ({count} foton)"
+  },
+  "Nov 16 S4 map": "Karta S4 16 nov",
+  "Shop 800 S6 map": "Karta verkstad 800 S6",
+  "Nov 16 + Nov 17 combined map": "Kombinerad karta 16 + 17 nov",
+  "RANCH MAPS": "RANCHKARTOR",
+  "Search ranch maps": "Sök ranchkartor",
+  "On only": "Endast på",
+  "Splats": "Splats",
+  "Map": "Karta",
+  "Go to": "Gå till",
+  "No camera data for this map": "Inga kameradata för den här kartan",
+  "Camera list is unavailable": "Kameralistan är inte tillgänglig",
+  "Coverage map is unavailable": "Täckningskartan är inte tillgänglig",
+  "Ranch maps": "Ranchkartor",
+  "{count} splats": {
+    "one": "{count} splat",
+    "other": "{count} splats"
   }
 }

@@ -5472,5 +5472,24 @@
     "few": "{label} ({count} фото)",
     "many": "{label} ({count} фото)",
     "other": "{label} ({count} фото)"
+  },
+  "Nov 16 S4 map": "Мапа S4 16 лист.",
+  "Shop 800 S6 map": "Мапа майстерні 800 S6",
+  "Nov 16 + Nov 17 combined map": "Зведена мапа 16 + 17 лист.",
+  "RANCH MAPS": "МАПИ РАНЧО",
+  "Search ranch maps": "Пошук мап ранчо",
+  "On only": "Лише увімкнені",
+  "Splats": "Сплати",
+  "Map": "Мапа",
+  "Go to": "Перейти",
+  "No camera data for this map": "Немає даних камер для цієї мапи",
+  "Camera list is unavailable": "Список камер недоступний",
+  "Coverage map is unavailable": "Мапа покриття недоступна",
+  "Ranch maps": "Мапи ранчо",
+  "{count} splats": {
+    "one": "{count} сплат",
+    "few": "{count} сплати",
+    "many": "{count} сплатів",
+    "other": "{count} сплата"
   }
 }

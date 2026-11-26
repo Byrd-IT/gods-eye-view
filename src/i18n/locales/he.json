@@ -5356,5 +5356,23 @@
     "one": "{label} ({count} תמונה)",
     "two": "{label} ({count} תמונות)",
     "other": "{label} ({count} תמונות)"
+  },
+  "Nov 16 S4 map": "מפת S4 ‏16 בנוב׳",
+  "Shop 800 S6 map": "מפת סדנה 800 S6",
+  "Nov 16 + Nov 17 combined map": "מפה משולבת 16 + 17 בנוב׳",
+  "RANCH MAPS": "מפות החווה",
+  "Search ranch maps": "חיפוש במפות החווה",
+  "On only": "רק פעילים",
+  "Splats": "ספלאטים",
+  "Map": "מפה",
+  "Go to": "מעבר אל",
+  "No camera data for this map": "אין נתוני מצלמות למפה זו",
+  "Camera list is unavailable": "רשימת המצלמות אינה זמינה",
+  "Coverage map is unavailable": "מפת הכיסוי אינה זמינה",
+  "Ranch maps": "מפות החווה",
+  "{count} splats": {
+    "one": "{count} ספלאט",
+    "two": "{count} ספלאטים",
+    "other": "{count} ספלאטים"
   }
 }

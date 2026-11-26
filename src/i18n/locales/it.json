@@ -5356,5 +5356,23 @@
     "one": "{label} ({count} foto)",
     "other": "{label} ({count} foto)",
     "many": "{label} ({count} foto)"
+  },
+  "Nov 16 S4 map": "Mappa S4 16 nov",
+  "Shop 800 S6 map": "Mappa officina 800 S6",
+  "Nov 16 + Nov 17 combined map": "Mappa combinata 16 + 17 nov",
+  "RANCH MAPS": "MAPPE DEL RANCH",
+  "Search ranch maps": "Cerca mappe del ranch",
+  "On only": "Solo attive",
+  "Splats": "Splat",
+  "Map": "Mappa",
+  "Go to": "Vai a",
+  "No camera data for this map": "Nessun dato delle fotocamere per questa mappa",
+  "Camera list is unavailable": "Elenco fotocamere non disponibile",
+  "Coverage map is unavailable": "Mappa di copertura non disponibile",
+  "Ranch maps": "Mappe del ranch",
+  "{count} splats": {
+    "one": "{count} splat",
+    "other": "{count} splat",
+    "many": "{count} splat"
   }
 }

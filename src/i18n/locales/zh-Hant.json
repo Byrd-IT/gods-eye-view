@@ -5124,5 +5124,21 @@
   "COLMAP map builds": "COLMAP 地圖構建",
   "{label} ({count} photos)": {
     "other": "{label}（{count} 張照片）"
+  },
+  "Nov 16 S4 map": "S4 地圖 11月16日",
+  "Shop 800 S6 map": "車間 800 S6 地圖",
+  "Nov 16 + Nov 17 combined map": "11月16日 + 17日 合併地圖",
+  "RANCH MAPS": "牧場地圖",
+  "Search ranch maps": "搜索牧場地圖",
+  "On only": "僅顯示已開啟",
+  "Splats": "Splat",
+  "Map": "地圖",
+  "Go to": "前往",
+  "No camera data for this map": "此地圖沒有相機數據",
+  "Camera list is unavailable": "相機列表不可用",
+  "Coverage map is unavailable": "覆蓋地圖不可用",
+  "Ranch maps": "牧場地圖",
+  "{count} splats": {
+    "other": "{count} 個 splat"
   }
 }

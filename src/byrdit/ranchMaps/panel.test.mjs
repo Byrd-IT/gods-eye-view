@@ -498,3 +498,27 @@ test('detach() tears down the instance, removes the DOM and drops a late list', 
   assert.equal(h.root.children.length, 0);
   assert.equal(h.cov.calls.length, 1);
 });
+
+test('an unchanged overlay refresh does not move the splat rows (focus stays put)', async () => {
+  const { root, panel } = build();
+  panel.update(uiState(SPLAT, SPLAT2, MESH));
+  await settle();
+  const body = row(root, SPLAT.id).parentNode;
+  let appends = 0;
+  const original = body.append.bind(body);
+  body.append = (...nodes) => {
+    appends += nodes.length;
+    return original(...nodes);
+  };
+  // The overlays refresh on every camera move with the same rows.
+  panel.update(uiState(SPLAT, SPLAT2, MESH));
+  panel.update(uiState(SPLAT, { ...SPLAT2, enabled: true }, MESH));
+  assert.equal(appends, 0);
+  assert.equal(switches(row(root, SPLAT2.id))[0].checked, true);
+  // A new order (or a new row) is applied.
+  panel.update(uiState(SPLAT2, SPLAT, MESH));
+  assert.ok(appends > 0);
+  const ids = body.children.map((n) => n.getAttribute('data-map'));
+  assert.deepEqual(ids, [SPLAT2.id, SPLAT.id]);
+  panel.detach();
+});

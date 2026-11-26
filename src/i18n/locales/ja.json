@@ -5124,5 +5124,21 @@
   "COLMAP map builds": "COLMAP マップビルド",
   "{label} ({count} photos)": {
     "other": "{label}（{count} 枚の写真）"
+  },
+  "Nov 16 S4 map": "S4 マップ 11月16日",
+  "Shop 800 S6 map": "作業場 800 S6 マップ",
+  "Nov 16 + Nov 17 combined map": "11月16日 + 17日 統合マップ",
+  "RANCH MAPS": "牧場マップ",
+  "Search ranch maps": "牧場マップを検索",
+  "On only": "オンのみ",
+  "Splats": "スプラット",
+  "Map": "マップ",
+  "Go to": "移動",
+  "No camera data for this map": "このマップのカメラデータはありません",
+  "Camera list is unavailable": "カメラ一覧を取得できません",
+  "Coverage map is unavailable": "カバレッジマップを表示できません",
+  "Ranch maps": "牧場マップ",
+  "{count} splats": {
+    "other": "{count} 件のスプラット"
   }
 }

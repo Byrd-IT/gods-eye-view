@@ -310,7 +310,8 @@
     "ON AIR",
     "Stream",
     "{seconds} s",
-    "Mode"
+    "Mode",
+    "Splats"
   ],
   "es": [
     "1 min/s",
@@ -517,7 +518,9 @@
     "KT",
     "Manual",
     "{seconds} s",
-    "{acres} acres"
+    "{acres} acres",
+    "Splats",
+    "{count} splats"
   ],
   "fr": [
     "1 min/s",
@@ -784,7 +787,9 @@
     "3D",
     "KT",
     "{seconds} s",
-    "{acres} acres"
+    "{acres} acres",
+    "Splats",
+    "{count} splats"
   ],
   "it": [
     "1 min/s",
@@ -1025,7 +1030,8 @@
     "{n} mm",
     "3D",
     "KT",
-    "{seconds} s"
+    "{seconds} s",
+    "{count} splats"
   ],
   "ja": [
     "1090 MHz",
@@ -1319,7 +1325,9 @@
     "KT",
     "Manual",
     "{seconds} s",
-    "{acres} acres"
+    "{acres} acres",
+    "Splats",
+    "{count} splats"
   ],
   "ru": [
     "1900–1945",
@@ -1563,7 +1571,9 @@
     "{n} mm",
     "3D",
     "KT",
-    "{seconds} s"
+    "{seconds} s",
+    "Splats",
+    "{count} splats"
   ],
   "uk": [
     "1900–1945",

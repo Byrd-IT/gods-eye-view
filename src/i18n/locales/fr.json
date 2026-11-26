@@ -5356,5 +5356,23 @@
     "one": "{label} ({count} cliché)",
     "other": "{label} ({count} clichés)",
     "many": "{label} ({count} clichés)"
+  },
+  "Nov 16 S4 map": "Carte S4 du 16 nov.",
+  "Shop 800 S6 map": "Carte atelier 800 S6",
+  "Nov 16 + Nov 17 combined map": "Carte combinée 16 + 17 nov.",
+  "RANCH MAPS": "CARTES DU RANCH",
+  "Search ranch maps": "Rechercher les cartes du ranch",
+  "On only": "Actives seulement",
+  "Splats": "Splats",
+  "Map": "Carte",
+  "Go to": "Aller à",
+  "No camera data for this map": "Aucune donnée de caméra pour cette carte",
+  "Camera list is unavailable": "Liste des caméras indisponible",
+  "Coverage map is unavailable": "Carte de couverture indisponible",
+  "Ranch maps": "Cartes du ranch",
+  "{count} splats": {
+    "one": "{count} splat",
+    "other": "{count} splats",
+    "many": "{count} splats"
   }
 }
