@@ -39,6 +39,9 @@ function photoNumber(photo, keys) {
   return NaN;
 }
 
+/** The model id shape the store accepts (the server checks membership). */
+const MODEL_ID = /^[a-z0-9][a-z0-9_-]{0,40}$/;
+
 /** Small Map Layers card section. No request is made until explicitly enabled. */
 export function attachCoveragePanel({
   viewer,
@@ -48,8 +51,19 @@ export function attachCoveragePanel({
   createLayer = createCoverageLayer,
   beginSelection = beginScreenSelection,
   makePhotoView = createPhotoView,
+  tag = '',
+  heading = 'Photo coverage',
+  initialModel = null,
+  initialLabel = '',
+  cameras = true,
 }) {
-  if (!container || !doc) return () => {};
+  if (!container || !doc)
+    return Object.assign(() => {}, {
+      open() {},
+      close() {},
+      isOpen: () => false,
+      setCameras() {},
+    });
   const store = createCoverageStore({ fetchImpl });
   let layer = null,
     epoch = 0,
@@ -66,7 +80,9 @@ export function attachCoveragePanel({
     navMode = 'area',
     // The same-area walk, kept while the user steps along it so the
     // position on screen stays put.
-    areaWalk = null;
+    areaWalk = null,
+    // Cameras drawn with the ground (RANCH MAPS opens ground-only panels).
+    camerasOn = cameras !== false;
   // The coverage layer's terrain anchor, kept between redraws of one model
   // so a redraw (a Previous / Next step) needs no terrain request.
   const terrainCache = new Map();
@@ -74,9 +90,9 @@ export function attachCoveragePanel({
   let lastHeightOf = null;
   const section = doc.createElement('section');
   section.className = 'gev-photo-coverage';
-  const heading = doc.createElement('h3');
-  heading.textContent = 'Photo coverage';
-  section.append(heading);
+  const title = doc.createElement('h3');
+  title.textContent = heading;
+  section.append(title);
   function el(tag, label, parent = section) {
     const n = doc.createElement(tag);
     if (label) n.textContent = label;
@@ -89,12 +105,27 @@ export function attachCoveragePanel({
   controls.hidden = true;
   const model = el('select', '', controls);
   model.setAttribute('aria-label', 'Coverage model');
-  for (const id of ['s4_today', 's6_shop800', 'nov16plus']) {
+  const STATIC_MODELS = ['s4_today', 's6_shop800', 'nov16plus'];
+  const staticOptions = new Map();
+  for (const id of STATIC_MODELS) {
     const o = el('option', id, model);
     o.value = id;
+    staticOptions.set(id, o);
   }
-  model.value = 's4_today';
-  const STATIC_MODELS = ['s4_today', 's6_shop800', 'nov16plus'];
+  // A caller may pin the model (RANCH MAPS opens one build's coverage): the
+  // option exists from the start, so a reopen and refreshBuilds both keep it
+  // selected instead of resetting to s4_today. Any other value is ignored.
+  const pinned =
+    typeof initialModel === 'string' && MODEL_ID.test(initialModel)
+      ? initialModel
+      : '';
+  if (pinned) {
+    const option = staticOptions.get(pinned) ?? el('option', '', model);
+    option.value = pinned;
+    if (initialLabel) option.textContent = initialLabel;
+    else if (!option.textContent) option.textContent = pinned;
+  }
+  model.value = pinned || 's4_today';
   const buildGroup = doc.createElement('optgroup');
   buildGroup.label = t('COLMAP map builds');
   let listEpoch = 0;
@@ -113,6 +144,8 @@ export function attachCoveragePanel({
     buildGroup.remove();
     buildGroup.replaceChildren();
     for (const b of builds) {
+      // A pinned model already has its own option above the group.
+      if (b.id === pinned) continue;
       const o = el('option', '', buildGroup);
       o.value = b.id;
       o.textContent = tn(
@@ -123,7 +156,11 @@ export function attachCoveragePanel({
       );
     }
     if (builds.length) model.append(buildGroup);
-    const ids = new Set([...STATIC_MODELS, ...builds.map((b) => b.id)]);
+    const ids = new Set([
+      ...STATIC_MODELS,
+      ...(pinned ? [pinned] : []),
+      ...builds.map((b) => b.id),
+    ]);
     if (ids.has(previous)) {
       model.value = previous;
     } else {
@@ -163,31 +200,37 @@ export function attachCoveragePanel({
   );
   const undo = el('button', 'Undo', controls);
   undo.type = 'button';
-  const selectBox = el('button', 'Box select', controls);
+  // Everything only the cameras need: bulk selection, footprints, keep sets
+  // and the per-photo tools. One wrapper, so a ground-only panel (RANCH MAPS'
+  // "Map" switch) can hide them all and keep the status line and the legend.
+  const cameraTools = el('div', '', controls);
+  cameraTools.className = 'gev-photo-camera-tools';
+  cameraTools.hidden = !camerasOn;
+  const selectBox = el('button', 'Box select', cameraTools);
   selectBox.type = 'button';
-  const selectCircle = el('button', 'Circle select', controls);
+  const selectCircle = el('button', 'Circle select', cameraTools);
   selectCircle.type = 'button';
-  const multiStatus = el('span', '0 selected', controls);
+  const multiStatus = el('span', '0 selected', cameraTools);
   const footprintsLabel = el(
     'label',
     ' Show selected footprints (max 50) ',
-    controls,
+    cameraTools,
   );
   const footprints = el('input', '', footprintsLabel);
   footprints.type = 'checkbox';
-  const keepSelected = el('button', 'Keep selected', controls);
+  const keepSelected = el('button', 'Keep selected', cameraTools);
   keepSelected.type = 'button';
-  const discardSelected = el('button', 'Discard selected', controls);
+  const discardSelected = el('button', 'Discard selected', cameraTools);
   discardSelected.type = 'button';
-  const detail = el('div', '', controls);
-  const saveName = el('input', '', controls);
+  const detail = el('div', '', cameraTools);
+  const saveName = el('input', '', cameraTools);
   saveName.placeholder = 'Keep set name';
   saveName.setAttribute('aria-label', 'Keep set name');
-  const save = el('button', 'Save keep set', controls);
+  const save = el('button', 'Save keep set', cameraTools);
   save.type = 'button';
-  const sets = el('select', '', controls);
+  const sets = el('select', '', cameraTools);
   sets.setAttribute('aria-label', 'Saved keep sets');
-  const restore = el('button', 'Load keep set', controls);
+  const restore = el('button', 'Load keep set', cameraTools);
   restore.type = 'button';
   const gaps = el('div', '', controls);
   container.append(section);
@@ -345,7 +388,7 @@ export function attachCoveragePanel({
       return;
     }
     try {
-      photoView ??= makePhotoView({ viewer });
+      photoView ??= makePhotoView({ viewer, tag });
       photoView.show({ pose, image, mode: viewMode });
     } catch {
       photoView?.clear();
@@ -526,6 +569,8 @@ export function attachCoveragePanel({
         viewer,
         state: s,
         terrainCache,
+        tag,
+        show: { cells: true, cameras: camerasOn },
         onPick: (p) => {
           selected = p;
           multi = [];
@@ -588,28 +633,58 @@ export function attachCoveragePanel({
       if (g === epoch) report('Coverage data is unavailable');
     }
   }
+  /** What clicking "Show photo coverage" does: no-op when already open. */
+  function open() {
+    if (!controls.hidden) return;
+    controls.hidden = false;
+    toggle.textContent = 'Hide photo coverage';
+    load();
+    refreshBuilds();
+  }
+  /** What clicking "Hide photo coverage" does: no-op when already closed. */
+  function close() {
+    if (controls.hidden) return;
+    controls.hidden = true;
+    toggle.textContent = 'Show photo coverage';
+    listEpoch++;
+    epoch++;
+    resetPhotoView();
+    store.clear();
+    cancelSelection?.();
+    cancelSelection = null;
+    layer?.destroy();
+    layer = null;
+    selected = null;
+    multi = [];
+    current = null;
+  }
   toggle.onclick = () => {
-    if (controls.hidden) {
-      controls.hidden = false;
-      toggle.textContent = 'Hide photo coverage';
-      load();
-      refreshBuilds();
-    } else {
-      controls.hidden = true;
-      toggle.textContent = 'Show photo coverage';
-      listEpoch++;
-      epoch++;
+    if (controls.hidden) open();
+    else close();
+  };
+  /**
+   * Draw the cameras with the ground (on) or the ground only (off). Off also
+   * drops the photo view, the selection and the camera tools; the status
+   * line and the ground legend stay. While closed it only remembers.
+   */
+  function setCameras(on) {
+    const next = on !== false;
+    if (next === camerasOn) return;
+    camerasOn = next;
+    cameraTools.hidden = !camerasOn;
+    if (!camerasOn) {
       resetPhotoView();
-      store.clear();
       cancelSelection?.();
       cancelSelection = null;
-      layer?.destroy();
-      layer = null;
       selected = null;
       multi = [];
-      current = null;
+      multiStatus.textContent = '0 selected';
+      showDetail(current);
     }
-  };
+    if (controls.hidden) return;
+    const s = store.snapshot();
+    if (s) update(s);
+  }
   model.onchange = load;
   undo.onclick = () => update(store.undo());
   for (const input of [
@@ -667,7 +742,7 @@ export function attachCoveragePanel({
       report('Keep set could not be loaded');
     }
   };
-  return () => {
+  const detach = () => {
     epoch++;
     store.clear();
     cancelSelection?.();
@@ -676,4 +751,11 @@ export function attachCoveragePanel({
     photoView = null;
     section.remove();
   };
+  // The caller keeps a detach function; the panel's controls ride on it.
+  return Object.assign(detach, {
+    open,
+    close,
+    isOpen: () => !controls.hidden,
+    setCameras,
+  });
 }
