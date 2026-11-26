@@ -496,3 +496,123 @@ test('photo without a usable pose or thumbnail shows no look-through tools', asy
   assert.equal(shows.length, 0);
   detach();
 });
+
+// ---- discovered COLMAP builds in the model picker ----
+const BUILD = {
+  id: 'cm_s5_0123456789',
+  label: 'S5 build',
+  photos: 976,
+  placed: 976,
+  host: 'S5',
+  finished: '2026-11-21T15:33:00-06:00',
+  parts: 2,
+};
+function buildsPanel(listBody) {
+  const doc = fakeDocument(),
+    root = doc.createElement('div'),
+    loads = [];
+  let list = listBody;
+  const fetchImpl = async (url) => {
+    if (url.endsWith('/models')) {
+      if (typeof list === 'function') return list();
+      return list === null ? { ok: false } : ok(list);
+    }
+    loads.push(url);
+    const id = url.split('/')[4];
+    if (url.endsWith('/model.json'))
+      return ok({ id, origin: { lat: 0, lon: 0 }, ground_z: 0 });
+    if (url.endsWith('/photos.json')) return ok({ model: id, photos });
+    if (url.endsWith('/cells.json')) return ok({ ...cells, model: id });
+    return ok([]);
+  };
+  const detach = attachCoveragePanel({
+    doc,
+    container: root,
+    viewer: {},
+    fetchImpl,
+    createLayer: async () => ({ destroy() {} }),
+  });
+  const select = root.find((n) => n.getAttribute('aria-label') === 'Coverage model');
+  const toggle = root.find((n) => n.textContent === 'Show photo coverage');
+  return { root, select, toggle, loads, detach, setList: (v) => (list = v) };
+}
+const groups = (select) => select.findAll((n) => n.tagName === 'OPTGROUP');
+
+test('opening the panel adds a COLMAP map builds optgroup; static options stay', async () => {
+  const p = buildsPanel({ builds: [BUILD] });
+  const staticVals = () =>
+    p.select.children.filter((n) => n.tagName === 'OPTION').map((n) => n.value);
+  assert.deepEqual(staticVals(), ['s4_today', 's6_shop800', 'nov16plus']);
+  assert.equal(groups(p.select).length, 0);
+  p.toggle.onclick();
+  await tick();
+  await tick();
+  const [g] = groups(p.select);
+  assert.equal(groups(p.select).length, 1);
+  assert.equal(g.label, 'COLMAP map builds');
+  const opts = g.children;
+  assert.equal(opts.length, 1);
+  assert.equal(opts[0].value, BUILD.id);
+  assert.equal(opts[0].textContent, 'S5 build (976 photos)');
+  assert.deepEqual(staticVals(), ['s4_today', 's6_shop800', 'nov16plus']);
+  assert.equal(p.select.value, 's4_today');
+  assert(p.loads.every((u) => u.includes('/s4_today/')));
+  p.detach();
+});
+
+test('no optgroup when the list is empty, missing or fails', async () => {
+  for (const body of [{ builds: [] }, { models: [] }, null]) {
+    const p = buildsPanel(body);
+    p.toggle.onclick();
+    await tick();
+    await tick();
+    assert.equal(groups(p.select).length, 0);
+    assert.equal(p.select.value, 's4_today');
+    assert(!p.root.textContent.includes('unavailable') || body !== null);
+    p.detach();
+  }
+});
+
+test('a selected build that vanished falls back to s4_today and loads it', async () => {
+  const p = buildsPanel({ builds: [BUILD] });
+  p.toggle.onclick();
+  await tick();
+  await tick();
+  p.select.value = BUILD.id;
+  p.select.onchange();
+  await tick();
+  await tick();
+  assert(p.loads.some((u) => u.includes(`/${BUILD.id}/`)));
+  // still listed: reopening keeps the selection
+  p.toggle.onclick();
+  p.toggle.onclick();
+  await tick();
+  await tick();
+  assert.equal(p.select.value, BUILD.id);
+  // gone: reopening falls back
+  p.toggle.onclick();
+  p.setList({ builds: [] });
+  p.loads.length = 0;
+  p.toggle.onclick();
+  await tick();
+  await tick();
+  assert.equal(groups(p.select).length, 0);
+  assert.equal(p.select.value, 's4_today');
+  assert(p.loads.some((u) => u.includes('/s4_today/')));
+  p.detach();
+});
+
+test('a list result arriving after the panel closed is ignored', async () => {
+  let release;
+  const p = buildsPanel(
+    () => new Promise((r) => (release = () => r(ok({ builds: [BUILD] })))),
+  );
+  p.toggle.onclick();
+  await tick();
+  p.toggle.onclick();
+  release();
+  await tick();
+  await tick();
+  assert.equal(groups(p.select).length, 0);
+  p.detach();
+});

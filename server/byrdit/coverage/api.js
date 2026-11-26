@@ -3,8 +3,8 @@
 // Browser routes, all behind the same trusted-proxy identity the plan library
 // uses (`libraryIdentity`: X-GEV-User only from a GEV_TRUSTED_PROXIES peer):
 //
-//   GET  /api/byrdit/coverage                 static model list
-//   GET  /api/byrdit/coverage/models          static model list
+//   GET  /api/byrdit/coverage                 static model list + builds
+//   GET  /api/byrdit/coverage/models          static model list + builds
 //   GET  /api/byrdit/coverage/:model/model.json
 //   GET  /api/byrdit/coverage/:model/photos.json
 //   GET  /api/byrdit/coverage/:model/cells.json
@@ -29,8 +29,16 @@
 // The upstream denies cov/index.json, so the list is local and explicit:
 // s4_today, s6_shop800, nov16plus. `state: 'configured'` says only that this
 // proxy knows the model; it is not a claim about upstream health.
+//
+// Discovered COLMAP map builds (ids cm_sN_<10 hex>) come from a manifest file,
+// ~/gev-data/coverage-builds.json by default, or the path in the
+// GEV_COVERAGE_BUILDS_FILE env var. Only ids listed in a valid manifest are
+// proxied; a missing, oversize or malformed manifest means no builds. The
+// manifest path and content are never echoed into a response or log.
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { readResponseBytesCapped } from '../../providers/common/http.js';
 import { admitsStateChange } from '../planLibrary/api.js';
 import { libraryIdentity } from '../planLibrary/identity.js';
@@ -50,6 +58,107 @@ export const COVERAGE_MODEL_IDS = Object.freeze([
 export const COVERAGE_MODELS = Object.freeze(
   COVERAGE_MODEL_IDS.map((id) => Object.freeze({ id, state: 'configured' })),
 );
+
+export const COVERAGE_BUILDS_ENV = 'GEV_COVERAGE_BUILDS_FILE';
+export const COVERAGE_BUILD_ID = /^cm_s[0-9]{1,2}_[0-9a-f]{10}$/;
+export const COVERAGE_BUILDS_MAX_BYTES = 1024 * 1024;
+export const COVERAGE_BUILDS_MAX = 500;
+const BUILD_HOST = /^S[0-9]{1,2}$/;
+const BUILD_TIME = /^\d{4}-\d{2}-\d{2}T[0-9:.+Z-]{0,30}$/;
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u001F\u007F]/;
+
+function validBuild(b) {
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return null;
+  const int = (v, lo, hi) => Number.isSafeInteger(v) && v >= lo && v <= hi;
+  if (typeof b.id !== 'string' || !COVERAGE_BUILD_ID.test(b.id)) return null;
+  if (
+    typeof b.label !== 'string' ||
+    b.label.length < 1 ||
+    b.label.length > 160 ||
+    CONTROL.test(b.label)
+  )
+    return null;
+  if (typeof b.host !== 'string' || !BUILD_HOST.test(b.host)) return null;
+  if (!int(b.photos, 0, 10_000_000) || !int(b.placed, 0, 10_000_000))
+    return null;
+  if (b.placed > b.photos) return null;
+  for (const k of ['finished', 'built_at'])
+    if (typeof b[k] !== 'string' || !BUILD_TIME.test(b[k])) return null;
+  if (!int(b.parts, 1, 64)) return null;
+  return {
+    id: b.id,
+    label: b.label,
+    host: b.host,
+    photos: b.photos,
+    placed: b.placed,
+    finished: b.finished,
+    built_at: b.built_at,
+    parts: b.parts,
+  };
+}
+
+/**
+ * Read and validate the builds manifest. Never throws; any problem with the
+ * file means no builds.
+ * @param {string} file
+ * @returns {object[]}
+ */
+export function readCoverageBuilds(file) {
+  try {
+    if (typeof file !== 'string' || !file) return [];
+    const st = statSync(file);
+    if (!st.isFile() || st.size > COVERAGE_BUILDS_MAX_BYTES) return [];
+    const doc = JSON.parse(readFileSync(file, 'utf8'));
+    if (
+      !doc ||
+      doc.schema !== 'gev-coverage-builds/1' ||
+      !Array.isArray(doc.builds)
+    )
+      return [];
+    const out = [];
+    const seen = new Set();
+    for (const raw of doc.builds.slice(0, COVERAGE_BUILDS_MAX)) {
+      const b = validBuild(raw);
+      if (!b || seen.has(b.id)) continue;
+      seen.add(b.id);
+      out.push(b);
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function buildsFileFor(env) {
+  const v = env?.[COVERAGE_BUILDS_ENV];
+  return typeof v === 'string' && v
+    ? v
+    : path.join(os.homedir(), 'gev-data', 'coverage-builds.json');
+}
+
+/** A reader that re-parses only when the file's mtime or size changes. */
+function cachedBuildsReader(env) {
+  let key = null;
+  let value = [];
+  return () => {
+    const file = buildsFileFor(env);
+    let k;
+    try {
+      const st = statSync(file);
+      k = `${file}|${st.mtimeMs}|${st.size}`;
+    } catch {
+      key = null;
+      value = [];
+      return value;
+    }
+    if (k !== key) {
+      value = readCoverageBuilds(file);
+      key = k;
+    }
+    return value;
+  };
+}
 
 /** Upstream fetch deadline. */
 export const COVERAGE_UPSTREAM_TIMEOUT_MS = 15_000;
@@ -238,12 +347,21 @@ function limitFor(name, overrides) {
  * @param {string[]} rest
  * @param {Record<string, unknown>} limits
  */
-export function matchCoverageRoute(rest, limits = {}) {
+export function matchCoverageRoute(rest, limits = {}, buildIds = new Set()) {
   if (!rest.length || (rest.length === 1 && rest[0] === 'models')) {
     return { kind: 'models', allow: ['GET'] };
   }
   const [model, ...tail] = rest;
-  if (!COVERAGE_MODEL_IDS.includes(model) || !tail.length) return null;
+  if (
+    !(
+      COVERAGE_MODEL_IDS.includes(model) ||
+      (typeof model === 'string' &&
+        COVERAGE_BUILD_ID.test(model) &&
+        buildIds.has(model))
+    ) ||
+    !tail.length
+  )
+    return null;
   const name = tail.join('/');
   if (tail.length === 1 && JSON_ASSETS.has(name)) {
     return {
@@ -494,7 +612,18 @@ async function callUpstream({
 }
 
 async function route(req, res, rest, options) {
-  const matched = matchCoverageRoute(rest, options.limits);
+  let builds = [];
+  try {
+    const got = options.readBuilds();
+    if (Array.isArray(got)) builds = got;
+  } catch {
+    builds = [];
+  }
+  const matched = matchCoverageRoute(
+    rest,
+    options.limits,
+    new Set(builds.map((b) => b?.id)),
+  );
   if (!matched) throw new CoverageError('not-found', 404);
   const method = req.method;
   if (!matched.allow.includes(method)) {
@@ -510,6 +639,17 @@ async function route(req, res, rest, options) {
     return sendJson(res, 200, {
       source: 'static',
       models: COVERAGE_MODELS,
+      builds: builds.map((b) => ({
+        id: b.id,
+        state: 'discovered',
+        kind: 'colmap-build',
+        label: b.label,
+        host: b.host,
+        photos: b.photos,
+        placed: b.placed,
+        finished: b.finished,
+        parts: b.parts,
+      })),
     });
   }
 
@@ -593,6 +733,7 @@ async function route(req, res, rest, options) {
  *   timeoutMs?: number,
  *   postBodyLimit?: number,
  *   limits?: Record<string, number>,
+ *   readBuilds?: () => object[],
  * }} [options]
  * @returns {(req, res, next?) => void}
  */
@@ -604,8 +745,10 @@ export function createCoverageHandler({
   timeoutMs = COVERAGE_UPSTREAM_TIMEOUT_MS,
   postBodyLimit = COVERAGE_POST_BODY_BYTES,
   limits = {},
+  readBuilds = cachedBuildsReader(env),
 } = {}) {
   const options = {
+    readBuilds,
     env,
     fetchImpl,
     readToken,

@@ -2,7 +2,31 @@ import { coverageCounts } from './coverageCore.js';
 import { defaultArea, rankGaps } from './gaps.js';
 
 const PREFIX = '/api/byrdit/coverage';
-const MODEL = /^(s4_today|s6_shop800|nov16plus)$/;
+const MODEL = /^(s4_today|s6_shop800|nov16plus|cm_s[0-9]{1,2}_[0-9a-f]{10})$/;
+const BUILD_ID = /^cm_s[0-9]{1,2}_[0-9a-f]{10}$/;
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u001F\u007F]/;
+function cleanBuild(b) {
+  if (!b || typeof b !== 'object') return null;
+  if (typeof b.id !== 'string' || !BUILD_ID.test(b.id)) return null;
+  if (
+    typeof b.label !== 'string' ||
+    b.label.length < 1 ||
+    b.label.length > 160 ||
+    CONTROL.test(b.label)
+  )
+    return null;
+  if (!Number.isSafeInteger(b.photos) || b.photos < 0) return null;
+  return {
+    id: b.id,
+    label: b.label,
+    photos: b.photos,
+    placed: b.placed,
+    host: b.host,
+    finished: b.finished,
+    parts: b.parts,
+  };
+}
 const SET_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
 export function createCoverageStore({ fetchImpl = globalThis.fetch } = {}) {
   let state = null,
@@ -28,6 +52,11 @@ export function createCoverageStore({ fetchImpl = globalThis.fetch } = {}) {
   };
   return {
     snapshot,
+    async listBuilds() {
+      const doc = await json('models');
+      const rows = Array.isArray(doc?.builds) ? doc.builds : [];
+      return rows.map(cleanBuild).filter(Boolean);
+    },
     async load(model) {
       if (!MODEL.test(model)) throw new Error('Unknown coverage model');
       const g = ++generation;

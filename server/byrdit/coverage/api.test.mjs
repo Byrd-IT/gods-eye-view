@@ -8,6 +8,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
+  COVERAGE_BUILDS_ENV,
+  COVERAGE_BUILDS_MAX,
+  COVERAGE_BUILDS_MAX_BYTES,
+  COVERAGE_BUILD_ID,
+  readCoverageBuilds,
   COVERAGE_API_PREFIX,
   COVERAGE_ASSET_LIMITS,
   COVERAGE_MODEL_IDS,
@@ -49,7 +54,11 @@ async function boot({
   const calls = [];
   const logs = [];
   const handler = createCoverageHandler({
-    env: { GEV_TRUSTED_PROXIES: trusted, ...env },
+    env: {
+      GEV_TRUSTED_PROXIES: trusted,
+      GEV_COVERAGE_BUILDS_FILE: path.join(tmpdir(), 'no-such-coverage-builds.json'),
+      ...env,
+    },
     readToken,
     fetchImpl: async (url, init) => {
       calls.push({ url, init });
@@ -333,7 +342,11 @@ test('the static model list is local, authenticated and credential-free', async 
     for (const suffix of ['', '/', '/models']) {
       const r = await s.call('GET', suffix);
       assert.equal(r.status, 200, suffix);
-      assert.deepEqual(r.json, { source: 'static', models: COVERAGE_MODELS });
+      assert.deepEqual(r.json, {
+        source: 'static',
+        models: COVERAGE_MODELS,
+        builds: [],
+      });
       assert.equal(r.headers['cache-control'], 'no-store');
       assert.equal(r.headers['x-content-type-options'], 'nosniff');
       assert.equal(r.headers['set-cookie'], undefined);
@@ -940,4 +953,204 @@ test('a real Vite dev server starts and stops with the coverage plugin', async (
     logLevel: 'silent',
   });
   await server.close();
+});
+
+// ---- discovered COLMAP builds ----
+const GOOD = {
+  id: 'cm_s5_0123456789',
+  label: 'S5 ~/colmap-nov21-all/geo (2 parts) - 2026-11-21',
+  host: 'S5',
+  photos: 976,
+  placed: 976,
+  finished: '2026-11-21T15:33:00-06:00',
+  built_at: '2026-11-25T19:02:11-06:00',
+  parts: 2,
+};
+const tmpDirs = [];
+function manifest(builds, extra = {}) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'cov-builds-'));
+  tmpDirs.push(dir);
+  const file = path.join(dir, 'coverage-builds.json');
+  writeFileSync(
+    file,
+    JSON.stringify({ schema: 'gev-coverage-builds/1', updated: 'x', builds, ...extra }),
+  );
+  return file;
+}
+function rawFile(text) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'cov-builds-'));
+  tmpDirs.push(dir);
+  const file = path.join(dir, 'coverage-builds.json');
+  writeFileSync(file, text);
+  return file;
+}
+test.after(() => {
+  for (const d of tmpDirs) rmSync(d, { recursive: true, force: true });
+});
+const withId = (n) => `cm_s5_${n.toString(16).padStart(10, '0')}`;
+
+test('builds constants are exported as contracted', () => {
+  assert.equal(COVERAGE_BUILDS_ENV, 'GEV_COVERAGE_BUILDS_FILE');
+  assert.equal(COVERAGE_BUILDS_MAX_BYTES, 1024 * 1024);
+  assert.equal(COVERAGE_BUILDS_MAX, 500);
+  assert.ok(COVERAGE_BUILD_ID.test('cm_s5_0123456789'));
+  assert.ok(!COVERAGE_BUILD_ID.test('cm_s5_012345678g'));
+});
+
+test('readCoverageBuilds: valid, missing, oversize, bad JSON, wrong schema', () => {
+  assert.deepEqual(readCoverageBuilds(manifest([GOOD])), [GOOD]);
+  assert.deepEqual(readCoverageBuilds(path.join(tmpdir(), 'no-such-cov-file')), []);
+  assert.deepEqual(readCoverageBuilds(undefined), []);
+  assert.deepEqual(readCoverageBuilds(rawFile('{nope')), []);
+  assert.deepEqual(readCoverageBuilds(manifest([GOOD], { schema: 'other/1' })), []);
+  assert.deepEqual(readCoverageBuilds(manifest({ not: 'array' })), []);
+  const big = rawFile(
+    JSON.stringify({
+      schema: 'gev-coverage-builds/1',
+      builds: [GOOD],
+      pad: 'x'.repeat(COVERAGE_BUILDS_MAX_BYTES),
+    }),
+  );
+  assert.deepEqual(readCoverageBuilds(big), []);
+});
+
+test('readCoverageBuilds drops each invalid entry on its own', () => {
+  const bad = [
+    { id: 'cm_s5_0123456780X' },
+    { id: 'CM_s5_0123456781' },
+    { id: 'cm_s123_0123456782' },
+    { id: 'cm_s5_0123456783', label: '' },
+    { id: 'cm_s5_0123456784', label: 'x'.repeat(161) },
+    { id: 'cm_s5_0123456785', label: 'a\nb' },
+    { id: 'cm_s5_0123456786', label: 'a\u007fb' },
+    { id: 'cm_s5_0123456787', label: 'a\u0000b' },
+    { id: 'cm_s5_0123456788', host: 'S' },
+    { id: 'cm_s5_0123456789', host: 's5' },
+    { id: 'cm_s5_012345678a', photos: -1 },
+    { id: 'cm_s5_012345678b', photos: 1.5 },
+    { id: 'cm_s5_012345678c', photos: 10_000_001, placed: 1 },
+    { id: 'cm_s5_012345678d', photos: 5, placed: 6 },
+    { id: 'cm_s5_012345678e', finished: 'yesterday' },
+    { id: 'cm_s5_012345678f', built_at: 5 },
+    { id: 'cm_s5_0123456790', parts: 0 },
+    { id: 'cm_s5_0123456791', parts: 65 },
+    { id: 'cm_s5_0123456792', parts: 1.5 },
+    null,
+    'str',
+    [],
+  ].map((o) => (o && typeof o === 'object' && !Array.isArray(o) ? { ...GOOD, ...o } : o));
+  const ok2 = { ...GOOD, id: 'cm_s6_abcdefabcd', label: 'L' };
+  assert.deepEqual(readCoverageBuilds(manifest([...bad, GOOD, ok2])), [GOOD, ok2]);
+  // each bad entry alone is dropped
+  for (const b of bad) assert.deepEqual(readCoverageBuilds(manifest([b])), []);
+  assert.equal(readCoverageBuilds(manifest([{ ...GOOD, label: 'x'.repeat(160) }])).length, 1);
+  assert.equal(readCoverageBuilds(manifest([{ ...GOOD, photos: 0, placed: 0 }])).length, 1);
+});
+
+test('readCoverageBuilds: duplicate ids keep the first; 501 entries cap at 500', () => {
+  const dup = readCoverageBuilds(manifest([GOOD, { ...GOOD, label: 'second' }]));
+  assert.equal(dup.length, 1);
+  assert.equal(dup[0].label, GOOD.label);
+  const many = Array.from({ length: 501 }, (_, i) => ({ ...GOOD, id: withId(i) }));
+  const got = readCoverageBuilds(manifest(many));
+  assert.equal(got.length, 500);
+  assert.equal(got[499].id, withId(499));
+});
+
+test('models route: static fields unchanged, builds added', async () => {
+  const none = await boot({ readBuilds: () => [] });
+  const some = await boot({ readBuilds: () => [GOOD] });
+  try {
+    const r0 = await none.call('GET', '/models');
+    assert.deepEqual(r0.json, { source: 'static', models: COVERAGE_MODELS, builds: [] });
+    const r1 = await some.call('GET', '/models');
+    assert.equal(r1.json.source, 'static');
+    assert.deepEqual(r1.json.models, COVERAGE_MODELS);
+    assert.deepEqual(r1.json.builds, [
+      {
+        id: GOOD.id,
+        state: 'discovered',
+        kind: 'colmap-build',
+        label: GOOD.label,
+        host: 'S5',
+        photos: 976,
+        placed: 976,
+        finished: GOOD.finished,
+        parts: 2,
+      },
+    ]);
+    assert.equal(some.calls.length, 0);
+  } finally {
+    await none.close();
+    await some.close();
+  }
+});
+
+test('a listed build proxies; unlisted or malformed cm ids never reach upstream', async () => {
+  const s = await boot({
+    readBuilds: () => [GOOD],
+    fetchImpl: async () => jsonResponse({ id: GOOD.id }),
+  });
+  try {
+    const r = await s.call('GET', `/${GOOD.id}/model.json`);
+    assert.equal(r.status, 200);
+    assert.equal(s.calls.length, 1);
+    assert.equal(s.calls[0].url, `${UPSTREAM}/${GOOD.id}/model.json`);
+    for (const id of ['cm_s5_aaaaaaaaaa', 'cm_s5_zzzzzzzzzz', 'cm_s5_01234567891', 'cm_x']) {
+      const bad = await s.call('GET', `/${id}/model.json`);
+      assert.equal(bad.status, 404, id);
+    }
+    assert.equal(s.calls.length, 1);
+  } finally {
+    await s.close();
+  }
+  assert.equal(matchCoverageRoute([GOOD.id, 'model.json']), null);
+  assert.equal(
+    matchCoverageRoute([GOOD.id, 'model.json'], {}, new Set([GOOD.id])).kind,
+    'json',
+  );
+  assert.equal(matchCoverageRoute(['cm_nope', 'model.json'], {}, new Set(['cm_nope'])), null);
+});
+
+test('the env var picks the manifest; the cache re-reads when it changes', async () => {
+  const file = manifest([GOOD]);
+  const s = await boot({ env: { GEV_COVERAGE_BUILDS_FILE: file } });
+  try {
+    let r = await s.call('GET', '/models');
+    assert.deepEqual(r.json.builds.map((b) => b.id), [GOOD.id]);
+    const second = { ...GOOD, id: 'cm_s6_abcdefabcd', label: 'Second build' };
+    writeFileSync(
+      file,
+      JSON.stringify({ schema: 'gev-coverage-builds/1', builds: [GOOD, second] }),
+    );
+    r = await s.call('GET', '/models');
+    assert.deepEqual(r.json.builds.map((b) => b.id), [GOOD.id, second.id]);
+    writeFileSync(file, '{broken');
+    r = await s.call('GET', '/models');
+    assert.deepEqual(r.json.builds, []);
+  } finally {
+    await s.close();
+  }
+});
+
+test('a manifest path or label never appears in error responses or logs', async () => {
+  const file = manifest([{ ...GOOD, label: 'SECRET-LABEL-XYZ' }]);
+  const s = await boot({
+    env: { GEV_COVERAGE_BUILDS_FILE: file },
+    fetchImpl: async () => {
+      throw new Error(`boom ${file} SECRET-LABEL-XYZ`);
+    },
+  });
+  try {
+    for (const suffix of [`/${GOOD.id}/model.json`, '/cm_s5_aaaaaaaaaa/model.json']) {
+      const r = await s.call('GET', suffix);
+      assert.ok(r.status >= 400);
+      assert.ok(!r.text.includes(file));
+      assert.ok(!r.text.includes('SECRET-LABEL-XYZ'));
+    }
+    assert.ok(!JSON.stringify(s.logs).includes(file));
+    assert.ok(!JSON.stringify(s.logs).includes('SECRET-LABEL-XYZ'));
+  } finally {
+    await s.close();
+  }
 });

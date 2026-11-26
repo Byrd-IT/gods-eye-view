@@ -89,3 +89,58 @@ test('transport and JSON parser errors are not exposed to callers', async () => 
     });
   }
 });
+test('listBuilds keeps only valid build entries and tolerates a missing field', async () => {
+  const good = {
+    id: 'cm_s5_0123456789',
+    label: 'S5 build',
+    photos: 10,
+    placed: 9,
+    host: 'S5',
+    finished: '2026-11-21T15:33:00-06:00',
+    parts: 2,
+  };
+  const urls = [];
+  const body = {
+    source: 'static',
+    models: [],
+    builds: [
+      { ...good, state: 'discovered', kind: 'colmap-build' },
+      { ...good, id: 'cm_bad' },
+      { ...good, id: 'cm_s5_aaaaaaaaaa', label: '' },
+      { ...good, id: 'cm_s5_bbbbbbbbbb', label: 'x'.repeat(161) },
+      { ...good, id: 'cm_s5_cccccccccc', label: 'a\nb' },
+      { ...good, id: 'cm_s5_dddddddddd', photos: -1 },
+      { ...good, id: 'cm_s5_eeeeeeeeee', photos: 1.5 },
+      null,
+    ],
+  };
+  const store = createCoverageStore({
+    fetchImpl: async (url) => {
+      urls.push(url);
+      return ok(body);
+    },
+  });
+  assert.deepEqual(await store.listBuilds(), [good]);
+  assert.deepEqual(urls, ['/api/byrdit/coverage/models']);
+  const bare = createCoverageStore({ fetchImpl: async () => ok({ models: [] }) });
+  assert.deepEqual(await bare.listBuilds(), []);
+  const down = createCoverageStore({ fetchImpl: async () => ({ ok: false }) });
+  await assert.rejects(down.listBuilds(), /Coverage service unavailable/);
+});
+
+test('load accepts a build id and rejects malformed ids', async () => {
+  const id = 'cm_s5_0123456789';
+  const urls = [];
+  const store = createCoverageStore({
+    fetchImpl: async (url) => {
+      urls.push(url);
+      if (url.endsWith('/model.json')) return ok({ id });
+      if (url.endsWith('/photos.json')) return ok({ model: id, photos });
+      return ok({ ...cells, model: id });
+    },
+  });
+  assert.equal((await store.load(id)).model, id);
+  assert.ok(urls.every((u) => u.includes(`/${id}/`)));
+  for (const bad of ['cm_s5_012345678', 'cm_s5_0123456789a', 'cm_s5_012345678G', 'cm_5_0123456789', '../x', 'cm_s5_0123456789/..'])
+    await assert.rejects(store.load(bad), /Unknown coverage model/, bad);
+});

@@ -4,7 +4,7 @@ import { photosForCell, coverageCounts } from './coverageCore.js';
 import { rankGaps } from './gaps.js';
 import { modelLatLon } from './coordinates.js';
 import { beginScreenSelection } from './screenSelection.js';
-import { t } from '../../i18n/index.js';
+import { t, tn } from '../../i18n/index.js';
 import {
   flightOrder,
   navPosition,
@@ -94,6 +94,41 @@ export function attachCoveragePanel({
     o.value = id;
   }
   model.value = 's4_today';
+  const STATIC_MODELS = ['s4_today', 's6_shop800', 'nov16plus'];
+  const buildGroup = doc.createElement('optgroup');
+  buildGroup.label = t('COLMAP map builds');
+  let listEpoch = 0;
+  async function refreshBuilds() {
+    const g = ++listEpoch;
+    let builds;
+    try {
+      builds = await store.listBuilds();
+    } catch {
+      return;
+    }
+    if (g !== listEpoch || controls.hidden) return;
+    const previous = model.value;
+    buildGroup.remove();
+    buildGroup.replaceChildren();
+    for (const b of builds) {
+      const o = el('option', '', buildGroup);
+      o.value = b.id;
+      o.textContent = tn(
+        b.photos,
+        '{label} ({count} photo)',
+        '{label} ({count} photos)',
+        { label: b.label },
+      );
+    }
+    if (builds.length) model.append(buildGroup);
+    const ids = new Set([...STATIC_MODELS, ...builds.map((b) => b.id)]);
+    if (ids.has(previous)) {
+      model.value = previous;
+    } else {
+      model.value = 's4_today';
+      load();
+    }
+  }
   const filterDate = el('input', '', controls);
   filterDate.type = 'date';
   filterDate.value = '';
@@ -556,9 +591,11 @@ export function attachCoveragePanel({
       controls.hidden = false;
       toggle.textContent = 'Hide photo coverage';
       load();
+      refreshBuilds();
     } else {
       controls.hidden = true;
       toggle.textContent = 'Show photo coverage';
+      listEpoch++;
       epoch++;
       resetPhotoView();
       store.clear();
