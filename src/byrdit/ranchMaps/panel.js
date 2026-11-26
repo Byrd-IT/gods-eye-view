@@ -1,11 +1,18 @@
 /**
- * RANCH MAPS: one right-rail card that lists every COLMAP map build and every
- * splat, each with a Map switch and a Cameras switch. The Cameras switch
- * mounts the photo coverage panel (src/byrdit/photoCoverage) for that map, so
- * the owner gets the same look/check tools he has in the splat viewer
- * (look-through, overlay, Previous/Next camera, box and circle select, ground
- * footprints, keep/discard, keep sets) without leaving the ranch map he is
- * checking.
+ * RANCH MAPS: the COLMAP map builds list (published versions, the three
+ * built-in maps, the discovered builds), each row with a Map switch and a
+ * Cameras switch. The Cameras switch mounts the photo coverage panel
+ * (src/byrdit/photoCoverage) for that map, so the owner gets the same
+ * look/check tools he has in the splat viewer (look-through, overlay,
+ * Previous/Next camera, box and circle select, ground footprints,
+ * keep/discard, keep sets) without leaving the ranch map he is checking.
+ *
+ * The splat list is a SEPARATE panel driven by the same controller ("I was
+ * wanting the Splat tools and the map tools on different menus", owner
+ * correction 2026-11-26): its own heading with the count, its own search box,
+ * its own On only filter and its own status line, mounted into the SPLAT
+ * TOOLS card (`splatContainer`) so the long splat list no longer pushes the
+ * map builds out of reach. The COLMAP map builds stay in RANCH MAPS.
  *
  * MAP LAYERS is untouched and keeps owning the imagery stack; this panel only
  * asks the overlays api to show or hide a splat and flies to it, and it never
@@ -246,16 +253,20 @@ function versionInfo(version) {
 }
 
 /**
- * @param {{container: object, doc?: object, listMaps: () => Promise<object>,
- *   attachCoverage: Function, viewer?: object, fetchImpl?: Function,
+ * @param {{container: object, splatContainer?: object|null, doc?: object,
+ *   listMaps: () => Promise<object>, attachCoverage: Function,
+ *   viewer?: object, fetchImpl?: Function,
  *   overlays?: {setEnabled: Function, flyTo: Function}|null}} options
- *   `container` is the card body (C5), `listMaps` the coverage store's
- *   listMaps (C2), `attachCoverage` the photo coverage panel (C3).
+ *   `container` is the RANCH MAPS card body (C5), `splatContainer` the SPLAT
+ *   TOOLS card body (the splat list is prepended there; without it the splat
+ *   list follows the map list in `container`), `listMaps` the coverage
+ *   store's listMaps (C2), `attachCoverage` the photo coverage panel (C3).
  * @returns {{update: (state: object) => void, refresh: () => void,
  *   detach: () => void}|null} null without a container or a document.
  */
 export function attachRanchMapsPanel({
   container,
+  splatContainer = null,
   doc = container?.ownerDocument,
   listMaps,
   attachCoverage,
@@ -279,18 +290,22 @@ export function attachRanchMapsPanel({
   let splatCameras = new Map();
   // The ONE mounted coverage instance: {key, entry, api}.
   let active = null;
-  let query = '';
-  let onOnly = false;
+  // The two lists filter independently: one query per panel.
+  let mapQuery = '';
+  let mapOnOnly = false;
+  let splatQuery = '';
+  let splatOnOnly = false;
   let listFailed = false;
   let mountFailed = false;
 
-  const panel = doc.createElement('section');
-  panel.className = RANCH_MAPS_CLASS;
-  panel.setAttribute('role', 'group');
-  panel.setAttribute('aria-label', t('RANCH MAPS'));
+  // ---- the map root: RANCH MAPS, the COLMAP map builds only --------------
+  const mapRoot = doc.createElement('section');
+  mapRoot.className = RANCH_MAPS_CLASS;
+  mapRoot.setAttribute('role', 'group');
+  mapRoot.setAttribute('aria-label', t('RANCH MAPS'));
 
-  const filters = el(doc, 'div', panel, { cls: 'gev-rm-filters' });
-  const search = el(doc, 'input', filters, {
+  const mapFilters = el(doc, 'div', mapRoot, { cls: 'gev-rm-filters' });
+  const mapSearch = el(doc, 'input', mapFilters, {
     cls: 'gev-rm-search',
     attrs: {
       type: 'search',
@@ -300,17 +315,19 @@ export function attachRanchMapsPanel({
       spellcheck: 'false',
     },
   });
-  const onlyLabel = el(doc, 'label', filters, { cls: 'gev-rm-on' });
-  const onlyBox = el(doc, 'input', onlyLabel, { attrs: { type: 'checkbox' } });
-  el(doc, 'span', onlyLabel, { cls: 'gev-rm-on-text', text: t('On only') });
+  const mapOnlyLabel = el(doc, 'label', mapFilters, { cls: 'gev-rm-on' });
+  const mapOnlyBox = el(doc, 'input', mapOnlyLabel, {
+    attrs: { type: 'checkbox' },
+  });
+  el(doc, 'span', mapOnlyLabel, { cls: 'gev-rm-on-text', text: t('On only') });
 
-  const status = el(doc, 'p', panel, {
+  const mapStatus = el(doc, 'p', mapRoot, {
     cls: 'gev-rm-status',
     attrs: { role: 'status' },
   });
-  status.hidden = true;
+  mapStatus.hidden = true;
 
-  const colmapSection = el(doc, 'section', panel, {
+  const colmapSection = el(doc, 'section', mapRoot, {
     cls: 'gev-rm-section',
     attrs: { 'data-section': 'colmap' },
   });
@@ -320,14 +337,54 @@ export function attachRanchMapsPanel({
   });
   const colmapBody = el(doc, 'div', colmapSection, { cls: 'gev-rm-rows' });
 
-  const splatSection = el(doc, 'section', panel, {
-    cls: 'gev-rm-section',
-    attrs: { 'data-section': 'splats' },
-  });
-  const splatHead = el(doc, 'h4', splatSection, { cls: 'gev-rm-title' });
+  // ---- the splat root: its own panel, mounted in the SPLAT TOOLS card -----
+  const splatRoot = doc.createElement('section');
+  splatRoot.className = `${RANCH_MAPS_CLASS} gev-rm-splats`;
+  splatRoot.setAttribute('data-section-root', 'splats');
+  splatRoot.setAttribute('role', 'group');
+  splatRoot.setAttribute('aria-label', t('Splats'));
+
+  const splatHead = el(doc, 'h4', splatRoot, { cls: 'gev-rm-title' });
   el(doc, 'span', splatHead, { cls: 'gev-rm-title-text', text: t('Splats') });
   const splatCount = el(doc, 'span', splatHead, { cls: 'gev-rm-count' });
-  const splatBody = el(doc, 'div', splatSection, { cls: 'gev-rm-rows' });
+
+  const splatFilters = el(doc, 'div', splatRoot, { cls: 'gev-rm-filters' });
+  const splatSearch = el(doc, 'input', splatFilters, {
+    cls: 'gev-rm-search',
+    attrs: {
+      type: 'search',
+      'aria-label': t('Search splats'),
+      placeholder: t('Search splats'),
+      autocomplete: 'off',
+      spellcheck: 'false',
+    },
+  });
+  const splatOnlyLabel = el(doc, 'label', splatFilters, { cls: 'gev-rm-on' });
+  const splatOnlyBox = el(doc, 'input', splatOnlyLabel, {
+    attrs: { type: 'checkbox' },
+  });
+  el(doc, 'span', splatOnlyLabel, {
+    cls: 'gev-rm-on-text',
+    text: t('On only'),
+  });
+
+  const splatStatus = el(doc, 'p', splatRoot, {
+    cls: 'gev-rm-status',
+    attrs: { role: 'status' },
+  });
+  splatStatus.hidden = true;
+
+  const splatBody = el(doc, 'div', splatRoot, {
+    cls: 'gev-rm-rows gev-rm-splat-rows',
+  });
+  // The ONE shared detail host of the splat list: only one coverage instance
+  // is ever mounted, so the selected splat's tools open below the list (where
+  // the list can be height-capped) instead of inside a row that may be
+  // filtered out.
+  const splatDetail = el(doc, 'div', splatRoot, {
+    cls: 'gev-rm-detail gev-rm-splat-detail',
+  });
+  splatDetail.hidden = true;
 
   const colmapRows = new Map();
   const splatRows = new Map();
@@ -378,7 +435,12 @@ export function attachRanchMapsPanel({
         : null;
     const info =
       kind === 'version' ? el(doc, 'p', rowEl, { cls: 'gev-rm-info' }) : null;
-    const detail = el(doc, 'div', rowEl, { cls: 'gev-rm-detail' });
+    // A splat row's detail is the one shared host under the splat list; a
+    // COLMAP row keeps its own detail block inside the row.
+    const detail =
+      kind === 'splat'
+        ? splatDetail
+        : el(doc, 'div', rowEl, { cls: 'gev-rm-detail' });
     detail.hidden = true;
     const entry = {
       key,
@@ -592,8 +654,11 @@ export function attachRanchMapsPanel({
       : mountFailed
         ? t('Coverage map is unavailable')
         : '';
-    status.textContent = text;
-    status.hidden = !text;
+    // Both lists say the same thing, each in its own panel.
+    for (const line of [mapStatus, splatStatus]) {
+      line.textContent = text;
+      line.hidden = !text;
+    }
   }
 
   // ---------------------------------------------------------- COLMAP rows --
@@ -748,21 +813,40 @@ export function attachRanchMapsPanel({
   }
 
   function applyFilters() {
-    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    for (const entry of [...colmapRows.values(), ...splatRows.values()]) {
-      // A version row is found by its name and by the version it grew from.
+    // The two panels filter independently: each row list only reads its own
+    // search box and its own On only switch. A version row is found by its
+    // name and by the version it grew from (label + id + parent, lowercased,
+    // every word must match).
+    const hit = (entry, query) => {
       const hay = `${entry.label} ${entry.id} ${entry.parent}`.toLowerCase();
-      const hit = words.every((word) => hay.includes(word));
-      entry.rowEl.hidden = !hit || (onOnly && !isOn(entry));
-    }
+      return query
+        .trim()
+        .toLowerCase()
+        .split(/\s+/)
+        .filter(Boolean)
+        .every((word) => hay.includes(word));
+    };
+    for (const entry of colmapRows.values())
+      entry.rowEl.hidden = !hit(entry, mapQuery) || (mapOnOnly && !isOn(entry));
+    for (const entry of splatRows.values())
+      entry.rowEl.hidden =
+        !hit(entry, splatQuery) || (splatOnOnly && !isOn(entry));
   }
 
-  search.addEventListener('input', () => {
-    query = String(search.value ?? '');
+  mapSearch.addEventListener('input', () => {
+    mapQuery = String(mapSearch.value ?? '');
     applyFilters();
   });
-  onlyBox.addEventListener('change', () => {
-    onOnly = Boolean(onlyBox.checked);
+  mapOnlyBox.addEventListener('change', () => {
+    mapOnOnly = Boolean(mapOnlyBox.checked);
+    applyFilters();
+  });
+  splatSearch.addEventListener('input', () => {
+    splatQuery = String(splatSearch.value ?? '');
+    applyFilters();
+  });
+  splatOnlyBox.addEventListener('change', () => {
+    splatOnOnly = Boolean(splatOnlyBox.checked);
     applyFilters();
   });
 
@@ -835,10 +919,22 @@ export function attachRanchMapsPanel({
     closed = true;
     mapsEpoch += 1;
     release();
-    panel.remove();
+    // Both roots go: the map list and the splat list live in different cards.
+    mapRoot.remove();
+    splatRoot.remove();
   }
 
-  container.append(panel);
+  container.append(mapRoot);
+  // The splat list belongs in the SPLAT TOOLS card, above that card's own
+  // sections. Without a separate card (an embed with one rail) it follows the
+  // map list in `container`, still its own section with its own filters.
+  if (
+    splatContainer &&
+    splatContainer !== container &&
+    typeof splatContainer.prepend === 'function'
+  )
+    splatContainer.prepend(splatRoot);
+  else container.append(splatRoot);
   renderColmap();
   splatCount.textContent = tn(0, '{count} splat', '{count} splats');
 

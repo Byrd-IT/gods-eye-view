@@ -432,14 +432,22 @@
   display: none;
 }
 
-/* RANCH MAPS (src/byrdit/ranchMaps/panel.js): COLMAP map builds and splats,
-   each row with a Map and a Cameras switch. Finger-sized controls: the card
-   is used on phones too. */
+/* RANCH MAPS (src/byrdit/ranchMaps/panel.js): the COLMAP map builds list, and
+   the separate splat list mounted at the top of the SPLAT TOOLS card. Each row
+   has a Map and a Cameras switch. Finger-sized controls: the cards are used on
+   phones too. */
 .gev-rm-panel {
   display: flex;
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+}
+/* The splat list is its own panel inside the SPLAT TOOLS card: the rule under
+   it separates it from that card's own sections. */
+.gev-rm-splats {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--glass-border);
+  margin-bottom: 8px;
 }
 .gev-rm-filters {
   display: flex;
@@ -501,6 +509,13 @@
   flex-direction: column;
   gap: 4px;
   min-width: 0;
+}
+/* The splat list runs to 169 rows: cap it so the SPLAT TOOLS sections below it
+   stay reachable, and let the list itself scroll. */
+.gev-rm-splat-rows {
+  max-height: min(45vh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .gev-rm-row {
   display: flex;
