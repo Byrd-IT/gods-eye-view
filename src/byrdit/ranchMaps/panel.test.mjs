@@ -1107,6 +1107,43 @@ test('one shared splat detail host: A then B, and a COLMAP switch takes it back'
   assert.notEqual(h.cov.calls[2].container, host);
 });
 
+test('a new splat row does not hide the open splat tools host', async () => {
+  const h = build({
+    maps: {
+      builds: [],
+      splats: [
+        { layer: SPLAT.id, model: 'box9_t2_w9o00', label: 'Box 9', photos: 3 },
+        { layer: SPLAT2.id, model: 'byrd_ranch', label: 'Byrd', photos: 5 },
+      ],
+    },
+  });
+  // Only the first splat is on the map yet, so only its row exists.
+  h.panel.update(uiState(SPLAT));
+  await settle();
+  const host = splatDetailOf(h);
+  assert.ok(host);
+  assert.ok(!row(h.splatRoot, SPLAT2.id));
+  const [, camsA] = switches(row(h.splatRoot, SPLAT.id));
+  setSwitch(camsA, true);
+  const a = h.cov.made[0];
+  assert.equal(h.cov.calls.length, 1);
+  assert.equal(h.cov.calls[0].container, host);
+  assert.equal(host.hidden, false);
+  assert.equal(host.children[0], a.node);
+
+  // A later update() brings a second splat: a NEW row is created under the
+  // list, and it must not take the shared host down with it.
+  h.panel.update(uiState(SPLAT, SPLAT2));
+  await settle();
+  assert.ok(row(h.splatRoot, SPLAT2.id));
+  assert.equal(host.hidden, false);
+  assert.equal(host.children.length, 1);
+  assert.equal(host.children[0], a.node);
+  assert.equal(a.detached === true, false);
+  assert.equal(a.closes, 0);
+  assert.equal(camsA.checked, true);
+});
+
 test('without a splat card both panels share the container, map panel first', async () => {
   const h = build({ split: false });
   h.panel.update(uiState(SPLAT));

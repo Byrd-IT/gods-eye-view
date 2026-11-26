@@ -441,7 +441,11 @@ export function attachRanchMapsPanel({
       kind === 'splat'
         ? splatDetail
         : el(doc, 'div', rowEl, { cls: 'gev-rm-detail' });
-    detail.hidden = true;
+    // Only a row's OWN detail starts hidden. The shared splat host is already
+    // hidden at creation and its visibility belongs to activate()/release():
+    // hiding it here would shut the open splat's tools whenever a later
+    // update() added another splat row.
+    if (kind !== 'splat') detail.hidden = true;
     const entry = {
       key,
       kind,
