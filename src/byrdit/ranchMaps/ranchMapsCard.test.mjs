@@ -25,7 +25,10 @@ test('no card element (fake DOMs, embeds) gives null so the caller can fall back
 });
 
 test('show and hide toggle the card element, and isOpen follows the collapsed class', () => {
-  const root = { hidden: true, classList: { contains: (c) => c === 'collapsed' } };
+  const root = {
+    hidden: true,
+    classList: { contains: (c) => c === 'collapsed' },
+  };
   const body = {};
   const card = ensureRanchMapsCard(fakeDoc(root, body));
   assert.ok(card);

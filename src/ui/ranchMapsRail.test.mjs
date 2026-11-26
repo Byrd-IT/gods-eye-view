@@ -123,8 +123,14 @@ test('the basemap mounts the RANCH MAPS panel into the card body and feeds it ov
   // The MAP LAYERS panel is unchanged: one menu panel, its methods forwarded,
   // and its update also feeds the ranch panel.
   assert.equal(count(index, 'createOverlaysMenuPanel('), 1);
-  assert.match(index, /setVisible: \(visible\) => panel\.setVisible\?\.\(visible\)/);
-  assert.match(index, /panel\.update\?\.\(state\);\s*\n\s*ranchMaps\?\.update\?\.\(state\);/);
+  assert.match(
+    index,
+    /setVisible: \(visible\) => panel\.setVisible\?\.\(visible\)/,
+  );
+  assert.match(
+    index,
+    /panel\.update\?\.\(state\);\s*\n\s*ranchMaps\?\.update\?\.\(state\);/,
+  );
   assert.match(index, /destroy: \(\) => panel\.destroy\?\.\(\)/);
   const detach = index.slice(index.indexOf('const detach = () => {'));
   const body = detach.slice(0, detach.indexOf('\n      };'));
