@@ -24,6 +24,9 @@ export const RANCH_MAPS_CLASS = 'gev-rm-panel';
 /** Suffix for the draw set ids of this card's coverage instance (C3). */
 export const RANCH_MAPS_TAG = '-ranch';
 
+/** The coverage model id shape (the server checks membership). */
+const MODEL_ID = /^[a-z0-9][a-z0-9_-]{0,40}$/;
+
 /** The three built-in coverage models, always listed, in this order. */
 const STATIC_MAPS = Object.freeze([
   Object.freeze({ id: 's4_today', label: msg('Nov 16 S4 map') }),
@@ -66,10 +69,13 @@ function cleanSplats(rows) {
   const out = new Map();
   for (const row of Array.isArray(rows) ? rows : []) {
     if (typeof row?.layer !== 'string' || !row.layer) continue;
+    // A row without a usable model id has no cameras to open (the store
+    // already checks this; repeated so an injected lister cannot slip one in).
+    if (typeof row.model !== 'string' || !MODEL_ID.test(row.model)) continue;
     if (out.has(row.layer)) continue;
     out.set(row.layer, {
       layer: row.layer,
-      model: typeof row.model === 'string' ? row.model : '',
+      model: row.model,
       label: typeof row.label === 'string' ? row.label : '',
       photos: row.photos,
     });
@@ -301,7 +307,8 @@ export function attachRanchMapsPanel({
       api = null;
     }
     if (!api) {
-      entry.mapOn = false;
+      // A splat's Map switch is the overlay layer's own state: leave it.
+      if (entry.kind === 'colmap') entry.mapOn = false;
       entry.camOn = false;
       mountFailed = true;
       renderStatus();
@@ -309,7 +316,12 @@ export function attachRanchMapsPanel({
       return;
     }
     entry.detail.hidden = false;
-    active = { key: entry.key, entry, api };
+    active = {
+      key: entry.key,
+      entry,
+      api,
+      model: mapping ? mapping.model : entry.id,
+    };
     api.open?.();
     mountFailed = false;
     renderStatus();
@@ -489,6 +501,13 @@ export function attachRanchMapsPanel({
     listFailed = !ok;
     builds = ok ? cleanBuilds(result.builds) : [];
     splatCameras = ok ? cleanSplats(result.splats) : new Map();
+    // A splat whose camera mapping is gone (or a failed list) cannot keep
+    // its cameras open: the switch is disabled below, so release it too.
+    if (
+      active?.entry.kind === 'splat' &&
+      splatCameras.get(active.entry.id)?.model !== active.model
+    )
+      release();
     renderStatus();
     renderColmap();
     for (const entry of splatRows.values()) paint(entry);

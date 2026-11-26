@@ -177,7 +177,7 @@ test('footprints are capped at 50 photos', async () => {
     x: 1.5,
     y: 1.5,
     z: 10,
-    fwd: [1, 0, -1],
+    fwd: [0, 0, -1],
     right: [1, 0, 0],
     down: [0, 1, 0],
     hfov: 90,

@@ -522,3 +522,53 @@ test('an unchanged overlay refresh does not move the splat rows (focus stays put
   assert.deepEqual(ids, [SPLAT2.id, SPLAT.id]);
   panel.detach();
 });
+
+test('a refresh that drops the camera mapping (or fails) releases the splat cameras', async () => {
+  const mapped = {
+    builds: [],
+    splats: [
+      { layer: SPLAT.id, model: 'box9_t2_w9o00', label: 'Box 9', photos: 3 },
+      // unusable model ids never enable Cameras
+      { layer: SPLAT2.id, model: '', label: 'No model', photos: 1 },
+    ],
+  };
+  let answer = mapped;
+  const h = build({
+    listMaps: async () => {
+      if (answer instanceof Error) throw answer;
+      return answer;
+    },
+  });
+  h.panel.update(uiState(SPLAT, SPLAT2));
+  await settle();
+  assert.equal(switches(row(h.root, SPLAT2.id))[1].disabled, true);
+  const [, cams] = switches(row(h.root, SPLAT.id));
+  setSwitch(cams, true);
+  assert.equal(h.cov.made.length, 1);
+
+  // Same mapping again: the instance stays.
+  h.panel.refresh();
+  await settle();
+  assert.equal(h.cov.made[0].detached, undefined);
+
+  // Mapping gone: released, switch off and disabled.
+  answer = { builds: [], splats: [] };
+  h.panel.refresh();
+  await settle();
+  assert.equal(h.cov.made[0].detached, true);
+  const [, after] = switches(row(h.root, SPLAT.id));
+  assert.equal(after.checked, false);
+  assert.equal(after.disabled, true);
+
+  // A failed list releases too.
+  answer = mapped;
+  h.panel.refresh();
+  await settle();
+  setSwitch(switches(row(h.root, SPLAT.id))[1], true);
+  assert.equal(h.cov.made.length, 2);
+  answer = new Error('down');
+  h.panel.refresh();
+  await settle();
+  assert.equal(h.cov.made[1].detached, true);
+  h.panel.detach();
+});
