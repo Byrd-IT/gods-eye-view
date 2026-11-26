@@ -4084,6 +4084,7 @@
   "Loading 3D model...": "3D-Modell wird geladen ...",
   "The 3D model could not be loaded": "Das 3D-Modell konnte nicht geladen werden",
   "Byrd Ranch builds": "Byrd Ranch builds",
+  "Byrd Ranch splats": "Byrd Ranch splats",
   "Military aircraft only (recorded copy)": "Nur Militärflugzeuge (aufgezeichnete Kopie)",
   "Show feet and mph. The mission file always stays in metres": "Fuß und mph anzeigen. Die Missionsdatei bleibt immer in Metern",
   "A waypoint speed is missing, zero or above {max}": "Eine Wegpunktgeschwindigkeit fehlt, ist null oder liegt über {max}",

@@ -860,6 +860,86 @@ test('groups: every live overlay lands in a named group, Lakes holds all lake an
   assert.equal(total, 63);
 });
 
+test('groups: splat builds (odm-sp-*) get their own group right after Byrd Ranch builds', () => {
+  for (const id of [
+    'odm-3d-9be42b4f',
+    'odm-3d-7055ca6b',
+    'odm-3d-splat-s4-nov16',
+    'odm-preview-687d2c64',
+    'odm-preview-4582cb96',
+    'odm-preview-1b9a76bd',
+    'odm-spx',
+    'odm-sp',
+  ])
+    assert.equal(groupOfOverlay(id).id, 'byrd-ranch', id);
+  for (const id of [
+    'odm-sp-t2-w9o00-10k',
+    'odm-sp-shop-2026-11',
+    'ODM-SP-upper',
+  ])
+    assert.equal(groupOfOverlay(id).id, 'byrd-ranch-splats', id);
+  const ids = ALL_OVERLAY_GROUPS.map((g) => g.id);
+  assert.equal(
+    ids.indexOf('byrd-ranch-splats'),
+    ids.indexOf('byrd-ranch') + 1,
+    'the splats are listed right after the builds',
+  );
+  assert.equal(ALL_OVERLAY_GROUPS.at(-1).id, 'other');
+});
+
+test('grouped panel: the splat builds show in their own section, collapsed, under Byrd Ranch builds', () => {
+  const layers = [
+    {
+      id: 'odm-3d-splat-s4-nov16',
+      name: 'Byrd Ranch shop area splat',
+      enabled: false,
+      opacity: 1,
+    },
+    {
+      id: 'odm-sp-t2-w9o00-10k',
+      name: 'Byrd Ranch T2 splat (10k)',
+      enabled: false,
+      opacity: 1,
+    },
+    { id: 'hillshade', name: 'Hillshade', enabled: false, opacity: 0.5 },
+  ];
+  const panel = createOverlaysPanel({
+    container: new Node('div'),
+    doc: fakeDoc(),
+    state: { layers },
+    grouped: true,
+    embedded: true,
+    onEnabled() {},
+    onOpacity() {},
+    onMove() {},
+  });
+  const sections = panel.element.find((n) => n.attrs['data-group']);
+  const order = sections.map((n) => n.attrs['data-group']);
+  assert.equal(
+    order.indexOf('byrd-ranch-splats'),
+    order.indexOf('byrd-ranch') + 1,
+    'the splat section sits right under the builds',
+  );
+  const part = (g, pattern) =>
+    sections
+      .find((n) => n.attrs['data-group'] === g)
+      .find((n) => pattern.test(n.className))[0];
+  const rowIds = (g) =>
+    sections
+      .find((n) => n.attrs['data-group'] === g)
+      .find((n) => n.attrs['data-overlay'])
+      .map((n) => n.attrs['data-overlay']);
+  assert.deepEqual(rowIds('byrd-ranch'), ['odm-3d-splat-s4-nov16']);
+  assert.deepEqual(rowIds('byrd-ranch-splats'), ['odm-sp-t2-w9o00-10k']);
+  assert.equal(part('byrd-ranch', /gev-ov-group-body/).hidden, false);
+  assert.equal(
+    part('byrd-ranch-splats', /gev-ov-group-body/).hidden,
+    true,
+    'collapsed by default',
+  );
+  assert.equal(part('byrd-ranch-splats', /gev-ov-group-head/).attrs['aria-expanded'], 'false');
+});
+
 test('search: every word must match name, id or group title; empty matches all', () => {
   const layer = {
     id: 'r1a-lake-depth',
@@ -934,6 +1014,7 @@ test('grouped panel: Lakes open first, other groups collapsed, 63 rows, search b
   assert.deepEqual(order, [
     'lakes',
     'byrd-ranch',
+    'byrd-ranch-splats',
     'topo',
     'hillshade',
     'relief',

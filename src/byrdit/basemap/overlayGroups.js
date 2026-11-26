@@ -15,11 +15,22 @@ export const OVERLAY_GROUPS = Object.freeze([
   }),
   // Our own drone builds (OpenDroneMap): flat orthophotos and 3D models.
   // Matched by id so saved states and share links keep working; the
-  // publish scripts name every build layer `odm-...`.
+  // publish scripts name every build layer `odm-...`, apart from the splat
+  // builds the next group takes.
   Object.freeze({
     id: 'byrd-ranch',
     title: msg('Byrd Ranch builds'),
-    test: /^odm-/,
+    test: /^odm-(?!sp-)/,
+  }),
+  // Gaussian splat builds published automatically from the splat viewer
+  // (S3 gev_splat_sync); ids odm-sp-*. Next in the list, so the splats show
+  // right under the builds they came from: this one list is both the match
+  // order (first match wins) and the display order, and the builds' test
+  // skips `odm-sp-` ids to leave them here.
+  Object.freeze({
+    id: 'byrd-ranch-splats',
+    title: msg('Byrd Ranch splats'),
+    test: /^odm-sp-/,
   }),
   Object.freeze({
     id: 'topo',
