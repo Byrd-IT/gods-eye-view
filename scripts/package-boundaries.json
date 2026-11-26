@@ -5903,6 +5903,8 @@
       "src/byrdit/splatAreas/layer.js",
       "src/byrdit/splatAreas/panel.js",
       "src/byrdit/splatTools/splatToolsCard.js",
+      "src/byrdit/ranchMaps/ranchMapsCard.js",
+      "src/byrdit/ranchMaps/panel.js",
       "src/byrdit/wayback/index.js",
       "src/byrdit/wayback/model.js",
       "src/byrdit/wayback/layer.js",
