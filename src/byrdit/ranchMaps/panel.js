@@ -296,7 +296,10 @@ export function attachRanchMapsPanel({
   let splatQuery = '';
   let splatOnOnly = false;
   let listFailed = false;
-  let mountFailed = false;
+  // A coverage mount failure belongs to the panel that owns the failed row:
+  // the splat list or the map list. A successful mount clears both.
+  let mapMountFailed = false;
+  let splatMountFailed = false;
 
   // ---- the map root: RANCH MAPS, the COLMAP map builds only --------------
   const mapRoot = doc.createElement('section');
@@ -574,7 +577,8 @@ export function attachRanchMapsPanel({
       // A splat's Map switch is the overlay layer's own state: leave it.
       if (isCoverageRow(entry)) entry.mapOn = false;
       entry.camOn = false;
-      mountFailed = true;
+      if (entry.kind === 'splat') splatMountFailed = true;
+      else mapMountFailed = true;
       renderStatus();
       paint(entry);
       return;
@@ -587,7 +591,8 @@ export function attachRanchMapsPanel({
       model,
     };
     api.open?.();
-    mountFailed = false;
+    mapMountFailed = false;
+    splatMountFailed = false;
     renderStatus();
   }
 
@@ -653,16 +658,22 @@ export function attachRanchMapsPanel({
   }
 
   function renderStatus() {
-    const text = listFailed
+    // A failed camera list affects both panels; a failed coverage mount only
+    // the panel that owns the row whose mount failed. The list text wins.
+    const mapText = listFailed
       ? t('Camera list is unavailable')
-      : mountFailed
+      : mapMountFailed
         ? t('Coverage map is unavailable')
         : '';
-    // Both lists say the same thing, each in its own panel.
-    for (const line of [mapStatus, splatStatus]) {
-      line.textContent = text;
-      line.hidden = !text;
-    }
+    const splatText = listFailed
+      ? t('Camera list is unavailable')
+      : splatMountFailed
+        ? t('Coverage map is unavailable')
+        : '';
+    mapStatus.textContent = mapText;
+    mapStatus.hidden = !mapText;
+    splatStatus.textContent = splatText;
+    splatStatus.hidden = !splatText;
   }
 
   // ---------------------------------------------------------- COLMAP rows --

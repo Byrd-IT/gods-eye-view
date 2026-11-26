@@ -86,6 +86,7 @@ function build({
   listMaps,
   overlays,
   split = true,
+  attachCoverage,
 } = {}) {
   const doc = fakeDocument();
   const root = doc.createElement('div');
@@ -104,7 +105,7 @@ function build({
       stats.listCalls += 1;
       return listMaps ? listMaps() : maps;
     },
-    attachCoverage: cov.attach,
+    attachCoverage: attachCoverage ?? cov.attach,
     viewer: { name: 'viewer' },
     fetchImpl,
     overlays,
@@ -118,6 +119,8 @@ const splatDetailOf = (h) =>
   h.splatRoot.find((n) => n.className.includes('gev-rm-splat-detail'));
 /** The search box of the map list or of the splat list. */
 const searchIn = (root) => root.find((n) => n.className === 'gev-rm-search');
+/** The status line of the map list or of the splat list. */
+const statusIn = (root) => root.find((n) => n.className === 'gev-rm-status');
 /** The On only checkbox of the map list or of the splat list. */
 const onOnlyIn = (root) =>
   root
@@ -534,6 +537,49 @@ test('a failed camera list keeps the splat rows and says so', async () => {
   await settle();
   assert.equal(h.stats.listCalls, 2);
   assert.ok(h.root.textContent.includes('Camera list is unavailable'));
+});
+
+test('a splat mount failure shows in the splat list only', async () => {
+  const h = build({
+    maps: {
+      builds: [],
+      splats: [
+        {
+          layer: SPLAT.id,
+          model: 'box9_t2_w9o00',
+          label: 'Ranch box9',
+          photos: 12,
+        },
+      ],
+    },
+    attachCoverage: () => null,
+  });
+  h.panel.update(uiState(SPLAT));
+  await settle();
+  const [, cams] = switches(row(h.splatRoot, SPLAT.id));
+  setSwitch(cams, true);
+  // The row that owns the failed mount says so...
+  assert.equal(statusIn(h.splatRoot).hidden, false);
+  assert.ok(
+    statusIn(h.splatRoot).textContent.includes('Coverage map is unavailable'),
+  );
+  // ...and the map list says nothing: it owns no failed row.
+  assert.equal(statusIn(h.root).hidden, true);
+  assert.equal(statusIn(h.root).textContent, '');
+});
+
+test('a COLMAP mount failure shows in the map list only', async () => {
+  const h = build({ attachCoverage: () => null });
+  h.panel.update(uiState(SPLAT));
+  await settle();
+  const [map] = switches(row(h.root, 's4_today'));
+  setSwitch(map, true);
+  assert.equal(statusIn(h.root).hidden, false);
+  assert.ok(
+    statusIn(h.root).textContent.includes('Coverage map is unavailable'),
+  );
+  assert.equal(statusIn(h.splatRoot).hidden, true);
+  assert.equal(statusIn(h.splatRoot).textContent, '');
 });
 
 test('detach() tears down the instance, removes the DOM and drops a late list', async () => {
