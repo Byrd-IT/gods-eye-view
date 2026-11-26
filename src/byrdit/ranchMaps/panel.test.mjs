@@ -576,3 +576,253 @@ test('a refresh that drops the camera mapping (or fails) releases the splat came
   assert.equal(h.cov.made[1].detached, true);
   h.panel.detach();
 });
+
+// ------------------------------------------------- published versions (C8) --
+const CURRENT = 'ranch-grow-1126-044413-b9a88a';
+const BUILD = 'cm_s5_87c239f536';
+const ranchMaps = () => ({
+  current: CURRENT,
+  versions: [
+    {
+      version: CURRENT,
+      current: true,
+      photos: 7543,
+      parent: 'adjusted_h3weak',
+      published: '2026-11-26T18:00:00Z',
+      capture_first: '2026-11-01',
+      capture_last: '2026-11-25',
+      capture_days: 14,
+      build: BUILD,
+    },
+    {
+      version: 'adjusted_h3weak',
+      current: false,
+      photos: 7539,
+      parent: 'adjusted_hb351',
+      published: '2026-11-25T18:00:00Z',
+      capture_first: '2026-11-01',
+      capture_last: '2026-11-24',
+      capture_days: 13,
+      build: null,
+    },
+  ],
+});
+const mapsWith = (extra = {}) => ({
+  builds: [],
+  splats: [],
+  ranchMaps: ranchMaps(),
+  ...extra,
+});
+const day = (iso) => {
+  const [year, month, date] = iso.split('-').map(Number);
+  return new Date(year, month - 1, date).toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+  });
+};
+const stamp = (iso) =>
+  new Date(iso).toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+const badgeOf = (rowEl) =>
+  rowEl.find((n) => n.className === 'gev-rm-current');
+const infoOf = (rowEl) => rowEl.find((n) => n.className === 'gev-rm-info');
+
+test('the published versions head the COLMAP section, CURRENT first', async () => {
+  const h = build({ maps: mapsWith() });
+  h.panel.update(uiState(SPLAT));
+  await settle();
+
+  const body = row(h.root, 's4_today').parentNode;
+  assert.deepEqual(
+    body.children.map((n) => n.getAttribute('data-map')),
+    [CURRENT, 'adjusted_h3weak', 's4_today', 's6_shop800', 'nov16plus'],
+  );
+
+  const current = row(h.root, CURRENT);
+  const older = row(h.root, 'adjusted_h3weak');
+  assert.equal(current.getAttribute('data-current'), 'true');
+  assert.equal(older.getAttribute('data-current'), null);
+  assert.equal(badgeOf(current).textContent, 'Current');
+  assert.equal(badgeOf(current).hidden, false);
+  assert.equal(badgeOf(older).hidden, true);
+  // an older row does not read "Current" in its text
+  assert.equal(badgeOf(older).textContent, '');
+  assert.equal(older.textContent.includes('Current'), false);
+  // the version name is the row's own label, the switches still say what they do
+  assert.ok(current.find((n) => n.className === 'gev-rm-name').textContent.startsWith(CURRENT));
+  assert.equal(
+    switches(current)[0].getAttribute('aria-label'),
+    `Map: ${CURRENT}`,
+  );
+  assert.equal(h.cov.calls.length, 0);
+});
+
+test('a version row carries the photo count, the capture range, its parent and its publish date', async () => {
+  const h = build({ maps: mapsWith() });
+  h.panel.update(uiState(SPLAT));
+  await settle();
+  const info = infoOf(row(h.root, CURRENT));
+  assert.equal(
+    info.textContent,
+    `7,543 photos · ${day('2026-11-01')} – ${day('2026-11-25')} (14 days) · ` +
+      `Grew from adjusted_h3weak · Published ${stamp('2026-11-26T18:00:00Z')}`,
+  );
+  // never the raw ISO, never a shifted capture day
+  assert.equal(info.textContent.includes('2026-11-25'), false);
+  assert.equal(info.textContent.includes('T18:00'), false);
+
+  // the older version keeps its own numbers
+  const older = infoOf(row(h.root, 'adjusted_h3weak'));
+  assert.ok(older.textContent.startsWith('7,539 photos · '));
+  assert.ok(older.textContent.includes('Grew from adjusted_hb351'));
+});
+
+test('a version row with nothing to say shows an empty info line', async () => {
+  const h = build({
+    maps: {
+      builds: [],
+      splats: [],
+      ranchMaps: {
+        current: 'bare',
+        versions: [{ version: 'bare', current: true }],
+      },
+    },
+  });
+  h.panel.update(uiState(SPLAT));
+  await settle();
+  const target = row(h.root, 'bare');
+  assert.equal(infoOf(target).textContent, '');
+  assert.equal(target.getAttribute('data-current'), 'true');
+  assert.equal(switches(target)[0].disabled, true);
+});
+
+test('a version row mounts the coverage of the build it was published from', async () => {
+  const h = build({ maps: mapsWith() });
+  h.panel.update(uiState(SPLAT));
+  await settle();
+  const target = row(h.root, CURRENT);
+  setSwitch(switches(target)[0], true);
+
+  assert.equal(h.cov.calls.length, 1);
+  const opts = h.cov.calls[0];
+  assert.equal(opts.initialModel, BUILD);
+  assert.equal(opts.initialLabel, CURRENT);
+  assert.equal(opts.heading, CURRENT);
+  assert.equal(opts.cameras, false);
+  assert.equal(h.cov.made[0].opens, 1);
+  assert.equal(detailOf(target).hidden, false);
+
+  // Cameras on the same row retunes the same instance
+  setSwitch(switches(target)[1], true);
+  assert.equal(h.cov.calls.length, 1);
+  assert.deepEqual(h.cov.made[0].setCamerasCalls, [true]);
+});
+
+test('a version with no linked build cannot open coverage and says why', async () => {
+  const h = build({ maps: mapsWith() });
+  h.panel.update(uiState(SPLAT));
+  await settle();
+  const target = row(h.root, 'adjusted_h3weak');
+  const [map, cams] = switches(target);
+  for (const control of [map, cams]) {
+    assert.equal(control.disabled, true);
+    assert.equal(control.getAttribute('title'), 'No coverage data for this map yet');
+  }
+  // a disabled switch asks for nothing even if it is flipped
+  setSwitch(map, true);
+  setSwitch(cams, true);
+  assert.equal(h.cov.calls.length, 0);
+  assert.equal(map.checked, false);
+  assert.equal(cams.checked, false);
+
+  // the build link arriving later enables both switches
+  const linked = ranchMaps();
+  linked.versions[0].build = null;
+  linked.versions[1].build = BUILD;
+  const h2 = build({ maps: { builds: [], splats: [], ranchMaps: linked } });
+  h2.panel.update(uiState(SPLAT));
+  await settle();
+  const later = row(h2.root, 'adjusted_h3weak');
+  for (const control of switches(later)) {
+    assert.equal(control.disabled, false);
+    assert.equal(control.getAttribute('title'), null);
+  }
+  setSwitch(switches(later)[0], true);
+  assert.equal(h2.cov.calls[0].initialModel, BUILD);
+
+  // and a refresh that drops the link again releases the open coverage
+  linked.versions[1].build = null;
+  h2.panel.refresh();
+  await settle();
+  assert.equal(h2.cov.made[0].detached, true);
+  assert.equal(switches(row(h2.root, 'adjusted_h3weak'))[0].disabled, true);
+});
+
+test('a build a version was published from is not listed again', async () => {
+  const h = build({
+    maps: mapsWith({
+      builds: [
+        { id: BUILD, label: 'Ranch grow nov 26', photos: 7543 },
+        { id: 'cm_s5_0123456789', label: 'Older box9', photos: 12 },
+      ],
+    }),
+  });
+  h.panel.update(uiState(SPLAT));
+  await settle();
+  assert.equal(row(h.root, BUILD), null);
+  assert.ok(row(h.root, 'cm_s5_0123456789'));
+  const body = row(h.root, 's4_today').parentNode;
+  assert.equal(
+    body.children.filter((n) => n.getAttribute('data-map') === BUILD).length,
+    0,
+  );
+});
+
+test('search matches a version name and the version it grew from', async () => {
+  const h = build({ maps: mapsWith() });
+  h.panel.update(uiState(SPLAT));
+  await settle();
+  const search = h.root.find((n) => n.className === 'gev-rm-search');
+
+  search.value = 'ranch-grow-1126'; // by version name
+  search.dispatch('input');
+  assert.equal(row(h.root, CURRENT).hidden, false);
+  assert.equal(row(h.root, 'adjusted_h3weak').hidden, true);
+  assert.equal(row(h.root, 's4_today').hidden, true);
+
+  search.value = 'adjusted_hb351'; // by the parent it grew from
+  search.dispatch('input');
+  assert.equal(row(h.root, 'adjusted_h3weak').hidden, false);
+  assert.equal(row(h.root, CURRENT).hidden, true);
+
+  search.value = '';
+  search.dispatch('input');
+  assert.equal(row(h.root, CURRENT).hidden, false);
+  assert.equal(row(h.root, 's4_today').hidden, false);
+});
+
+test('no ranch_maps keeps the plain COLMAP rows and adds no version rows', async () => {
+  const h = build({
+    maps: {
+      builds: [{ id: 'cm_s5_0123456789', label: 'Ranch box9 build', photos: 4 }],
+      splats: [],
+      ranchMaps: null,
+    },
+  });
+  h.panel.update(uiState(SPLAT));
+  await settle();
+  const body = row(h.root, 's4_today').parentNode;
+  assert.deepEqual(
+    body.children.map((n) => n.getAttribute('data-map')),
+    ['s4_today', 's6_shop800', 'nov16plus', 'cm_s5_0123456789'],
+  );
+  assert.equal(h.root.findAll((n) => n.className === 'gev-rm-current').length, 0);
+  assert.equal(h.root.findAll((n) => n.className === 'gev-rm-info').length, 0);
+  assert.equal(h.root.findAll((n) => n.getAttribute('data-current')).length, 0);
+  const [map] = switches(row(h.root, 's4_today'));
+  setSwitch(map, true);
+  assert.equal(h.cov.calls[0].initialModel, 's4_today');
+});

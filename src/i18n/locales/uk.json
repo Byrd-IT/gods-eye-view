@@ -5491,5 +5491,21 @@
     "few": "{count} сплати",
     "many": "{count} сплатів",
     "other": "{count} сплата"
-  }
+  },
+  "{count} photos": {
+    "one": "{count} фото",
+    "few": "{count} фото",
+    "many": "{count} фото",
+    "other": "{count} фото"
+  },
+  "{first} – {last} ({days} days)": {
+    "one": "{first} – {last} ({days} день)",
+    "few": "{first} – {last} ({days} дні)",
+    "many": "{first} – {last} ({days} днів)",
+    "other": "{first} – {last} ({days} дня)"
+  },
+  "Grew from {parent}": "Виросла з {parent}",
+  "Published {date}": "Опубліковано {date}",
+  "Current": "Поточна",
+  "No coverage data for this map yet": "Даних покриття для цієї карти ще немає"
 }

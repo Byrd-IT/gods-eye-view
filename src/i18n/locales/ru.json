@@ -5491,5 +5491,21 @@
     "few": "{count} сплата",
     "many": "{count} сплатов",
     "other": "{count} сплата"
-  }
+  },
+  "{count} photos": {
+    "one": "{count} фото",
+    "few": "{count} фото",
+    "many": "{count} фото",
+    "other": "{count} фото"
+  },
+  "{first} – {last} ({days} days)": {
+    "one": "{first} – {last} ({days} день)",
+    "few": "{first} – {last} ({days} дня)",
+    "many": "{first} – {last} ({days} дней)",
+    "other": "{first} – {last} ({days} дня)"
+  },
+  "Grew from {parent}": "Выросла из {parent}",
+  "Published {date}": "Опубликована {date}",
+  "Current": "Текущая",
+  "No coverage data for this map yet": "Пока нет данных покрытия для этой карты"
 }

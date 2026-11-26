@@ -5257,5 +5257,17 @@
   "{count} splats": {
     "one": "{count} Splat",
     "other": "{count} Splats"
-  }
+  },
+  "{count} photos": {
+    "one": "{count} Foto",
+    "other": "{count} Fotos"
+  },
+  "{first} – {last} ({days} days)": {
+    "one": "{first} – {last} ({days} Tag)",
+    "other": "{first} – {last} ({days} Tage)"
+  },
+  "Grew from {parent}": "Gewachsen aus {parent}",
+  "Published {date}": "Veröffentlicht am {date}",
+  "Current": "Aktuell",
+  "No coverage data for this map yet": "Noch keine Abdeckungsdaten für diese Karte"
 }
