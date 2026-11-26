@@ -116,9 +116,7 @@ export function attachCoveragePanel({
   // option exists from the start, so a reopen and refreshBuilds both keep it
   // selected instead of resetting to s4_today. Any other value is ignored.
   const pinned =
-    isModelId(initialModel) && MODEL_ID.test(initialModel)
-      ? initialModel
-      : '';
+    isModelId(initialModel) && MODEL_ID.test(initialModel) ? initialModel : '';
   if (pinned) {
     const option = staticOptions.get(pinned) ?? el('option', '', model);
     option.value = pinned;
