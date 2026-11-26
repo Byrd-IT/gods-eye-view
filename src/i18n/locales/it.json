@@ -5350,5 +5350,11 @@
   "The build areas could not be loaded": "Impossibile caricare le aree splat",
   "Loading...": "Caricamento...",
   "Drag a bigger box": "Trascina un rettangolo più grande",
-  "Box is too big for a build area (3 km a side at most)": "Il rettangolo è troppo grande per un'area splat (massimo 3 km per lato)"
+  "Box is too big for a build area (3 km a side at most)": "Il rettangolo è troppo grande per un'area splat (massimo 3 km per lato)",
+  "COLMAP map builds": "Build di mappe COLMAP",
+  "{label} ({count} photos)": {
+    "one": "{label} ({count} foto)",
+    "other": "{label} ({count} foto)",
+    "many": "{label} ({count} foto)"
+  }
 }

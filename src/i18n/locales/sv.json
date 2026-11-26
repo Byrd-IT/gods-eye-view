@@ -5235,5 +5235,10 @@
   "The build areas could not be loaded": "Byggområdena kunde inte läsas in",
   "Loading...": "Läser in...",
   "Drag a bigger box": "Dra en större ruta",
-  "Box is too big for a build area (3 km a side at most)": "Rutan är för stor för ett byggområde (högst 3 km per sida)"
+  "Box is too big for a build area (3 km a side at most)": "Rutan är för stor för ett byggområde (högst 3 km per sida)",
+  "COLMAP map builds": "COLMAP-kartbyggen",
+  "{label} ({count} photos)": {
+    "one": "{label} ({count} foto)",
+    "other": "{label} ({count} foton)"
+  }
 }

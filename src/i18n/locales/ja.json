@@ -5120,5 +5120,9 @@
   "The build areas could not be loaded": "ビルドエリアを読み込めませんでした",
   "Loading...": "読み込み中...",
   "Drag a bigger box": "もっと大きいボックスをドラッグしてください",
-  "Box is too big for a build area (3 km a side at most)": "ボックスがビルドエリアとして大きすぎます（1 辺 最大 3 km）"
+  "Box is too big for a build area (3 km a side at most)": "ボックスがビルドエリアとして大きすぎます（1 辺 最大 3 km）",
+  "COLMAP map builds": "COLMAP マップビルド",
+  "{label} ({count} photos)": {
+    "other": "{label}（{count} 枚の写真）"
+  }
 }

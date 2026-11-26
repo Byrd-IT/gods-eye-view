@@ -5465,5 +5465,12 @@
   "The build areas could not be loaded": "Не вдалося завантажити області збірки",
   "Loading...": "Завантаження...",
   "Drag a bigger box": "Протягніть більшу рамку",
-  "Box is too big for a build area (3 km a side at most)": "Рамка завелика для області збірки (не більше 3 км з кожного боку)"
+  "Box is too big for a build area (3 km a side at most)": "Рамка завелика для області збірки (не більше 3 км з кожного боку)",
+  "COLMAP map builds": "Збірки мап COLMAP",
+  "{label} ({count} photos)": {
+    "one": "{label} ({count} фото)",
+    "few": "{label} ({count} фото)",
+    "many": "{label} ({count} фото)",
+    "other": "{label} ({count} фото)"
+  }
 }

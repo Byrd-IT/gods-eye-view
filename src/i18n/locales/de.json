@@ -5235,5 +5235,10 @@
   "The build areas could not be loaded": "Die Splat-Bereiche konnten nicht geladen werden",
   "Loading...": "Laden...",
   "Drag a bigger box": "Ziehe ein größeres Rechteck",
-  "Box is too big for a build area (3 km a side at most)": "Das Rechteck ist zu groß für einen Splat-Bereich (maximal 3 km pro Seite)"
+  "Box is too big for a build area (3 km a side at most)": "Das Rechteck ist zu groß für einen Splat-Bereich (maximal 3 km pro Seite)",
+  "COLMAP map builds": "COLMAP-Kartenbuilds",
+  "{label} ({count} photos)": {
+    "one": "{label} ({count} Foto)",
+    "other": "{label} ({count} Fotos)"
+  }
 }

@@ -5350,5 +5350,11 @@
   "The build areas could not be loaded": "Impossible de charger les zones de splat",
   "Loading...": "Chargement...",
   "Drag a bigger box": "Faites glisser un rectangle plus grand",
-  "Box is too big for a build area (3 km a side at most)": "Le rectangle est trop grand pour une zone de splat (3 km de côté maximum)"
+  "Box is too big for a build area (3 km a side at most)": "Le rectangle est trop grand pour une zone de splat (3 km de côté maximum)",
+  "COLMAP map builds": "Cartes COLMAP générées",
+  "{label} ({count} photos)": {
+    "one": "{label} ({count} cliché)",
+    "other": "{label} ({count} clichés)",
+    "many": "{label} ({count} clichés)"
+  }
 }

@@ -5695,5 +5695,14 @@
   "The build areas could not be loaded": "تعذّر تحميل مناطق splat",
   "Loading...": "جارٍ التحميل...",
   "Drag a bigger box": "اسحب مستطيلًا أكبر",
-  "Box is too big for a build area (3 km a side at most)": "المستطيل كبير جدًا لمنطقة splat (3 كم للضلع كحد أقصى)"
+  "Box is too big for a build area (3 km a side at most)": "المستطيل كبير جدًا لمنطقة splat (3 كم للضلع كحد أقصى)",
+  "COLMAP map builds": "إصدارات خرائط COLMAP",
+  "{label} ({count} photos)": {
+    "zero": "{label} ({count} صورة)",
+    "one": "{label} ({count} صورة)",
+    "two": "{label} ({count} صورتان)",
+    "few": "{label} ({count} صور)",
+    "many": "{label} ({count} صورة)",
+    "other": "{label} ({count} صورة)"
+  }
 }

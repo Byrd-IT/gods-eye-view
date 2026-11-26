@@ -5120,5 +5120,9 @@
   "The build areas could not be loaded": "無法加載構建區域",
   "Loading...": "正在加載...",
   "Drag a bigger box": "請拖動更大的矩形",
-  "Box is too big for a build area (3 km a side at most)": "矩形超出構建區域上限（每邊最多 3 公里）"
+  "Box is too big for a build area (3 km a side at most)": "矩形超出構建區域上限（每邊最多 3 公里）",
+  "COLMAP map builds": "COLMAP 地圖構建",
+  "{label} ({count} photos)": {
+    "other": "{label}（{count} 張照片）"
+  }
 }

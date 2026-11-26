@@ -5350,5 +5350,11 @@
   "The build areas could not be loaded": "Não foi possível carregar as áreas de build",
   "Loading...": "Carregando...",
   "Drag a bigger box": "Arraste uma caixa maior",
-  "Box is too big for a build area (3 km a side at most)": "A caixa é grande demais para uma área de build (no máximo 3 km de lado)"
+  "Box is too big for a build area (3 km a side at most)": "A caixa é grande demais para uma área de build (no máximo 3 km de lado)",
+  "COLMAP map builds": "Compilações de mapas COLMAP",
+  "{label} ({count} photos)": {
+    "one": "{label} ({count} foto)",
+    "other": "{label} ({count} fotos)",
+    "many": "{label} ({count} fotos)"
+  }
 }
