@@ -858,7 +858,10 @@ test('unknown routes are 404 and never touch upstream', async () => {
 test('unrelated targets fall through; malformed coverage targets are 400', async () => {
   const calls = [];
   const handler = createCoverageHandler({
-    env: { GEV_TRUSTED_PROXIES: '127.0.0.1' },
+    env: {
+      GEV_TRUSTED_PROXIES: '127.0.0.1',
+      GEV_COVERAGE_BUILDS_FILE: path.join(tmpdir(), 'no-such-coverage-builds.json'),
+    },
     readToken: () => TOKEN,
     fetchImpl: async (url, init) => {
       calls.push({ url, init });
@@ -907,7 +910,7 @@ test('defaultReadToken reads the credential file and trims it', () => {
 
 test('the plugin installs the same handler for dev and preview', () => {
   const [plugin] = coveragePlugins({
-    env: {},
+    env: { GEV_COVERAGE_BUILDS_FILE: path.join(tmpdir(), 'no-such-coverage-builds.json') },
     readToken: () => TOKEN,
     fetchImpl: async () => jsonResponse({ ok: true }),
   });
@@ -923,7 +926,7 @@ test('the plugin installs the same handler for dev and preview', () => {
 
 test('the plugin hooks return nothing, so Vite has no post hook to call', () => {
   const [plugin] = coveragePlugins({
-    env: {},
+    env: { GEV_COVERAGE_BUILDS_FILE: path.join(tmpdir(), 'no-such-coverage-builds.json') },
     readToken: () => TOKEN,
     fetchImpl: async () => jsonResponse({ ok: true }),
   });
@@ -943,7 +946,7 @@ test('a real Vite dev server starts and stops with the coverage plugin', async (
     configFile: false,
     root: path.dirname(new URL(import.meta.url).pathname),
     plugins: coveragePlugins({
-      env: {},
+      env: { GEV_COVERAGE_BUILDS_FILE: path.join(tmpdir(), 'no-such-coverage-builds.json') },
       readToken: () => TOKEN,
       fetchImpl: async () => jsonResponse({ ok: true }),
     }),

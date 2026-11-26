@@ -532,7 +532,9 @@ function buildsPanel(listBody) {
     fetchImpl,
     createLayer: async () => ({ destroy() {} }),
   });
-  const select = root.find((n) => n.getAttribute('aria-label') === 'Coverage model');
+  const select = root.find(
+    (n) => n.getAttribute('aria-label') === 'Coverage model',
+  );
   const toggle = root.find((n) => n.textContent === 'Show photo coverage');
   return { root, select, toggle, loads, detach, setList: (v) => (list = v) };
 }
@@ -571,6 +573,28 @@ test('no optgroup when the list is empty, missing or fails', async () => {
     assert(!p.root.textContent.includes('unavailable') || body !== null);
     p.detach();
   }
+});
+
+test('a failed refresh drops builds shown by an earlier open', async () => {
+  const p = buildsPanel({ builds: [BUILD] });
+  p.toggle.onclick();
+  await tick();
+  await tick();
+  assert.equal(groups(p.select).length, 1);
+  p.select.value = BUILD.id;
+  p.select.onchange();
+  await tick();
+  await tick();
+  p.toggle.onclick();
+  p.setList(null);
+  p.loads.length = 0;
+  p.toggle.onclick();
+  await tick();
+  await tick();
+  assert.equal(groups(p.select).length, 0);
+  assert.equal(p.select.value, 's4_today');
+  assert(p.loads.some((u) => u.includes('/s4_today/')));
+  p.detach();
 });
 
 test('a selected build that vanished falls back to s4_today and loads it', async () => {

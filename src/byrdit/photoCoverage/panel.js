@@ -104,7 +104,9 @@ export function attachCoveragePanel({
     try {
       builds = await store.listBuilds();
     } catch {
-      return;
+      // The list could not be read: drop builds shown from an earlier open, so
+      // no stale build stays selectable; the built-in models are untouched.
+      builds = [];
     }
     if (g !== listEpoch || controls.hidden) return;
     const previous = model.value;
