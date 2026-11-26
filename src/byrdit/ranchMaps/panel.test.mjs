@@ -135,7 +135,9 @@ test('no container or document means no panel', () => {
 test('lists the static maps, the builds and the splat rows (splat===true only)', async () => {
   const h = build({
     maps: {
-      builds: [{ id: 'cm_box9', label: 'Ranch box9 build', photos: 1234 }],
+      builds: [
+        { id: 'cm_s5_0123456789', label: 'Ranch box9 build', photos: 1234 },
+      ],
       splats: [
         {
           layer: SPLAT.id,
@@ -162,7 +164,7 @@ test('lists the static maps, the builds and the splat rows (splat===true only)',
   assert.ok(row(h.root, 's4_today'));
   assert.ok(row(h.root, 's6_shop800'));
   assert.ok(row(h.root, 'nov16plus'));
-  const listed = row(h.root, 'cm_box9');
+  const listed = row(h.root, 'cm_s5_0123456789');
   assert.ok(listed);
   assert.ok(listed.textContent.includes('Ranch box9 build (1234 photos)'));
 
@@ -370,7 +372,9 @@ test('splat Cameras needs a camera mapping and mounts coverage for its model', a
 test('the search box and the On only filter narrow the rows', async () => {
   const h = build({
     maps: {
-      builds: [{ id: 'cm_box9', label: 'Ranch box9 build', photos: 12 }],
+      builds: [
+        { id: 'cm_s5_0123456789', label: 'Ranch box9 build', photos: 12 },
+      ],
       splats: [],
     },
   });
@@ -400,7 +404,7 @@ test('the search box and the On only filter narrow the rows', async () => {
 
   search.value = 'box9'; // the build's label
   search.dispatch('input');
-  assert.equal(row(h.root, 'cm_box9').hidden, false);
+  assert.equal(row(h.root, 'cm_s5_0123456789').hidden, false);
   assert.equal(row(h.root, 's4_today').hidden, true);
 
   search.value = '';
@@ -484,12 +488,12 @@ test('detach() tears down the instance, removes the DOM and drops a late list', 
   assert.equal(h.root.children.length, 0);
 
   resolveList({
-    builds: [{ id: 'cm_late', label: 'Late build', photos: 3 }],
+    builds: [{ id: 'cm_s6_abcdef0123', label: 'Late build', photos: 3 }],
     splats: [{ layer: SPLAT.id, model: 'box9_t2_w9o00', label: 'Late' }],
   });
   await settle();
   assert.equal(h.root.children.length, 0);
-  assert.equal(row(h.root, 'cm_late'), null);
+  assert.equal(row(h.root, 'cm_s6_abcdef0123'), null);
 
   // a detached panel ignores update() and refresh() too
   h.panel.update(uiState(SPLAT));

@@ -26,6 +26,18 @@ export const RANCH_MAPS_TAG = '-ranch';
 
 /** The coverage model id shape (the server checks membership). */
 const MODEL_ID = /^[a-z0-9][a-z0-9_-]{0,40}$/;
+/** A discovered COLMAP build id (same rule as the coverage store). */
+const BUILD_ID = /^cm_s[0-9]{1,2}_[0-9a-f]{10}$/;
+/** A model id the coverage store will load: a `cm_` id must be a build id. */
+const isModelId = (id) =>
+  typeof id === 'string' &&
+  MODEL_ID.test(id) &&
+  (!id.startsWith('cm_') || BUILD_ID.test(id));
+/**
+ * The overlay rows arrive on every camera move; the camera list (new COLMAP
+ * builds, new splat mappings) is re-read on one of them at most this often.
+ */
+export const RANCH_MAPS_RELIST_MS = 5 * 60 * 1000;
 
 /** The three built-in coverage models, always listed, in this order. */
 const STATIC_MAPS = Object.freeze([
@@ -52,7 +64,7 @@ function cleanBuilds(rows) {
   const out = [];
   const seen = new Set();
   for (const row of Array.isArray(rows) ? rows : []) {
-    if (typeof row?.id !== 'string' || !row.id || seen.has(row.id)) continue;
+    if (!isModelId(row?.id) || seen.has(row.id)) continue;
     seen.add(row.id);
     out.push({
       id: row.id,
@@ -71,7 +83,7 @@ function cleanSplats(rows) {
     if (typeof row?.layer !== 'string' || !row.layer) continue;
     // A row without a usable model id has no cameras to open (the store
     // already checks this; repeated so an injected lister cannot slip one in).
-    if (typeof row.model !== 'string' || !MODEL_ID.test(row.model)) continue;
+    if (!isModelId(row.model)) continue;
     if (out.has(row.layer)) continue;
     out.set(row.layer, {
       layer: row.layer,
@@ -100,14 +112,18 @@ export function attachRanchMapsPanel({
   viewer,
   fetchImpl,
   overlays = null,
+  now = () => Date.now(),
 }) {
   if (!container || !doc) return null;
 
   let closed = false;
   let mapsEpoch = 0;
-  // listMaps is asked for at most once per refresh(): the first update, or a
-  // refresh() call, whichever comes first.
+  // listMaps is asked for once per refresh(): on the first update, on a
+  // refresh() call, and on an update once RANCH_MAPS_RELIST_MS has passed.
   let listed = false;
+  let listedAt = 0;
+  // The COLMAP row ids in their DOM order, joined (see renderColmap).
+  let colmapOrder = '';
   let builds = [];
   let splatCameras = new Map();
   // The ONE mounted coverage instance: {key, entry, api}.
@@ -414,7 +430,6 @@ export function attachRanchMapsPanel({
           )
         : entry.label;
       paintLabels(entry);
-      colmapBody.append(entry.rowEl);
       paint(entry);
     }
     for (const [id, entry] of [...colmapRows]) {
@@ -422,6 +437,12 @@ export function attachRanchMapsPanel({
       if (active?.key === entry.key) release();
       entry.rowEl.remove();
       colmapRows.delete(id);
+    }
+    // Re-append only when the order changed: moving a row blurs its switch.
+    const order = [...seen].join('\n');
+    if (order !== colmapOrder) {
+      colmapOrder = order;
+      for (const id of seen) colmapBody.append(colmapRows.get(id).rowEl);
     }
   }
 
@@ -536,16 +557,14 @@ export function attachRanchMapsPanel({
     // (odm-3d-*) stay in MAP LAYERS.
     syncSplats(layers.filter((layer) => layer?.splat === true));
     applyFilters();
-    if (!listed) {
-      listed = true;
-      loadMaps();
-    }
+    if (!listed || now() - listedAt >= RANCH_MAPS_RELIST_MS) refresh();
   }
 
   function refresh() {
     if (closed) return;
     // A refresh always re-reads the camera list, and never twice.
     listed = true;
+    listedAt = now();
     loadMaps();
   }
 
