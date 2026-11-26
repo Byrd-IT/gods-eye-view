@@ -30,6 +30,7 @@ import { ensureTimeTravelMenu } from '../timeTravel/menu.js';
 import { createBasemapHealthMonitor, loadBasemapHealth } from './health.js';
 import { cesiumViewerFor } from '../cesiumViewer.js';
 import { ensureMapLayersCard } from './mapLayersCard.js';
+import { ensureSplatToolsCard } from '../splatTools/splatToolsCard.js';
 import { attachCoveragePanel } from '../photoCoverage/panel.js';
 import { attachSplatAreasPanel } from '../splatAreas/panel.js';
 
@@ -238,27 +239,39 @@ export async function openBasemap({
             })
           : null;
       const hookWindow = viewer?.container?.ownerDocument?.defaultView ?? null;
-      const coverageCard = ensureMapLayersCard(
-        viewer?.container?.ownerDocument ?? doc,
-      );
-      const detachCoverage = coverageCard
-        ? attachCoveragePanel({
-            viewer,
-            container: coverageCard.body,
-            fetchImpl,
-          })
-        : null;
-      if (detachCoverage) coverageCard.show();
-      // Splat build areas: a section of the same Map layers card, below
-      // Photo coverage. It only stores areas; it never starts a build.
-      const detachSplatAreas = coverageCard
+      const cardDoc = viewer?.container?.ownerDocument ?? doc;
+      const coverageCard = ensureMapLayersCard(cardDoc);
+      // Photo coverage and Splat build areas sit in their OWN rail card
+      // (SPLAT TOOLS, src/byrdit/splatTools) since they were unreachable at
+      // the bottom of MAP LAYERS. A shell without that card (fake DOMs,
+      // embeds) keeps hosting them in the Map layers body, as before.
+      const splatCard = ensureSplatToolsCard(cardDoc);
+      const toolsHost = splatCard?.body ?? coverageCard?.body ?? null;
+      // Splat build areas first: it is the tool the owner was looking for.
+      // It only stores areas; it never starts a build.
+      const detachSplatAreas = toolsHost
         ? attachSplatAreasPanel({
             viewer,
             sceneViewer,
-            container: coverageCard.body,
+            container: toolsHost,
             fetchImpl,
           })
         : null;
+      const detachCoverage = toolsHost
+        ? attachCoveragePanel({ viewer, container: toolsHost, fetchImpl })
+        : null;
+      if (splatCard) {
+        if (detachSplatAreas || detachCoverage) splatCard.show();
+      } else if (detachCoverage) {
+        // Old shell: the sections are still in MAP LAYERS, so it opens for
+        // them exactly as it always did.
+        coverageCard?.show();
+      }
+      // MAP LAYERS now holds only the overlay layers. Its own panel opens the
+      // card (createOverlaysMenuPanel -> card.show()) when the rows are on
+      // offer, but that first runs on a controller update; claim it here too
+      // so the card is on screen from mount, as it was before.
+      if (overlays) coverageCard?.show();
       const imageryVoice = createImageryVoice({
         getNaip: () => naip,
         getCatalog: () => config.naip,

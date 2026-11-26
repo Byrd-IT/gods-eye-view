@@ -2,7 +2,11 @@
    DRONE FLIGHT PLAN (position, width and the collapsed size come from
    layers.css). It stays `hidden` until the map overlays are on offer
    (src/byrdit/basemap/mapLayersCard.js); it holds the overlay layers
-   (lake depth, hillshade, topo, contours ...), grouped, with a search. */
+   (lake depth, hillshade, topo, contours ...), grouped, with a search.
+   Splat tools (#splat-tools-panel, src/byrdit/splatTools/splatToolsCard.js)
+   is the same card in every respect; it holds the "Splat build areas" tool
+   and "Photo coverage" (look-through, Previous/Next). */
+.splat-tools-panel-inner,
 .map-layers-panel-inner {
   position: relative;
   display: flex;
@@ -24,6 +28,7 @@
   scrollbar-width: thin;
   scrollbar-color: rgba(0, 212, 255, 0.46) rgba(255, 255, 255, 0.06);
 }
+#splat-tools-panel .panel-glow,
 #map-layers-panel .panel-glow {
   position: absolute;
   inset: -18px;
@@ -36,17 +41,21 @@
   opacity: 0.25;
   pointer-events: none;
 }
+#splat-tools-panel .panel-header,
 #map-layers-panel .panel-header {
   flex: 0 0 auto;
 }
+#splat-tools-panel[hidden],
+#splat-tools-panel.collapsed .gev-st-body,
 #map-layers-panel[hidden],
 #map-layers-panel.collapsed .gev-ml-body {
   display: none !important;
 }
 
-/* The collapsed launcher is narrow: MAP LAYERS wraps onto two lines
-   (in every language) instead of pushing the disclosure arrow out of the
+/* The collapsed launcher is narrow: SPLAT TOOLS and MAP LAYERS wrap onto two
+   lines (in every language) instead of pushing the disclosure arrow out of the
    card. Beats the generic nowrap/ellipsis rules for rail titles. */
+#right-context-rail #splat-tools-panel .panel-title,
 #right-context-rail #map-layers-panel .panel-title {
   flex: 0 1 auto;
   min-width: 0;
@@ -58,11 +67,13 @@
   /* two 9px lines must fit the 22px content height of the 50px launcher */
   line-height: 1.2;
 }
+#right-context-rail #splat-tools-panel .panel-collapse-btn,
 #right-context-rail #map-layers-panel .panel-collapse-btn {
   flex: 0 0 auto;
   margin-left: auto;
 }
 /* Collapsed, the divider's gap is the room the second word needs. */
+#right-context-rail #splat-tools-panel.collapsed .panel-divider,
 #right-context-rail #map-layers-panel.collapsed .panel-divider {
   display: none;
 }
@@ -145,6 +156,7 @@
 }
 
 /* ---- grouped list and search ------------------------------------------ */
+.gev-st-body,
 .gev-ml-body {
   box-sizing: border-box;
   min-width: 0;

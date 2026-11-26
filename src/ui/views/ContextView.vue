@@ -217,6 +217,25 @@ watch(
         :aria-label="t('Map layers')"
       ></div>
     </RailPanel>
+    <!-- byrdit/splatTools/splatToolsCard.js hosts these two sections:
+         byrdit/splatAreas/panel.js (the "Splat build areas" tool) and
+         byrdit/photoCoverage/panel.js (coverage, look-through, Previous/Next).
+         They sat at the bottom of MAP LAYERS, out of sight. -->
+    <RailPanel
+      id="splat-tools-panel"
+      start-collapsed
+      hidden
+      :title="t('SPLAT TOOLS')"
+      sideways
+      rail-scroller
+    >
+      <div
+        id="gev-splat-tools-body"
+        class="gev-st-body"
+        role="group"
+        :aria-label="t('Splat tools')"
+      ></div>
+    </RailPanel>
     <!-- byrdit/solunar/panel.js fills the body: the next 7 days of hunting and
          fishing windows, sun and moon times and the day rating for a map spot. -->
     <RailPanel
