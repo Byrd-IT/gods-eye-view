@@ -167,15 +167,24 @@ function capChars(value, max) {
 }
 
 /** A cleaned string, or null when the value is not a string. */
-function cleanText(raw, max) {
+/**
+ * Hermes turns any `MEDIA:<path or url>` in an outgoing message into an
+ * attachment. Text from the browser goes into that message, so the tag word
+ * is defused here (and again by the relay): only the relay's own last line
+ * may attach a file.
+ */
+const MEDIA_TAG = /media\s*:/giu;
+
+function cleanText(raw, max, { defuseMedia = true } = {}) {
   if (typeof raw !== 'string') return null;
   // Collapse whitespace FIRST (a newline is whitespace before it is a control
   // character, so "a\nb" becomes "a b", not "ab"), then drop what is left of
   // the control and format characters, then trim and cap.
-  const cleaned = raw
+  let cleaned = raw
     .replace(WHITESPACE, ' ')
     .replace(CONTROL_AND_FORMAT, '')
     .trim();
+  if (defuseMedia) cleaned = cleaned.replace(MEDIA_TAG, 'media -');
   return capChars(cleaned, max);
 }
 
@@ -199,8 +208,11 @@ function isPlainObject(raw) {
 function cleanShareUrl(raw) {
   // Cap generously, then refuse anything still too long: a truncated URL is a
   // different page, so it must not be kept.
-  const url = cleanText(raw, MAX_URL * 2);
+  const url = cleanText(raw, MAX_URL * 2, { defuseMedia: false });
   if (!url || url.length > MAX_URL) return null;
+  // A link is kept byte for byte or not at all: one that carries a Hermes
+  // MEDIA tag is refused rather than rewritten.
+  if (/media\s*:/iu.test(url)) return null;
   if (!url.startsWith('https://') && !url.startsWith('http://')) return null;
   try {
     const parsed = new URL(url);
@@ -423,7 +435,18 @@ export function createStore({
 
     const sending = stateAge(path.join(dir, STATE_SENDING));
     if (sending !== null) {
-      return sending > sendingTimeoutMs / 1000
+      // rename(2) keeps the queued file's mtime, so unless the relay stamps
+      // its claim time, state.sending looks as old as the capture. Stopped
+      // therefore also needs the capture to be older than the whole queue
+      // window plus the send window: a claim made at the last queued second
+      // still gets its full 120 s before it is called stopped.
+      const sinceCreated =
+        createdMs === null ? null : (now() - createdMs) / 1000;
+      const stopped =
+        sending > sendingTimeoutMs / 1000 &&
+        (sinceCreated === null ||
+          sinceCreated > (queueTimeoutMs + sendingTimeoutMs) / 1000);
+      return stopped
         ? { id, state: 'failed', reason: 'relay-stopped', age_s: ageS }
         : { id, state: 'sending', age_s: ageS };
     }

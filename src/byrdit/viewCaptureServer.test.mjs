@@ -508,7 +508,10 @@ test('GET status: a capture the relay claimed is sending, and stuck sending is r
   const s = await boot({ root, heartbeat: 'none' });
   try {
     const dir = makeCapture(root, id, {
-      'meta.json': metaText(id),
+      // Old enough that the queue and send windows have both passed.
+      'meta.json': metaText(id, {
+        created_ms: Date.now() - (QUEUE_TIMEOUT_MS + SENDING_TIMEOUT_MS + 20_000),
+      }),
       'state.queued': String(Date.now()),
     });
     // The relay's claim: rename(2) queued -> sending.
@@ -528,6 +531,58 @@ test('GET status: a capture the relay claimed is sending, and stuck sending is r
   } finally {
     await s.close();
   }
+});
+
+test('GET status: a claim at the last queued second still gets its full send window', async () => {
+  const id = '20260101T120000Z-abcdef0a';
+  const root = tempRoot();
+  const s = await boot({ root, heartbeat: 'none' });
+  try {
+    // Created 59 s before the claim; the claim is a bare rename (no touch),
+    // so state.sending carries the creation mtime.
+    const created = Date.now() - 130_000;
+    const dir = makeCapture(root, id, {
+      'meta.json': metaText(id, { created_ms: created }),
+      'state.queued': String(created),
+    });
+    renameSync(path.join(dir, 'state.queued'), path.join(dir, 'state.sending'));
+    s.age(path.join(dir, 'state.sending'), 130_000);
+    // 130 s since creation, ~71 s since the claim: still sending, not stopped.
+    const mid = await s.call('GET', `/${id}`);
+    assert.equal(mid.json.state, 'sending');
+
+    // Past the queue window plus the send window: now it is stopped.
+    writeFileSync(
+      path.join(dir, 'meta.json'),
+      metaText(id, { created_ms: Date.now() - 190_000 }),
+    );
+    s.age(path.join(dir, 'state.sending'), 190_000);
+    const late = await s.call('GET', `/${id}`);
+    assert.equal(late.json.state, 'failed');
+    assert.equal(late.json.reason, 'relay-stopped');
+  } finally {
+    await s.close();
+  }
+});
+
+test('sanitizer: a Hermes MEDIA tag in browser text is defused, a link carrying one refused', () => {
+  const out = sanitizeCaptureContext({
+    page: { share_url: 'https://h.example/?x=MEDIA:/etc/passwd' },
+    basemap: { id: 'b', label: 'MEDIA:/home/u/.ssh/id_ed25519' },
+    shown: [{ source: 's', title: 'Media :x', text: 'see media:/tmp/a.png' }],
+    layers_on: [{ id: 'l', label: 'mEdIa:\t/c.png' }],
+  });
+  assert.equal(out.page.share_url, null);
+  const all = JSON.stringify(out);
+  assert.equal(/media\s*:/i.test(all), false, all);
+  assert.equal(out.shown[0].text, 'see media -/tmp/a.png');
+  assert.equal(sanitizeCaptureNote('look MEDIA:/x.jpg here'), 'look media -/x.jpg here');
+  // An ordinary link is kept byte for byte.
+  assert.equal(
+    sanitizeCaptureContext({ page: { share_url: 'https://h.example/share/AbC?z=1' } }).page
+      .share_url,
+    'https://h.example/share/AbC?z=1',
+  );
 });
 
 test('GET status: the queue vanishing mid-read answers sending, never 404 or 500', async () => {
