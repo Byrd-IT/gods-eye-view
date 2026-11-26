@@ -1,0 +1,500 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fakeDocument } from '../historyUi/fakeDom.mjs';
+import { attachRanchMapsPanel } from './panel.js';
+
+const SPLAT = {
+  id: 'odm-sp-t2-w9o00-10k',
+  name: 'Splat Nov 24 t2-W9O00 10k - W9 overnight',
+  kind: '3d',
+  splat: true,
+  enabled: false,
+  status: 'ready',
+};
+const SPLAT2 = {
+  id: 'odm-3d-splat-s4-nov16',
+  name: 'Byrd Ranch splat (Nov 16, S4)',
+  kind: '3d',
+  splat: true,
+  enabled: false,
+  status: 'ready',
+};
+const MESH = {
+  id: 'odm-3d-9be42b4f',
+  name: 'Overnight mesh',
+  kind: '3d',
+  splat: false,
+  enabled: false,
+  status: 'ready',
+};
+const raster = {
+  id: 'naip-2024',
+  name: 'NAIP 2024',
+  kind: 'raster',
+  enabled: false,
+};
+
+const uiState = (...layers) => ({ layers });
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+async function settle() {
+  await tick();
+  await tick();
+}
+
+/** A fake coverage panel: a detach function carrying the C3 methods. */
+function fakeCoverage() {
+  const calls = [];
+  const made = [];
+  const attach = (opts) => {
+    calls.push(opts);
+    const api = function teardown() {
+      api.detached = true;
+    };
+    api.opts = opts;
+    api.opens = 0;
+    api.closes = 0;
+    api.openFlag = false;
+    api.cameras = opts.cameras;
+    api.setCamerasCalls = [];
+    api.open = () => {
+      api.opens += 1;
+      api.openFlag = true;
+    };
+    api.close = () => {
+      api.closes += 1;
+      api.openFlag = false;
+    };
+    api.isOpen = () => api.openFlag;
+    api.setCameras = (on) => {
+      api.setCamerasCalls.push(on);
+      api.cameras = Boolean(on);
+    };
+    made.push(api);
+    return api;
+  };
+  return { attach, calls, made };
+}
+
+function build({ maps = { builds: [], splats: [] }, listMaps, overlays } = {}) {
+  const doc = fakeDocument();
+  const root = doc.createElement('div');
+  const cov = fakeCoverage();
+  const stats = { listCalls: 0 };
+  const fetchImpl = async () => {
+    throw new Error('the ranch maps panel makes no requests itself');
+  };
+  const panel = attachRanchMapsPanel({
+    container: root,
+    doc,
+    listMaps: async () => {
+      stats.listCalls += 1;
+      return listMaps ? listMaps() : maps;
+    },
+    attachCoverage: cov.attach,
+    viewer: { name: 'viewer' },
+    fetchImpl,
+    overlays,
+  });
+  return { doc, root, panel, cov, stats, fetchImpl };
+}
+
+const row = (root, id) => root.find((n) => n.getAttribute('data-map') === id);
+/** [mapSwitch, camSwitch] of a row, in DOM order. */
+const switches = (rowEl) =>
+  rowEl.findAll(
+    (n) => n.tagName === 'INPUT' && n.getAttribute('role') === 'switch',
+  );
+const detailOf = (rowEl) => rowEl.find((n) => n.className === 'gev-rm-detail');
+function setSwitch(input, on) {
+  input.checked = on;
+  input.dispatch('change');
+}
+
+test('no container or document means no panel', () => {
+  assert.equal(
+    attachRanchMapsPanel({
+      container: null,
+      listMaps: async () => ({ builds: [], splats: [] }),
+      attachCoverage: () => {},
+    }),
+    null,
+  );
+  const doc = fakeDocument();
+  const root = doc.createElement('div');
+  assert.equal(
+    attachRanchMapsPanel({
+      container: root,
+      doc: null,
+      listMaps: async () => ({ builds: [], splats: [] }),
+      attachCoverage: () => {},
+    }),
+    null,
+  );
+});
+
+test('lists the static maps, the builds and the splat rows (splat===true only)', async () => {
+  const h = build({
+    maps: {
+      builds: [{ id: 'cm_box9', label: 'Ranch box9 build', photos: 1234 }],
+      splats: [
+        {
+          layer: SPLAT.id,
+          model: 'box9_t2_w9o00',
+          label: 'Ranch box9',
+          photos: 1234,
+        },
+      ],
+    },
+  });
+  h.panel.update(uiState(SPLAT, MESH, SPLAT2, raster));
+  await settle();
+
+  // one listMaps per refresh, never one per update
+  assert.equal(h.stats.listCalls, 1);
+  h.panel.update(uiState(SPLAT, MESH, SPLAT2, raster));
+  await settle();
+  assert.equal(h.stats.listCalls, 1);
+  h.panel.refresh();
+  await settle();
+  assert.equal(h.stats.listCalls, 2);
+
+  // the three built-in maps and the listed build
+  assert.ok(row(h.root, 's4_today'));
+  assert.ok(row(h.root, 's6_shop800'));
+  assert.ok(row(h.root, 'nov16plus'));
+  const listed = row(h.root, 'cm_box9');
+  assert.ok(listed);
+  assert.ok(listed.textContent.includes('Ranch box9 build (1234 photos)'));
+
+  // splat rows only where the overlays state says splat === true
+  assert.ok(row(h.root, SPLAT.id));
+  assert.ok(row(h.root, SPLAT2.id));
+  assert.equal(row(h.root, MESH.id), null);
+  assert.equal(row(h.root, raster.id), null);
+
+  // counts and section titles
+  assert.ok(h.root.textContent.includes('COLMAP map builds'));
+  assert.ok(h.root.textContent.includes('2 splats'));
+  assert.ok(h.root.textContent.includes('Nov 16 S4 map'));
+
+  // nothing was mounted: a switch has to be turned on first
+  assert.equal(h.cov.calls.length, 0);
+});
+
+test('a COLMAP Map switch mounts one coverage instance and opens it', async () => {
+  const h = build();
+  h.panel.update(uiState(SPLAT));
+  await settle();
+  const target = row(h.root, 's6_shop800');
+  const [map, cams] = switches(target);
+  assert.equal(map.checked, false);
+  assert.equal(cams.checked, false);
+  assert.equal(map.getAttribute('aria-label'), 'Map: Shop 800 S6 map');
+  assert.equal(cams.getAttribute('aria-label'), 'Cameras: Shop 800 S6 map');
+
+  setSwitch(map, true);
+  assert.equal(h.cov.calls.length, 1);
+  const opts = h.cov.calls[0];
+  assert.equal(opts.container, detailOf(target));
+  assert.equal(opts.initialModel, 's6_shop800');
+  assert.equal(opts.initialLabel, 'Shop 800 S6 map');
+  assert.equal(opts.cameras, false);
+  assert.equal(opts.tag, '-ranch');
+  assert.equal(opts.heading, 'Shop 800 S6 map');
+  assert.equal(opts.fetchImpl, h.fetchImpl);
+  assert.deepEqual(opts.viewer, { name: 'viewer' });
+  assert.equal(h.cov.made[0].opens, 1);
+  assert.equal(h.cov.made[0].isOpen(), true);
+  assert.equal(detailOf(target).hidden, false);
+
+  // the other switch on the SAME row retunes the one instance
+  setSwitch(cams, true);
+  assert.equal(h.cov.calls.length, 1);
+  assert.deepEqual(h.cov.made[0].setCamerasCalls, [true]);
+  assert.equal(h.cov.made[0].cameras, true);
+
+  // Cameras off, Map still on: cameras go, the coverage stays
+  setSwitch(cams, false);
+  assert.equal(h.cov.calls.length, 1);
+  assert.deepEqual(h.cov.made[0].setCamerasCalls, [true, false]);
+
+  // Map off too: closed and detached
+  setSwitch(cams, true);
+  setSwitch(map, false);
+  assert.equal(h.cov.made[0].closes, 1);
+  assert.equal(h.cov.made[0].detached, true);
+  assert.equal(detailOf(target).hidden, true);
+  assert.equal(detailOf(target).children.length, 0);
+  assert.equal(map.checked, false);
+  assert.equal(cams.checked, false);
+});
+
+test('a second row takes over: the first instance is detached and reset', async () => {
+  const h = build();
+  h.panel.update(uiState(SPLAT));
+  await settle();
+  const first = row(h.root, 's4_today');
+  const [firstMap, firstCams] = switches(first);
+  setSwitch(firstMap, true);
+  const api = h.cov.made[0];
+
+  const second = row(h.root, 'nov16plus');
+  const [secondMap] = switches(second);
+  setSwitch(secondMap, true);
+
+  assert.equal(h.cov.calls.length, 2);
+  assert.equal(api.closes, 1);
+  assert.equal(api.detached, true);
+  assert.equal(firstMap.checked, false);
+  assert.equal(firstCams.checked, false);
+  assert.equal(detailOf(first).hidden, true);
+  assert.equal(h.cov.calls[1].initialModel, 'nov16plus');
+  assert.equal(h.cov.made[1].opens, 1);
+  assert.equal(detailOf(second).hidden, false);
+});
+
+test('a splat Map switch asks the overlays api and follows update()', async () => {
+  const enabled = [];
+  const flown = [];
+  const h = build({
+    overlays: {
+      setEnabled(id, on) {
+        enabled.push([id, on]);
+        return true;
+      },
+      flyTo(id) {
+        flown.push(id);
+        return true;
+      },
+    },
+  });
+  h.panel.update(uiState(SPLAT));
+  const target = row(h.root, SPLAT.id);
+  const [map] = switches(target);
+  const go = target.find((n) => n.tagName === 'BUTTON');
+  assert.equal(go.textContent, 'Go to');
+  assert.equal(map.checked, false);
+  assert.equal(go.disabled, true);
+  go.click();
+  assert.deepEqual(flown, []);
+
+  setSwitch(map, true);
+  assert.deepEqual(enabled, [[SPLAT.id, true]]);
+  assert.equal(map.checked, true);
+  assert.equal(go.disabled, false);
+  go.click();
+  assert.deepEqual(flown, [SPLAT.id]);
+
+  // update() is the authority: it can turn the map off again (MAP LAYERS)...
+  h.panel.update(uiState({ ...SPLAT, enabled: false }));
+  assert.equal(map.checked, false);
+  assert.equal(go.disabled, true);
+  // ...or on, without this panel having asked for it.
+  h.panel.update(uiState({ ...SPLAT, enabled: true }));
+  assert.equal(map.checked, true);
+  assert.equal(go.disabled, false);
+  // no coverage request came out of any of this
+  assert.equal(h.cov.calls.length, 0);
+});
+
+test('a splat Map switch that the overlays api refuses goes back off', async () => {
+  const h = build({ overlays: { setEnabled: () => false, flyTo: () => true } });
+  h.panel.update(uiState(SPLAT));
+  const [map] = switches(row(h.root, SPLAT.id));
+  setSwitch(map, true);
+  assert.equal(map.checked, false);
+});
+
+test('splat Cameras needs a camera mapping and mounts coverage for its model', async () => {
+  const h = build({
+    maps: {
+      builds: [],
+      splats: [
+        {
+          layer: SPLAT.id,
+          model: 'box9_t2_w9o00',
+          label: 'Ranch box9 t2 W9O00',
+          photos: 1234,
+        },
+      ],
+    },
+  });
+  h.panel.update(uiState(SPLAT, SPLAT2));
+  await settle();
+  const withCams = row(h.root, SPLAT.id);
+  const withoutCams = row(h.root, SPLAT2.id);
+  const [, cams] = switches(withCams);
+  const [, cams2] = switches(withoutCams);
+  assert.equal(cams.disabled, false);
+  assert.equal(cams.getAttribute('title'), null);
+  assert.equal(cams2.disabled, true);
+  assert.equal(cams2.getAttribute('title'), 'No camera data for this map');
+
+  // a row without a mapping cannot mount anything
+  setSwitch(cams2, true);
+  assert.equal(h.cov.calls.length, 0);
+  assert.equal(cams2.checked, false);
+
+  setSwitch(cams, true);
+  assert.equal(h.cov.calls.length, 1);
+  const opts = h.cov.calls[0];
+  assert.equal(opts.container, detailOf(withCams));
+  assert.equal(opts.initialModel, 'box9_t2_w9o00');
+  assert.equal(opts.initialLabel, 'Ranch box9 t2 W9O00');
+  assert.equal(opts.cameras, true);
+  assert.equal(opts.tag, '-ranch');
+  assert.equal(opts.heading, SPLAT.name);
+  assert.equal(h.cov.made[0].opens, 1);
+
+  // a COLMAP row takes the one instance over
+  const colmap = row(h.root, 's4_today');
+  const [colmapMap] = switches(colmap);
+  setSwitch(colmapMap, true);
+  assert.equal(h.cov.made[0].detached, true);
+  assert.equal(cams.checked, false);
+  assert.equal(h.cov.calls.length, 2);
+  assert.equal(h.cov.calls[1].initialModel, 's4_today');
+
+  // Cameras off on a splat row closes and detaches
+  const [, cams3] = switches(colmap);
+  setSwitch(cams3, false);
+  const splat2Cams = switches(row(h.root, SPLAT.id))[1];
+  setSwitch(splat2Cams, true);
+  const last = h.cov.made[2];
+  setSwitch(splat2Cams, false);
+  assert.equal(last.closes, 1);
+  assert.equal(last.detached, true);
+  assert.equal(detailOf(row(h.root, SPLAT.id)).hidden, true);
+});
+
+test('the search box and the On only filter narrow the rows', async () => {
+  const h = build({
+    maps: {
+      builds: [{ id: 'cm_box9', label: 'Ranch box9 build', photos: 12 }],
+      splats: [],
+    },
+  });
+  h.panel.update(uiState(SPLAT, SPLAT2));
+  await settle();
+  const search = h.root.find((n) => n.className === 'gev-rm-search');
+  assert.ok(search);
+
+  search.value = 'W9O00'; // case-insensitive
+  search.dispatch('input');
+  assert.equal(row(h.root, SPLAT.id).hidden, false);
+  assert.equal(row(h.root, SPLAT2.id).hidden, true);
+
+  search.value = 'nov 24'; // every word must match
+  search.dispatch('input');
+  assert.equal(row(h.root, SPLAT.id).hidden, false);
+  assert.equal(row(h.root, SPLAT2.id).hidden, true);
+
+  search.value = 'byrd ranch';
+  search.dispatch('input');
+  assert.equal(row(h.root, SPLAT2.id).hidden, false);
+  assert.equal(row(h.root, SPLAT.id).hidden, true);
+
+  search.value = 's4-nov16'; // matched by id
+  search.dispatch('input');
+  assert.equal(row(h.root, SPLAT2.id).hidden, false);
+
+  search.value = 'box9'; // the build's label
+  search.dispatch('input');
+  assert.equal(row(h.root, 'cm_box9').hidden, false);
+  assert.equal(row(h.root, 's4_today').hidden, true);
+
+  search.value = '';
+  search.dispatch('input');
+  assert.equal(row(h.root, 's4_today').hidden, false);
+
+  // On only: nothing is on yet, so every row hides
+  const onlyBox = h.root
+    .find((n) => n.className === 'gev-rm-on')
+    .find((n) => n.tagName === 'INPUT');
+  onlyBox.checked = true;
+  onlyBox.dispatch('change');
+  assert.equal(row(h.root, 's4_today').hidden, true);
+  assert.equal(row(h.root, SPLAT.id).hidden, true);
+
+  // a row with a switch on stays
+  const [map] = switches(row(h.root, 's4_today'));
+  setSwitch(map, true);
+  assert.equal(row(h.root, 's4_today').hidden, false);
+  assert.equal(row(h.root, 's6_shop800').hidden, true);
+});
+
+test('the whole splat list scales past 150 rows behind one count line', async () => {
+  const layers = Array.from({ length: 168 }, (_, i) => ({
+    id: `odm-sp-t2-w9o00-${String(i).padStart(2, '0')}`,
+    name: `Splat Nov 24 t2-W9O00 10k - W9 overnight ${i}`,
+    kind: '3d',
+    splat: true,
+    enabled: false,
+    status: 'ready',
+  }));
+  const h = build();
+  h.panel.update(uiState(...layers, MESH));
+  await settle();
+  assert.equal(
+    h.root.findAll((n) => n.getAttribute('data-splat') === 'true').length,
+    168,
+  );
+  assert.ok(h.root.textContent.includes('168 splats'));
+  assert.equal(row(h.root, MESH.id), null);
+});
+
+test('a failed camera list keeps the splat rows and says so', async () => {
+  const h = build({
+    listMaps: () => {
+      throw new Error('offline');
+    },
+  });
+  h.panel.update(uiState(SPLAT));
+  await settle();
+  assert.equal(h.stats.listCalls, 1);
+  assert.ok(row(h.root, SPLAT.id));
+  assert.ok(h.root.textContent.includes('Camera list is unavailable'));
+  assert.ok(row(h.root, 's4_today'));
+  const [, cams] = switches(row(h.root, SPLAT.id));
+  assert.equal(cams.disabled, true);
+  assert.equal(cams.getAttribute('title'), 'No camera data for this map');
+
+  h.panel.refresh();
+  await settle();
+  assert.equal(h.stats.listCalls, 2);
+  assert.ok(h.root.textContent.includes('Camera list is unavailable'));
+});
+
+test('detach() tears down the instance, removes the DOM and drops a late list', async () => {
+  let resolveList = null;
+  const h = build({
+    listMaps: () =>
+      new Promise((resolve) => {
+        resolveList = resolve;
+      }),
+  });
+  h.panel.update(uiState(SPLAT));
+  const [map] = switches(row(h.root, 's4_today'));
+  setSwitch(map, true);
+  const api = h.cov.made[0];
+
+  h.panel.detach();
+  assert.equal(api.closes, 1);
+  assert.equal(api.detached, true);
+  assert.equal(h.root.children.length, 0);
+
+  resolveList({
+    builds: [{ id: 'cm_late', label: 'Late build', photos: 3 }],
+    splats: [{ layer: SPLAT.id, model: 'box9_t2_w9o00', label: 'Late' }],
+  });
+  await settle();
+  assert.equal(h.root.children.length, 0);
+  assert.equal(row(h.root, 'cm_late'), null);
+
+  // a detached panel ignores update() and refresh() too
+  h.panel.update(uiState(SPLAT));
+  h.panel.refresh();
+  await settle();
+  assert.equal(h.root.children.length, 0);
+  assert.equal(h.cov.calls.length, 1);
+});
