@@ -90,9 +90,9 @@ export function attachCoveragePanel({
   let lastHeightOf = null;
   const section = doc.createElement('section');
   section.className = 'gev-photo-coverage';
-  const title = doc.createElement('h3');
-  title.textContent = heading;
-  section.append(title);
+  const headingEl = doc.createElement('h3');
+  headingEl.textContent = heading;
+  section.append(headingEl);
   function el(tag, label, parent = section) {
     const n = doc.createElement(tag);
     if (label) n.textContent = label;
@@ -155,7 +155,7 @@ export function attachCoveragePanel({
         { label: b.label },
       );
     }
-    if (builds.length) model.append(buildGroup);
+    if (buildGroup.children.length) model.append(buildGroup);
     const ids = new Set([
       ...STATIC_MODELS,
       ...(pinned ? [pinned] : []),

@@ -640,3 +640,255 @@ test('a list result arriving after the panel closed is ignored', async () => {
   assert.equal(groups(p.select).length, 0);
   p.detach();
 });
+
+// ---- panel options and methods (RANCH MAPS contract C3) ----
+/** A panel attached with caller options; records the layers it was given. */
+function optionsPanel({
+  panel = {},
+  list = { builds: [] },
+  rows = photos,
+} = {}) {
+  const doc = fakeDocument(),
+    root = doc.createElement('div'),
+    loads = [],
+    layers = [],
+    views = [];
+  const fetchImpl = async (url) => {
+    if (url.endsWith('/models')) return ok(list);
+    loads.push(url);
+    const id = url.split('/')[4];
+    if (url.endsWith('/model.json'))
+      return ok({ id, origin: { lat: 0, lon: 0 }, ground_z: 0 });
+    if (url.endsWith('/photos.json')) return ok({ model: id, photos: rows });
+    if (url.endsWith('/cells.json')) return ok({ ...cells, model: id });
+    return ok([]);
+  };
+  const detach = attachCoveragePanel({
+    doc,
+    container: root,
+    viewer: {},
+    fetchImpl,
+    createLayer: async (x) => {
+      layers.push(x);
+      return {
+        destroy() {},
+        heightOf: () => 100,
+        screenPoints: () => [{ name: 'p.jpg', x: 1, y: 1 }],
+      };
+    },
+    makePhotoView: (x) => {
+      views.push(x);
+      return { show() {}, clear() {}, destroy() {} };
+    },
+    ...panel,
+  });
+  const select = root.find(
+    (n) => n.getAttribute('aria-label') === 'Coverage model',
+  );
+  const wrapper = () =>
+    root.find((n) => n.className === 'gev-photo-camera-tools');
+  /** Not under a hidden ancestor: what the user can see and use. */
+  const visible = (n) => {
+    for (let x = n; x; x = x.parentNode) if (x.hidden) return false;
+    return true;
+  };
+  return { root, select, detach, loads, layers, views, wrapper, visible };
+}
+const PINNED = BUILD.id;
+const optionWith = (select, value) =>
+  select.findAll((n) => n.tagName === 'OPTION' && n.value === value);
+
+test('a heading and a pinned model with its own label; refreshBuilds keeps it', async () => {
+  const p = optionsPanel({
+    panel: {
+      heading: 'Ranch box9 map',
+      initialModel: PINNED,
+      initialLabel: 'Ranch box9 (box9_t2_w9o00)',
+      tag: '-ranch',
+    },
+    list: { builds: [BUILD, { ...BUILD, id: 'cm_s6_abcdef0123' }] },
+  });
+  const section = p.root.children[0];
+  assert.equal(section.children[0].textContent, 'Ranch box9 map');
+  assert.equal(p.detach.isOpen(), false);
+  assert.equal(p.select.value, PINNED, 'selected from the start');
+  assert.equal(
+    optionWith(p.select, PINNED)[0].textContent,
+    'Ranch box9 (box9_t2_w9o00)',
+  );
+  p.detach.open();
+  await tick();
+  await tick();
+  // The list arrived and did not reset the model, nor ask for s4_today.
+  assert.equal(p.select.value, PINNED);
+  assert(p.loads.some((u) => u.includes(`/${PINNED}/`)));
+  assert(!p.loads.some((u) => u.includes('/s4_today/')));
+  // The pinned row is one option, not one plus a duplicate in the group.
+  assert.equal(optionWith(p.select, PINNED).length, 1);
+  const [g] = groups(p.select);
+  assert.equal(g.children.length, 1);
+  assert.equal(g.children[0].value, 'cm_s6_abcdef0123');
+  // And a reopen keeps it too.
+  p.detach.close();
+  p.loads.length = 0;
+  p.detach.open();
+  await tick();
+  await tick();
+  assert.equal(p.select.value, PINNED);
+  p.detach();
+});
+
+test('a static initialModel is selected in place; an unusable one is ignored', async () => {
+  const pinned = optionsPanel({ panel: { initialModel: 'nov16plus' } });
+  assert.equal(pinned.select.value, 'nov16plus');
+  assert.deepEqual(
+    pinned.select.children
+      .filter((n) => n.tagName === 'OPTION')
+      .map((n) => n.value),
+    ['s4_today', 's6_shop800', 'nov16plus'],
+  );
+  pinned.detach();
+  for (const bad of ['', 'Not A Model', 'a'.repeat(42), 'cm_s5_XYZ', 5, null]) {
+    const p = optionsPanel({ panel: { initialModel: bad } });
+    assert.equal(p.select.value, 's4_today', `ignored: ${String(bad)}`);
+    assert.equal(
+      p.select.children.filter((n) => n.tagName === 'OPTION').length,
+      3,
+    );
+    p.detach();
+  }
+});
+
+test('open, close and isOpen do what the toggle button does, once', async () => {
+  const p = optionsPanel({ list: { builds: [BUILD] } });
+  assert.equal(p.detach.isOpen(), false);
+  p.detach.open();
+  assert.equal(p.detach.isOpen(), true);
+  await tick();
+  await tick();
+  assert.equal(p.layers.length, 1);
+  p.detach.open(); // already open: nothing new is loaded
+  await tick();
+  await tick();
+  assert.equal(p.layers.length, 1);
+  assert(p.root.find((n) => n.textContent === 'Hide photo coverage'));
+  p.detach.close();
+  assert.equal(p.detach.isOpen(), false);
+  p.detach.close(); // already closed
+  assert(p.root.find((n) => n.textContent === 'Show photo coverage'));
+  p.detach.open();
+  await tick();
+  await tick();
+  assert.equal(p.layers.length, 2);
+  p.detach();
+  assert.equal(p.root.children.length, 0);
+});
+
+test('setCameras(false) hides the camera tools and redraws the ground only', async () => {
+  const p = optionsPanel({ list: { builds: [BUILD] } });
+  p.detach.open();
+  await tick();
+  await tick();
+  assert.equal(p.layers.at(-1).show.cameras, true);
+  assert.equal(p.layers.at(-1).show.cells, true);
+  assert.equal(p.wrapper().hidden, false);
+  // Select a photo: the detail tools and the keep buttons are part of the
+  // cameras' side of the panel.
+  p.layers.at(-1).onPick({ type: 'photo', name: 'p.jpg' });
+  await tick();
+  await tick();
+  assert(p.root.textContent.includes('p.jpg'));
+  const redraws = p.layers.length;
+  p.detach.setCameras(false);
+  await tick();
+  await tick();
+  const layer = p.layers.at(-1);
+  assert.equal(p.layers.length, redraws + 1, 'one redraw');
+  assert.deepEqual(layer.show, { cells: true, cameras: false });
+  assert.equal(p.wrapper().hidden, true);
+  assert.equal(
+    p.visible(p.root.find((n) => n.textContent === 'Box select')),
+    false,
+  );
+  assert.equal(
+    p.visible(p.root.find((n) => n.textContent === 'Circle select')),
+    false,
+  );
+  assert.equal(
+    p.visible(p.root.find((n) => n.textContent === 'Keep selected')),
+    false,
+  );
+  assert.equal(
+    p.visible(p.root.find((n) => n.getAttribute('aria-label') === 'Keep set name')),
+    false,
+  );
+  // The status line and the ground legend stay.
+  assert.equal(
+    p.visible(p.root.find((n) => n.getAttribute('role') === 'status')),
+    true,
+  );
+  assert.equal(
+    p.visible(p.root.find((n) => n.textContent.startsWith('Ground: red 0'))),
+    true,
+  );
+  // The selection and its detail went with the cameras.
+  assert.equal(p.root.textContent.includes('p.jpg'), false);
+  // Back on: one more redraw and the tools return.
+  p.detach.setCameras(true);
+  await tick();
+  await tick();
+  assert.deepEqual(p.layers.at(-1).show, { cells: true, cameras: true });
+  assert.equal(p.wrapper().hidden, false);
+  assert.equal(
+    p.visible(p.root.find((n) => n.textContent === 'Box select')),
+    true,
+  );
+  p.detach();
+});
+
+test('setCameras while closed is remembered for the next open', async () => {
+  const p = optionsPanel();
+  p.detach.setCameras(false);
+  assert.equal(p.layers.length, 0, 'nothing drawn while closed');
+  assert.equal(p.wrapper().hidden, true);
+  p.detach.open();
+  await tick();
+  await tick();
+  assert.deepEqual(p.layers.at(-1).show, { cells: true, cameras: false });
+  p.detach.setCameras(true);
+  await tick();
+  await tick();
+  assert.deepEqual(p.layers.at(-1).show, { cells: true, cameras: true });
+  p.detach();
+});
+
+test('the panel tag reaches the coverage layer and the photo view', async () => {
+  const nav = {
+    name: 'n.jpg',
+    placed: true,
+    looks_at_ground: true,
+    x: 0,
+    y: 0,
+    z: 30,
+    lat: 0,
+    lon: 0,
+    fwd: [0, 0, -1],
+    down: [0, -1, 0],
+    hfov: 60,
+    vfov: 45,
+    thumb: 'thumbs/n.jpg',
+    flags: [],
+  };
+  const p = optionsPanel({ panel: { tag: '-ranch' }, rows: [nav] });
+  p.detach.open();
+  await tick();
+  await tick();
+  assert.equal(p.layers.at(-1).tag, '-ranch');
+  assert.equal(p.views.length, 0, 'no photo view until a photo is picked');
+  p.layers.at(-1).onPick({ type: 'photo', name: 'n.jpg' });
+  await tick();
+  await tick();
+  assert.equal(p.views.length, 1);
+  assert.equal(p.views[0].tag, '-ranch');
+  p.detach();
+});

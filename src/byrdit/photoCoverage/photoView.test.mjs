@@ -159,6 +159,33 @@ test('clear and destroy leave look-through with the camera back; destroy is fina
   view.destroy();
 });
 
+test('a tag suffixes the photo quad set id; no tag keeps today id', () => {
+  const tagged = ports();
+  const view = createPhotoView({
+    camera: tagged.camera,
+    draw: tagged.draw,
+    tag: '-ranch',
+  });
+  view.show({ pose: photoCameraPose(PHOTO, 140), image: IMAGE });
+  assert.equal(tagged.sets[0].spec.id, `${PHOTO_VIEW_SET_ID}-ranch`);
+  view.destroy();
+  // A second view on the same renderer with another tag: no id clash.
+  const other = createPhotoView({
+    camera: tagged.camera,
+    draw: tagged.draw,
+    tag: '-ranch-look',
+  });
+  other.show({ pose: photoCameraPose(OTHER, 140), image: IMAGE });
+  assert.equal(tagged.sets[1].spec.id, `${PHOTO_VIEW_SET_ID}-ranch-look`);
+  other.destroy();
+  const plain = ports();
+  createPhotoView({ camera: plain.camera, draw: plain.draw }).show({
+    pose: photoCameraPose(PHOTO, 140),
+    image: IMAGE,
+  });
+  assert.equal(plain.sets[0].spec.id, PHOTO_VIEW_SET_ID);
+});
+
 test('no pose or no image clears instead of drawing a guess', () => {
   const p = ports();
   const view = createPhotoView({ camera: p.camera, draw: p.draw });

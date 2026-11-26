@@ -177,7 +177,7 @@ test('footprints are capped at 50 photos', async () => {
     x: 1.5,
     y: 1.5,
     z: 10,
-    fwd: [0, 0, -1],
+    fwd: [1, 0, -1],
     right: [1, 0, 0],
     down: [0, 1, 0],
     hfov: 90,
@@ -318,4 +318,126 @@ test('a terrain cache from the caller is filled once and reused', async () => {
   // Without a cache every draw asks again (the old behaviour).
   await h.make(state);
   assert.equal(h.sampled.length, 2);
+});
+
+// ---- optional tag and show (RANCH MAPS contract C3) ----
+const photoIds = (h) =>
+  [...h.draw.sets.keys()].filter((id) => id.startsWith('photo-')).sort();
+
+test('a tag suffixes every set id and the click filter; no tag keeps today ids', async () => {
+  const h = harness(),
+    picks = [];
+  const layer = await h.make(state, {
+    tag: '-ranch',
+    onPick: (p) => picks.push(p),
+  });
+  assert.deepEqual(photoIds(h), [
+    'photo-coverage-cameras-ranch',
+    'photo-coverage-cells-ranch',
+    'photo-coverage-directions-ranch',
+  ]);
+  assert.equal(h.draw.set('photo-coverage-cells'), undefined, 'untagged unused');
+  h.click({
+    set: 'photo-coverage-cells-ranch',
+    id: 'cell:0',
+    meta: { type: 'coverage-cell', key: 0 },
+  });
+  h.click({
+    set: 'photo-coverage-cameras-ranch',
+    id: 'photo:p.jpg',
+    meta: { type: 'photo', name: 'p.jpg' },
+  });
+  // An untagged id is another layer's set now.
+  h.click({
+    set: 'photo-coverage-cameras',
+    id: 'photo:p.jpg',
+    meta: { type: 'photo', name: 'p.jpg' },
+  });
+  assert.deepEqual(picks, [
+    { type: 'cell', key: 0 },
+    { type: 'photo', name: 'p.jpg' },
+  ]);
+  layer.destroy();
+  // Default: the same layer, no suffix.
+  const g = harness();
+  const plain = await g.make(state);
+  assert.deepEqual(photoIds(g), [
+    'photo-coverage-cameras',
+    'photo-coverage-cells',
+    'photo-coverage-directions',
+  ]);
+  plain.destroy();
+});
+
+test('show.cameras false draws the ground only, projects no cameras and asks no terrain', async () => {
+  const h = harness(),
+    picks = [];
+  const layer = await h.make(state, {
+    show: { cameras: false },
+    onPick: (p) => picks.push(p),
+  });
+  assert(h.draw.set('photo-coverage-cells'), 'ground still drawn');
+  assert.equal(h.draw.set('photo-coverage-cameras'), undefined);
+  assert.equal(h.draw.set('photo-coverage-directions'), undefined);
+  assert.deepEqual(layer.screenPoints(), []);
+  assert.equal(h.sampled.length, 0, 'no terrain request without cameras');
+  // Ground clicks still route.
+  h.click({
+    set: 'photo-coverage-cells',
+    id: 'cell:0',
+    meta: { type: 'coverage-cell', key: 0 },
+  });
+  assert.deepEqual(picks, [{ type: 'cell', key: 0 }]);
+  layer.destroy();
+  assert.equal(h.live().length, 0);
+  assert.equal(h.input.subscriberCount(), 0);
+});
+
+test('show.cells false draws no ground or footprints and keeps the cameras', async () => {
+  const grid = {
+    nx: 3,
+    ny: 3,
+    x0: 0,
+    y0: 0,
+    cell_m: 1,
+    k: [0, 1, 2, 3, 4, 5, 6, 7, 8],
+    z: Array(9).fill(0),
+  };
+  const cam = {
+    name: 'p.jpg',
+    placed: true,
+    lat: 0,
+    lon: 0,
+    x: 1.5,
+    y: 1.5,
+    z: 10,
+    fwd: [1, 0, -1],
+    right: [1, 0, 0],
+    down: [0, 1, 0],
+    hfov: 90,
+    vfov: 90,
+    flags: [],
+  };
+  const s = {
+    meta: { origin: { lat: 0, lon: 0 }, ground_z: 0 },
+    photos: [cam],
+    cells: grid,
+    counts: Array(9).fill(1),
+    mask: new Set(grid.k),
+    discarded: new Set(),
+    footprintNames: ['p.jpg'],
+  };
+  const h = harness();
+  // The same state with the ground on: the footprints set does exist.
+  const full = await h.make(s);
+  assert(h.draw.set('photo-coverage-cells'));
+  assert(h.draw.set('photo-coverage-footprints'));
+  full.destroy();
+  const layer = await h.make(s, { show: { cells: false } });
+  assert.equal(h.draw.set('photo-coverage-cells'), undefined);
+  assert.equal(h.draw.set('photo-coverage-footprints'), undefined);
+  assert(h.draw.set('photo-coverage-cameras'), 'cameras still drawn');
+  assert(h.draw.set('photo-coverage-directions'));
+  assert.deepEqual(layer.screenPoints(), [{ name: 'p.jpg', x: 3, y: 4 }]);
+  layer.destroy();
 });
