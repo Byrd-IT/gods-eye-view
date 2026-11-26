@@ -110,4 +110,10 @@ test('the basemap mounts both sections into the SPLAT TOOLS body, areas first', 
     'Splat build areas comes before Photo coverage',
   );
   assert.match(mount, /splatCard\.show\(\)/, 'the card opens for its sections');
+  const detach = index.slice(index.indexOf('const detach = () => {'));
+  assert.match(
+    detach.slice(0, detach.indexOf('};')),
+    /splatCard\?\.hide\(\);/,
+    'detaching the basemap takes the SPLAT TOOLS card away again',
+  );
 });
