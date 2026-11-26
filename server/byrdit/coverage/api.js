@@ -44,6 +44,11 @@
 // manifest means no splats, and its path/content never reach a response or a
 // log. `splats` is omitted from the list body when there are none, so the
 // pre-splat body shape is unchanged for callers that have no manifest.
+//
+// The same splat cameras manifest may carry an optional `ranch_maps` block:
+// the published ranch map versions with `current` naming one of them. It is
+// listed as `ranchMaps: {current, versions}` only when a valid block exists,
+// and its `build` links never widen the proxy allowlist.
 
 import { readFileSync, statSync } from 'node:fs';
 import os from 'node:os';
@@ -254,6 +259,147 @@ function cachedSplatsReader(env) {
     }
     if (k !== key) {
       value = readSplatCameras(file);
+      key = k;
+    }
+    return value;
+  };
+}
+
+// ---- ranch maps (published map builds, CURRENT first) ----
+
+/**
+ * A published ranch map version name, e.g. `ranch-grow-1126-044413-b9a88a`.
+ * `parent` uses the same shape.
+ */
+export const RANCH_VERSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
+export const COVERAGE_RANCH_MAPS_MAX = 200;
+const RANCH_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const RANCH_DAYS_MAX = 1_000_000;
+
+function validDateString(value) {
+  return typeof value === 'string' && RANCH_DATE.test(value);
+}
+
+function validPublished(value) {
+  return (
+    typeof value === 'string' &&
+    value.length <= 40 &&
+    !Number.isNaN(Date.parse(value))
+  );
+}
+
+/**
+ * One ranch map version row. An invalid `parent` degrades to null (the row is
+ * still useful); an invalid `version` drops the row.
+ * @param {unknown} raw
+ */
+function validRanchVersion(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const int = (v, lo, hi) => Number.isSafeInteger(v) && v >= lo && v <= hi;
+  if (typeof raw.version !== 'string' || !RANCH_VERSION_ID.test(raw.version))
+    return null;
+  if (typeof raw.current !== 'boolean') return null;
+  if (!int(raw.photos, 0, 10_000_000)) return null;
+  const parent =
+    typeof raw.parent === 'string' && RANCH_VERSION_ID.test(raw.parent)
+      ? raw.parent
+      : null;
+  let published = null;
+  if (raw.published !== null && raw.published !== undefined) {
+    if (!validPublished(raw.published)) return null;
+    published = raw.published;
+  }
+  const capture = (value) => {
+    if (value === null || value === undefined) return null;
+    return validDateString(value) ? value : undefined;
+  };
+  const first = capture(raw.capture_first);
+  const last = capture(raw.capture_last);
+  if (first === undefined || last === undefined) return null;
+  if (!int(raw.capture_days, 0, RANCH_DAYS_MAX)) return null;
+  const build =
+    typeof raw.build === 'string' && COVERAGE_BUILD_ID.test(raw.build)
+      ? raw.build
+      : null;
+  return {
+    version: raw.version,
+    current: raw.current,
+    photos: raw.photos,
+    parent,
+    published,
+    capture_first: first,
+    capture_last: last,
+    capture_days: raw.capture_days,
+    build,
+  };
+}
+
+/**
+ * Read the published ranch map versions from the splat cameras manifest's
+ * optional `ranch_maps` key. Never throws; a missing file, a foreign schema or
+ * no valid row means null, so a `/models` body without ranch maps is exactly
+ * the pre-ranch one. Only the FIRST row flagged `current` can be current, and
+ * only when the document's `current` names it; otherwise `current` is null.
+ * A `build` listed here does NOT widen the proxy allowlist.
+ * @param {string} file
+ * @returns {{current: string|null, versions: object[]} | null}
+ */
+export function readRanchMaps(file) {
+  try {
+    if (typeof file !== 'string' || !file) return null;
+    const st = statSync(file);
+    if (!st.isFile() || st.size > COVERAGE_SPLATS_MAX_BYTES) return null;
+    const doc = JSON.parse(readFileSync(file, 'utf8'));
+    if (!doc || doc.schema !== SPLAT_SCHEMA) return null;
+    const block = doc.ranch_maps;
+    if (!block || typeof block !== 'object' || Array.isArray(block)) return null;
+    if (!Array.isArray(block.versions)) return null;
+    const rows = [];
+    const seen = new Set();
+    for (const raw of block.versions.slice(0, COVERAGE_RANCH_MAPS_MAX)) {
+      const row = validRanchVersion(raw);
+      if (!row || seen.has(row.version)) continue;
+      seen.add(row.version);
+      rows.push(row);
+    }
+    if (!rows.length) return null;
+    let current =
+      typeof block.current === 'string' && RANCH_VERSION_ID.test(block.current)
+        ? block.current
+        : null;
+    let claimed = false;
+    for (const row of rows) {
+      if (!row.current) continue;
+      if (!claimed && current !== null && row.version === current) {
+        claimed = true;
+        continue;
+      }
+      row.current = false;
+    }
+    if (!claimed) current = null;
+    return { current, versions: rows };
+  } catch {
+    return null;
+  }
+}
+
+/** A reader that re-parses only when the file's mtime or size changes. */
+function cachedRanchMapsReader(env) {
+  let key = null;
+  let value = null;
+  return () => {
+    const file = splatCamerasFileFor(env);
+    let k;
+    try {
+      const st = statSync(file);
+      k = `${file}|${st.mtimeMs}|${st.size}`;
+    } catch {
+      key = null;
+      value = null;
+      return value;
+    }
+    if (k !== key) {
+      value = readRanchMaps(file);
       key = k;
     }
     return value;
@@ -726,9 +872,22 @@ function readList(read, fallback = []) {
   }
 }
 
+/** A ranch maps block, or null. An injected reader must not break the route. */
+function readRanchMapsBlock(read) {
+  try {
+    const got = read();
+    return got && typeof got === 'object' && Array.isArray(got.versions)
+      ? got
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 async function route(req, res, rest, options) {
   const builds = readList(options.readBuilds);
   const splats = readList(options.readSplats);
+  const ranchMaps = readRanchMapsBlock(options.readRanchMaps);
   const matched = matchCoverageRoute(
     rest,
     options.limits,
@@ -771,6 +930,10 @@ async function route(req, res, rest, options) {
         label: s.label,
         photos: s.photos,
       }));
+    // Present only when the manifest carries a valid `ranch_maps` block, so the
+    // body for every other host is unchanged. Its builds never widen the
+    // proxy allowlist: only the builds manifest decides that.
+    if (ranchMaps) body.ranchMaps = ranchMaps;
     return sendJson(res, 200, body);
   }
 
@@ -856,6 +1019,7 @@ async function route(req, res, rest, options) {
  *   limits?: Record<string, number>,
  *   readBuilds?: () => object[],
  *   readSplats?: () => object[],
+ *   readRanchMaps?: () => ({current: string|null, versions: object[]} | null),
  * }} [options]
  * @returns {(req, res, next?) => void}
  */
@@ -869,10 +1033,12 @@ export function createCoverageHandler({
   limits = {},
   readBuilds = cachedBuildsReader(env),
   readSplats = cachedSplatsReader(env),
+  readRanchMaps = cachedRanchMapsReader(env),
 } = {}) {
   const options = {
     readBuilds,
     readSplats,
+    readRanchMaps,
     env,
     fetchImpl,
     readToken,

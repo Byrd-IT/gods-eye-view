@@ -189,7 +189,7 @@ test('listMaps returns builds and splats from one listing request', async () => 
     },
   });
   const maps = await store.listMaps();
-  assert.deepEqual(maps, { builds: [good], splats: [splat] });
+  assert.deepEqual(maps, { builds: [good], splats: [splat], ranchMaps: null });
   assert.deepEqual(urls, ['/api/byrdit/coverage/models']);
   // The builds-only view of the same listing is unchanged.
   assert.deepEqual(await store.listBuilds(), [good]);
@@ -202,7 +202,11 @@ test('listMaps tolerates a listing with no splats or builds', async () => {
     { builds: {}, splats: 'nope' },
   ]) {
     const store = createCoverageStore({ fetchImpl: async () => ok(body) });
-    assert.deepEqual(await store.listMaps(), { builds: [], splats: [] });
+    assert.deepEqual(await store.listMaps(), {
+      builds: [],
+      splats: [],
+      ranchMaps: null,
+    });
   }
   const down = createCoverageStore({ fetchImpl: async () => ({ ok: false }) });
   await assert.rejects(down.listMaps(), /Coverage service unavailable/);
@@ -227,4 +231,143 @@ test('load accepts a hyphenated splat model id and refuses malformed ids', async
     assert.equal(isModelId(bad), false, bad);
   for (const bad of ['../x', 'A_upper', 'cm_s5_0123456789a'])
     await assert.rejects(store.load(bad), /Unknown coverage model/, bad);
+});
+
+const ranchCurrent = {
+  version: 'ranch-grow-1126-044413-b9a88a',
+  current: true,
+  photos: 7543,
+  parent: 'adjusted_h3weak',
+  published: '2026-11-26T04:44:13-06:00',
+  capture_first: '2026-11-01',
+  capture_last: '2026-11-15',
+  capture_days: 12,
+  build: 'cm_s5_0123456789',
+};
+const ranchOld = {
+  version: 'adjusted_h3weak',
+  current: false,
+  photos: 7539,
+  parent: 'adjusted_hb351',
+  published: '2026-11-24T18:02:00-06:00',
+  capture_first: '2026-11-01',
+  capture_last: '2026-11-14',
+  capture_days: 11,
+  build: null,
+};
+
+test('listMaps returns the ranch map versions validated like the server', async () => {
+  const urls = [];
+  const store = createCoverageStore({
+    fetchImpl: async (url) => {
+      urls.push(url);
+      return ok({
+        source: 'static',
+        models: [],
+        builds: [],
+        ranchMaps: {
+          current: ranchCurrent.version,
+          versions: [ranchCurrent, ranchOld],
+        },
+      });
+    },
+  });
+  assert.deepEqual(await store.listMaps(), {
+    builds: [],
+    splats: [],
+    ranchMaps: { current: ranchCurrent.version, versions: [ranchCurrent, ranchOld] },
+  });
+  assert.deepEqual(urls, ['/api/byrdit/coverage/models']);
+});
+
+test('listMaps drops invalid ranch versions and degrades a bad link to null', async () => {
+  const bad = [
+    { ...ranchOld, version: 'ranch grow' },
+    { ...ranchOld, version: '.hidden' },
+    { ...ranchOld, version: `${'a'.repeat(82)}` },
+    { ...ranchOld, version: 7 },
+    { ...ranchOld, current: 'yes' },
+    { ...ranchOld, photos: -1 },
+    { ...ranchOld, photos: 1.5 },
+    { ...ranchOld, photos: 10_000_001 },
+    { ...ranchOld, capture_first: '2026-11-1' },
+    { ...ranchOld, capture_last: '2026/11/14' },
+    { ...ranchOld, capture_days: -1 },
+    { ...ranchOld, published: 'not a date' },
+    { ...ranchOld, published: `${'2026-11-24T18:02:00-06:00'}${'x'.repeat(40)}` },
+    null,
+    'str',
+    [],
+  ];
+  for (const row of bad) {
+    const store = createCoverageStore({
+      fetchImpl: async () => ok({ ranchMaps: { current: null, versions: [row] } }),
+    });
+    assert.equal((await store.listMaps()).ranchMaps, null, JSON.stringify(row));
+  }
+  const loose = createCoverageStore({
+    fetchImpl: async () =>
+      ok({
+        ranchMaps: {
+          current: ranchOld.version,
+          versions: [
+            { ...ranchOld, current: true, build: 'cm_s5_0123456789a', parent: 'a/b' },
+          ],
+        },
+      }),
+  });
+  assert.deepEqual((await loose.listMaps()).ranchMaps, {
+    current: ranchOld.version,
+    versions: [{ ...ranchOld, current: true, build: null, parent: null }],
+  });
+  const many = createCoverageStore({
+    fetchImpl: async () =>
+      ok({
+        ranchMaps: {
+          current: null,
+          versions: Array.from({ length: 201 }, (_, i) => ({
+            ...ranchOld,
+            version: `ranch-grow-${i}`,
+          })),
+        },
+      }),
+  });
+  const capped = (await many.listMaps()).ranchMaps;
+  assert.equal(capped.versions.length, 200);
+  assert.equal(capped.versions[199].version, 'ranch-grow-199');
+});
+
+test('listMaps keeps only the first current ranch version; a mismatch means null', async () => {
+  const two = createCoverageStore({
+    fetchImpl: async () =>
+      ok({
+        ranchMaps: {
+          current: ranchCurrent.version,
+          versions: [ranchCurrent, { ...ranchOld, current: true }],
+        },
+      }),
+  });
+  const got = (await two.listMaps()).ranchMaps;
+  assert.equal(got.current, ranchCurrent.version);
+  assert.deepEqual(got.versions.map((v) => v.current), [true, false]);
+
+  for (const current of ['adjusted_hb351', 'ranch-gone', null, 7]) {
+    const store = createCoverageStore({
+      fetchImpl: async () =>
+        ok({ ranchMaps: { current, versions: [ranchCurrent, ranchOld] } }),
+    });
+    const block = (await store.listMaps()).ranchMaps;
+    assert.equal(block.current, null, String(current));
+    assert.deepEqual(block.versions.map((v) => v.current), [false, false]);
+  }
+
+  for (const block of [null, {}, { versions: {} }, { current: 'x' }, 'str', []]) {
+    const store = createCoverageStore({ fetchImpl: async () => ok({ ranchMaps: block }) });
+    assert.equal((await store.listMaps()).ranchMaps, null, JSON.stringify(block));
+  }
+  // listBuilds is untouched by any of this.
+  const buildsOnly = createCoverageStore({
+    fetchImpl: async () => ok({ builds: [], ranchMaps: { current: null, versions: [ranchOld] } }),
+  });
+  assert.deepEqual(await buildsOnly.listBuilds(), []);
 });

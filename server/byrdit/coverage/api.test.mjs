@@ -17,8 +17,11 @@ import {
   COVERAGE_SPLATS_MAX_BYTES,
   SPLAT_CAMERA_MODEL_ID,
   SPLAT_LAYER_ID,
+  RANCH_VERSION_ID,
+  COVERAGE_RANCH_MAPS_MAX,
   readCoverageBuilds,
   readSplatCameras,
+  readRanchMaps,
   COVERAGE_API_PREFIX,
   COVERAGE_ASSET_LIMITS,
   COVERAGE_MODEL_IDS,
@@ -1386,6 +1389,314 @@ test('a splat manifest path or label never appears in responses or logs', async 
     assert.ok(!listing.text.includes(file));
     assert.ok(!JSON.stringify(s.logs).includes(file));
     assert.ok(!JSON.stringify(s.logs).includes('SPLAT-SECRET-LABEL'));
+  } finally {
+    await s.close();
+  }
+});
+
+// ---- ranch maps (optional `ranch_maps` block of the splat manifest) ----
+const RANCH_CURRENT = {
+  version: 'ranch-grow-1126-044413-b9a88a',
+  current: true,
+  photos: 7543,
+  parent: 'adjusted_h3weak',
+  published: '2026-11-26T04:44:13-06:00',
+  capture_first: '2026-11-01',
+  capture_last: '2026-11-15',
+  capture_days: 12,
+  build: 'cm_s5_0123456789',
+};
+const RANCH_OLD = {
+  version: 'adjusted_h3weak',
+  current: false,
+  photos: 7539,
+  parent: 'adjusted_hb351',
+  published: '2026-11-24T18:02:00-06:00',
+  capture_first: '2026-11-01',
+  capture_last: '2026-11-14',
+  capture_days: 11,
+  build: null,
+};
+function ranchManifestFile(block, extra = {}) {
+  return splatManifestFile([SPLAT], { ranch_maps: block, ...extra });
+}
+
+test('ranch map constants are exported as contracted', () => {
+  assert.equal(COVERAGE_RANCH_MAPS_MAX, 200);
+  assert.ok(RANCH_VERSION_ID.test(RANCH_CURRENT.version));
+  assert.ok(RANCH_VERSION_ID.test('adjusted-base-20261124'));
+  for (const bad of ['', '.hidden', 'ranch grow', '../ranch', `${'a'.repeat(82)}`])
+    assert.ok(!RANCH_VERSION_ID.test(bad), bad);
+});
+
+test('readRanchMaps: valid block; missing file, no block, bad schema or empty rows give null', () => {
+  assert.deepEqual(
+    readRanchMaps(ranchManifestFile({ current: RANCH_CURRENT.version, versions: [RANCH_CURRENT, RANCH_OLD] })),
+    { current: RANCH_CURRENT.version, versions: [RANCH_CURRENT, RANCH_OLD] },
+  );
+  assert.equal(readRanchMaps(path.join(tmpdir(), 'no-such-ranch-maps')), null);
+  assert.equal(readRanchMaps(undefined), null);
+  assert.equal(readRanchMaps(rawFile('{nope')), null);
+  // No ranch_maps key at all: the pre-ranch manifest.
+  assert.equal(readRanchMaps(splatManifestFile([SPLAT])), null);
+  assert.equal(
+    readRanchMaps(splatManifestFile([SPLAT], { ranch_maps: null })),
+    null,
+  );
+  assert.equal(
+    readRanchMaps(splatManifestFile([SPLAT], { ranch_maps: { current: null, versions: {} } })),
+    null,
+  );
+  assert.equal(
+    readRanchMaps(splatManifestFile([SPLAT], { ranch_maps: { current: null, versions: [] } })),
+    null,
+  );
+  assert.equal(
+    readRanchMaps(
+      splatManifestFile([SPLAT], {
+        schema: 'gev-splat-cameras/2',
+        ranch_maps: { current: null, versions: [RANCH_OLD] },
+      }),
+    ),
+    null,
+  );
+  const big = rawFile(
+    JSON.stringify({
+      schema: 'gev-splat-cameras/1',
+      layers: [SPLAT],
+      ranch_maps: { current: null, versions: [RANCH_OLD] },
+      pad: 'x'.repeat(COVERAGE_SPLATS_MAX_BYTES),
+    }),
+  );
+  assert.equal(readRanchMaps(big), null);
+});
+
+test('readRanchMaps drops invalid rows on their own and caps at 200', () => {
+  const bad = [
+    { ...RANCH_OLD, version: 'ranch grow' },
+    { ...RANCH_OLD, version: '.hidden' },
+    { ...RANCH_OLD, version: `${'a'.repeat(82)}` },
+    { ...RANCH_OLD, version: 7 },
+    { ...RANCH_OLD, current: 'yes' },
+    { ...RANCH_OLD, photos: -1 },
+    { ...RANCH_OLD, photos: 1.5 },
+    { ...RANCH_OLD, photos: 10_000_001 },
+    { ...RANCH_OLD, capture_first: '2026-11-1' },
+    { ...RANCH_OLD, capture_last: '2026/11/14' },
+    { ...RANCH_OLD, capture_days: -1 },
+    { ...RANCH_OLD, published: 'not a date' },
+    { ...RANCH_OLD, published: `${'2026-11-24T18:02:00-06:00'}${'x'.repeat(40)}` },
+    null,
+    'str',
+    [],
+  ];
+  for (const row of bad)
+    assert.equal(
+      readRanchMaps(ranchManifestFile({ current: null, versions: [row] })),
+      null,
+      JSON.stringify(row),
+    );
+  const got = readRanchMaps(
+    ranchManifestFile({ current: RANCH_OLD.version, versions: [...bad, RANCH_OLD] }),
+  );
+  assert.deepEqual(got, { current: null, versions: [{ ...RANCH_OLD, current: false }] });
+  assert.equal(got.current, null, 'the only row is not flagged current');
+
+  // A bad build id or parent never becomes a proxy id; the version row stays.
+  const loose = readRanchMaps(
+    ranchManifestFile({
+      current: RANCH_OLD.version,
+      versions: [
+        { ...RANCH_OLD, current: true, build: 'cm_s5_0123456789a' },
+      ],
+    }),
+  );
+  assert.deepEqual(loose, {
+    current: RANCH_OLD.version,
+    versions: [
+      {
+        ...RANCH_OLD,
+        current: true,
+        build: null,
+        parent: 'adjusted_hb351',
+      },
+    ],
+  });
+  const badParent = readRanchMaps(
+    ranchManifestFile({
+      current: RANCH_OLD.version,
+      versions: [{ ...RANCH_OLD, current: true, parent: 'a/b' }],
+    }),
+  );
+  assert.equal(badParent.versions[0].parent, null);
+
+  const many = Array.from({ length: 201 }, (_, i) => ({
+    ...RANCH_OLD,
+    version: `ranch-grow-${i}`,
+  }));
+  const capped = readRanchMaps(ranchManifestFile({ current: null, versions: many }));
+  assert.equal(capped.versions.length, 200);
+  assert.equal(capped.versions[199].version, 'ranch-grow-199');
+});
+
+test('readRanchMaps keeps only the first current row; a current mismatch means null', () => {
+  const first = { ...RANCH_CURRENT };
+  const second = { ...RANCH_OLD, current: true };
+  const two = readRanchMaps(
+    ranchManifestFile({ current: first.version, versions: [first, second] }),
+  );
+  assert.equal(two.current, first.version);
+  assert.deepEqual(two.versions.map((v) => v.current), [true, false]);
+
+  // current names a version that is not flagged current, or names nothing listed.
+  for (const current of ['adjusted_hb351', 'ranch-gone', null]) {
+    const got = readRanchMaps(
+      ranchManifestFile({ current, versions: [RANCH_CURRENT, RANCH_OLD] }),
+    );
+    assert.equal(got.current, null, String(current));
+    assert.deepEqual(got.versions.map((v) => v.current), [false, false]);
+  }
+  // Duplicate version names keep the first row.
+  const dup = readRanchMaps(
+    ranchManifestFile({
+      current: RANCH_CURRENT.version,
+      versions: [RANCH_CURRENT, { ...RANCH_CURRENT, photos: 1 }],
+    }),
+  );
+  assert.deepEqual(dup.versions, [RANCH_CURRENT]);
+});
+
+test('models route lists ranchMaps only when a valid block exists', async () => {
+  const block = { current: RANCH_CURRENT.version, versions: [RANCH_CURRENT, RANCH_OLD] };
+  const none = await boot({ readRanchMaps: () => null });
+  const some = await boot({ readRanchMaps: () => block });
+  const broken = await boot({
+    readRanchMaps: () => {
+      throw new Error('SECRET-RANCH-PATH');
+    },
+  });
+  try {
+    const r0 = await none.call('GET', '/models');
+    assert.equal(r0.json.ranchMaps, undefined);
+    for (const suffix of ['', '/']) {
+      const bare = await none.call('GET', suffix);
+      assert.equal(bare.json.ranchMaps, undefined, suffix);
+    }
+    const r1 = await some.call('GET', '/models');
+    assert.deepEqual(r1.json.ranchMaps, block);
+    assert.deepEqual(r1.json.builds, []);
+    assert.equal(r1.json.splats, undefined);
+    const bare = await some.call('GET', '');
+    assert.deepEqual(bare.json.ranchMaps, block);
+    assert.equal(some.calls.length, 0, 'listing never touches upstream');
+    // A reader that throws reads as "no ranch maps", never as a failure.
+    const r2 = await broken.call('GET', '/models');
+    assert.equal(r2.status, 200);
+    assert.equal(r2.json.ranchMaps, undefined);
+    assert.ok(!r2.text.includes('SECRET-RANCH-PATH'));
+  } finally {
+    await none.close();
+    await some.close();
+    await broken.close();
+  }
+});
+
+test('a ranchMaps build id is not proxied unless the builds manifest lists it', async () => {
+  const block = { current: RANCH_CURRENT.version, versions: [RANCH_CURRENT] };
+  const s = await boot({
+    readBuilds: () => [],
+    readRanchMaps: () => block,
+    fetchImpl: async () => jsonResponse({ id: RANCH_CURRENT.build }),
+  });
+  try {
+    const r = await s.call('GET', `/${RANCH_CURRENT.build}/model.json`);
+    assert.equal(r.status, 404);
+    assert.equal(s.calls.length, 0);
+    assert.equal(
+      matchCoverageRoute([RANCH_CURRENT.build, 'model.json'], {}, new Set(), new Set()),
+      null,
+    );
+  } finally {
+    await s.close();
+  }
+  // Once the builds manifest lists one of these ids, only that one proxies.
+  const unlisted = 'cm_s5_abcdef0123';
+  const listedBlock = {
+    current: RANCH_CURRENT.version,
+    versions: [
+      RANCH_CURRENT,
+      { ...RANCH_OLD, build: unlisted },
+    ],
+  };
+  const listed = await boot({
+    readBuilds: () => [GOOD],
+    readRanchMaps: () => listedBlock,
+    fetchImpl: async () => jsonResponse({ id: GOOD.id }),
+  });
+  try {
+    const ok = await listed.call('GET', `/${GOOD.id}/model.json`);
+    assert.equal(ok.status, 200);
+    const other = await listed.call('GET', `/${unlisted}/model.json`);
+    assert.equal(other.status, 404, 'a different ranch build is still unlisted');
+  } finally {
+    await listed.close();
+  }
+});
+
+test('the splat env var serves ranchMaps; the cache re-reads on a manifest change', async () => {
+  const file = ranchManifestFile({
+    current: RANCH_CURRENT.version,
+    versions: [RANCH_CURRENT, RANCH_OLD],
+  });
+  const s = await boot({ env: { GEV_SPLAT_CAMERAS_FILE: file } });
+  try {
+    let r = await s.call('GET', '/models');
+    assert.equal(r.json.ranchMaps.current, RANCH_CURRENT.version);
+    assert.deepEqual(r.json.ranchMaps.versions.map((v) => v.version), [
+      RANCH_CURRENT.version,
+      RANCH_OLD.version,
+    ]);
+    writeFileSync(
+      file,
+      JSON.stringify({
+        schema: 'gev-splat-cameras/1',
+        layers: [SPLAT],
+        ranch_maps: { current: RANCH_OLD.version, versions: [{ ...RANCH_OLD, current: true }] },
+      }),
+    );
+    r = await s.call('GET', '/models');
+    assert.deepEqual(r.json.ranchMaps, {
+      current: RANCH_OLD.version,
+      versions: [{ ...RANCH_OLD, current: true }],
+    });
+    writeFileSync(file, JSON.stringify({ schema: 'gev-splat-cameras/1', layers: [SPLAT] }));
+    r = await s.call('GET', '/models');
+    assert.equal(r.json.ranchMaps, undefined);
+  } finally {
+    await s.close();
+  }
+});
+
+test('a ranch maps path or version never appears in failures or logs', async () => {
+  const file = ranchManifestFile({
+    current: 'RANCH-SECRET-VERSION',
+    versions: [{ ...RANCH_CURRENT, version: 'RANCH-SECRET-VERSION' }],
+  });
+  const s = await boot({
+    env: { GEV_SPLAT_CAMERAS_FILE: file },
+    fetchImpl: async () => {
+      throw new Error(`boom ${file} RANCH-SECRET-VERSION`);
+    },
+  });
+  try {
+    const r = await s.call('GET', `/${RANCH_CURRENT.build}/model.json`);
+    assert.ok(r.status >= 400);
+    assert.ok(!r.text.includes(file));
+    assert.ok(!r.text.includes('RANCH-SECRET-VERSION'));
+    const listing = await s.call('GET', '/models');
+    assert.ok(!listing.text.includes(file));
+    assert.ok(!JSON.stringify(s.logs).includes(file));
+    assert.ok(!JSON.stringify(s.logs).includes('RANCH-SECRET-VERSION'));
   } finally {
     await s.close();
   }

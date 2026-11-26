@@ -71,6 +71,90 @@ function cleanSplats(rows) {
   }
   return out;
 }
+// A published ranch map version name (and its parent), as the server checks it.
+const RANCH_VERSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
+const RANCH_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const RANCH_DAYS_MAX = 1_000_000;
+const RANCH_MAX = 200;
+function cleanRanchVersion(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const int = (n, lo, hi) => Number.isSafeInteger(n) && n >= lo && n <= hi;
+  if (typeof v.version !== 'string' || !RANCH_VERSION_ID.test(v.version))
+    return null;
+  if (typeof v.current !== 'boolean') return null;
+  if (!int(v.photos, 0, 10_000_000)) return null;
+  const parent =
+    typeof v.parent === 'string' && RANCH_VERSION_ID.test(v.parent)
+      ? v.parent
+      : null;
+  let published = null;
+  if (v.published !== null && v.published !== undefined) {
+    if (
+      typeof v.published !== 'string' ||
+      v.published.length > 40 ||
+      Number.isNaN(Date.parse(v.published))
+    )
+      return null;
+    published = v.published;
+  }
+  const date = (value) => {
+    if (value === null || value === undefined) return null;
+    return typeof value === 'string' && RANCH_DATE.test(value)
+      ? value
+      : undefined;
+  };
+  const first = date(v.capture_first);
+  const last = date(v.capture_last);
+  if (first === undefined || last === undefined) return null;
+  if (!int(v.capture_days, 0, RANCH_DAYS_MAX)) return null;
+  const build =
+    typeof v.build === 'string' && BUILD_ID.test(v.build) ? v.build : null;
+  return {
+    version: v.version,
+    current: v.current,
+    photos: v.photos,
+    parent,
+    published,
+    capture_first: first,
+    capture_last: last,
+    capture_days: v.capture_days,
+    build,
+  };
+}
+/**
+ * The `ranchMaps` block of a listing, validated exactly like the server does:
+ * only the first row flagged `current` may be current, and only when the
+ * block's `current` names it. Anything unusable is null.
+ * @param {any} block
+ */
+function cleanRanchMaps(block) {
+  if (!block || typeof block !== 'object' || Array.isArray(block)) return null;
+  if (!Array.isArray(block.versions)) return null;
+  const versions = [];
+  const seen = new Set();
+  for (const raw of block.versions.slice(0, RANCH_MAX)) {
+    const v = cleanRanchVersion(raw);
+    if (!v || seen.has(v.version)) continue;
+    seen.add(v.version);
+    versions.push(v);
+  }
+  if (!versions.length) return null;
+  let current =
+    typeof block.current === 'string' && RANCH_VERSION_ID.test(block.current)
+      ? block.current
+      : null;
+  let claimed = false;
+  for (const v of versions) {
+    if (!v.current) continue;
+    if (!claimed && current !== null && v.version === current) {
+      claimed = true;
+      continue;
+    }
+    v.current = false;
+  }
+  if (!claimed) current = null;
+  return { current, versions };
+}
 export function createCoverageStore({ fetchImpl = globalThis.fetch } = {}) {
   let state = null,
     generation = 0;
@@ -101,9 +185,11 @@ export function createCoverageStore({ fetchImpl = globalThis.fetch } = {}) {
       return rows.map(cleanBuild).filter(Boolean);
     },
     /**
-     * Both map kinds from ONE listing request: the COLMAP builds and the splat
-     * cameras the server mapped to a splat overlay layer. A listing without
-     * `splats` (a host with no splat cameras manifest) yields an empty list.
+     * Both map kinds from ONE listing request: the COLMAP builds, the splat
+     * cameras the server mapped to a splat overlay layer, and the published
+     * ranch map versions (`ranchMaps`, null when the server has none).
+     * A listing without `splats` (a host with no splat cameras manifest) yields
+     * an empty list.
      */
     async listMaps() {
       const doc = await json('models');
@@ -112,6 +198,7 @@ export function createCoverageStore({ fetchImpl = globalThis.fetch } = {}) {
       return {
         builds: builds.map(cleanBuild).filter(Boolean),
         splats: cleanSplats(splats),
+        ranchMaps: cleanRanchMaps(doc?.ranchMaps),
       };
     },
     async load(model) {
