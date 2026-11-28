@@ -244,10 +244,10 @@ export async function enhanceCapture({
     }
   })();
   if (
-    sizeNow &&
-    sizeNow.width > 0 &&
-    (Math.abs(sizeNow.width - size.width) > 0.5 ||
-      Math.abs(sizeNow.height - size.height) > 0.5)
+    !sizeNow ||
+    !(sizeNow.width > 0 && sizeNow.height > 0) ||
+    Math.abs(sizeNow.width - size.width) > 0.5 ||
+    Math.abs(sizeNow.height - size.height) > 0.5
   ) {
     return out({
       corners: null,
@@ -376,7 +376,9 @@ export async function enhanceCapture({
   }
 
   const images = {
-    scale: round2(readScale),
+    // The scale the sent image really has (a too-large grab is re-read
+    // smaller), else the one the scene was read at.
+    scale: round2(image?.scale ?? clean?.scale ?? readScale),
     settled,
     ...(imageReason ? { sharp: imageReason } : {}),
     ...(cleanReason ? { clean: cleanReason } : {}),

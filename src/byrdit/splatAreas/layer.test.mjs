@@ -122,3 +122,22 @@ test('layer: a renderer without shape sets throws a plain error', () => {
   const layer = createSplatAreasLayer({ viewer: {}, draw: {} });
   assert.throws(() => layer.show([]), /Build areas map unavailable/);
 });
+
+test('layer: hideForCapture hides both sets for a clean copy and gives them back', () => {
+  const draw = fakeDraw();
+  const layer = createSplatAreasLayer({ viewer: {}, draw });
+  assert.equal(layer.hideForCapture(), null, 'nothing drawn yet: nothing to hide');
+  layer.show([area('a')], { draft: null });
+  const [fills, lines] = draw.sets;
+  fills.show = true;
+  lines.show = true;
+  const undo = layer.hideForCapture();
+  assert.equal(fills.show, false);
+  assert.equal(lines.show, false);
+  assert.equal(layer.hideForCapture(), null, 'already hidden: nothing more to undo');
+  undo();
+  assert.equal(fills.show, true);
+  assert.equal(lines.show, true);
+  layer.destroy();
+  assert.equal(layer.hideForCapture(), null);
+});
