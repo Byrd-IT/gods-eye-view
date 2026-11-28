@@ -1489,7 +1489,9 @@ export function createAirQualityLayer({
       const safeMessage = (error) => {
         const raw = String(error?.message ?? '');
         if (!raw) return '';
-        if (/:\/\/|\b(?:api[_-]?key|token|bearer|password|secret)\b|@/i.test(raw))
+        if (
+          /:\/\/|\b(?:api[_-]?key|token|bearer|password|secret)\b|@/i.test(raw)
+        )
           return '';
         return raw.slice(0, 200);
       };
@@ -2723,31 +2725,31 @@ export function createAirQualityLayer({
               ? t('{network}: key rejected — check Provider Settings', {
                   network: entry.network,
                 })
-            : state.status === 'failed' && state.serverFeed
-              ? // Our own copy (the ES-live bridge) failed: the network is
-                // not implicated and the row must not say it is.
-                msg('{network}: cached copy unavailable').replace(
-                  '{network}',
-                  entry.network,
-                )
-              : state.status === 'failed' && !state.rateLimited
-                ? t('{network} unavailable', { network: entry.network })
-                : state.rateLimited || covered?.failureStatus === 429
-                  ? t(
-                      '{network}: request budget reached; cached data will refresh later',
-                      { network: entry.network },
-                    )
-                  : covered?.stale === true
-                    ? t('{network}: showing cached data', {
-                        network: entry.network,
-                      })
-                    : discovering
-                      ? t('{network}: loading stations, {n} of {m}', {
+              : state.status === 'failed' && state.serverFeed
+                ? // Our own copy (the ES-live bridge) failed: the network is
+                  // not implicated and the row must not say it is.
+                  msg('{network}: cached copy unavailable').replace(
+                    '{network}',
+                    entry.network,
+                  )
+                : state.status === 'failed' && !state.rateLimited
+                  ? t('{network} unavailable', { network: entry.network })
+                  : state.rateLimited || covered?.failureStatus === 429
+                    ? t(
+                        '{network}: request budget reached; cached data will refresh later',
+                        { network: entry.network },
+                      )
+                    : covered?.stale === true
+                      ? t('{network}: showing cached data', {
                           network: entry.network,
-                          n: covered.checked,
-                          m: covered.eligible,
                         })
-                      : '';
+                      : discovering
+                        ? t('{network}: loading stations, {n} of {m}', {
+                            network: entry.network,
+                            n: covered.checked,
+                            m: covered.eligible,
+                          })
+                        : '';
         return text ? [{ id: `provider-${entry.id}`, muted: true, text }] : [];
       });
       // A model field the host gives but could not be read: its run, or the
@@ -3097,7 +3099,9 @@ export function createAirQualityLayer({
         // voice provenance) show it beside a stale ES-copy answer.
         retryAfterSec: (() => {
           const at = nextRetryAt();
-          return at === null ? null : Math.max(0, Math.ceil((at - Date.now()) / 1000));
+          return at === null
+            ? null
+            : Math.max(0, Math.ceil((at - Date.now()) / 1000));
         })(),
       };
     },

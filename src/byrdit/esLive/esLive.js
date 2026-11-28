@@ -388,7 +388,9 @@ export function createEsLive({
     const stations = [];
     const readings = [];
     const seen = new Set();
-    for (const f of Array.isArray(collection?.features) ? collection.features : []) {
+    for (const f of Array.isArray(collection?.features)
+      ? collection.features
+      : []) {
       const p = f?.properties ?? {};
       const [lon, lat] = (f?.geometry?.coordinates ?? []).map(Number);
       const id = String(p.location_id ?? '').trim();
@@ -498,8 +500,7 @@ export function createEsLive({
       else if (sub === '/aqhi-stations' && on.has('aqhi'))
         route = 'aqhi-stations';
       // Upstream's air-quality provider route, answered from the same copy.
-      else if (sub === '/air-quality' && on.has('aqhi'))
-        route = 'air-quality';
+      else if (sub === '/air-quality' && on.has('aqhi')) route = 'air-quality';
       // an unknown or disabled es-live route is a 404 here, never a fall-through
       else return send(res, 404, { error: 'unknown_route' });
     }
@@ -564,28 +565,33 @@ export function createEsLive({
       // failing (providers.js reads that as a server-feed failure).
       const view = viewOf(path);
       const atMs = atOf(path);
-      return serve(res, 'aqhi', () => loadAqhi(AQHI_LOOKBACK_MS), (data, stale) => {
-        const body = airQualitySnapshot(data, {
-          atMs,
-          stale,
-          retryAt: stale ? now() + 30_000 : null,
-        });
-        if (view) {
-          const [west, south, east, north] = view;
-          body.readings = body.readings.filter(
-            (r) =>
-              r.lat >= south &&
-              r.lat <= north &&
-              (west <= east
-                ? r.lon >= west && r.lon <= east
-                : r.lon >= west || r.lon <= east),
-          );
-        }
-        return {
-          body,
-          headers: stale ? { 'Retry-After': '30' } : {},
-        };
-      });
+      return serve(
+        res,
+        'aqhi',
+        () => loadAqhi(AQHI_LOOKBACK_MS),
+        (data, stale) => {
+          const body = airQualitySnapshot(data, {
+            atMs,
+            stale,
+            retryAt: stale ? now() + 30_000 : null,
+          });
+          if (view) {
+            const [west, south, east, north] = view;
+            body.readings = body.readings.filter(
+              (r) =>
+                r.lat >= south &&
+                r.lat <= north &&
+                (west <= east
+                  ? r.lon >= west && r.lon <= east
+                  : r.lon >= west || r.lon <= east),
+            );
+          }
+          return {
+            body,
+            headers: stale ? { 'Retry-After': '30' } : {},
+          };
+        },
+      );
     }
     return serve(
       res,

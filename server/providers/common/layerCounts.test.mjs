@@ -255,7 +255,12 @@ test('each local composition reads counts from its own CelesTrak cache and dedup
         ? // The same object twice: once as served, once with its id padded.
           gpCsv(gpRow('25544'), gpRow('100190'), gpRow('   00042'))
         : // 25544 is paired with the stations group; the last row has no id.
-          gpCsv(gpRow('25544'), gpRow('00042'), gpRow('20580'), gpRow('', 'ORPHAN ROW'));
+          gpCsv(
+            gpRow('25544'),
+            gpRow('00042'),
+            gpRow('20580'),
+            gpRow('', 'ORPHAN ROW'),
+          );
     return new Response(body);
   });
 
