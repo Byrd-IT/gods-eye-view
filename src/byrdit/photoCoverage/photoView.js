@@ -10,6 +10,7 @@
 // panel closed) puts the camera back where it was before. Everything goes
 // through the renderer's camera and draw ports.
 import { cameraOf, drawOf } from '../../render/rendererOf.js';
+import { hideDrawSets } from '../viewCapture/cleanView.js';
 import { fitFovy, photoQuad } from './photoPose.js';
 
 export const PHOTO_VIEW_SET_ID = 'photo-coverage-photo';
@@ -113,6 +114,10 @@ export function createPhotoView({
     clear() {
       set?.clear();
       if (camera) restore();
+    },
+    /** Hide the drawn photo for a capture's clean copy; answers the undo. */
+    hideForCapture() {
+      return destroyed || !set ? null : hideDrawSets([set]);
     },
     destroy() {
       if (destroyed) return;

@@ -30,8 +30,10 @@ import {
   defaultRoot,
   isCaptureId,
   newCaptureId,
+  jpegSize,
   sanitizeCaptureContext,
   sanitizeCaptureNote,
+  sanitizeCaptureRegion,
 } from '../../server/byrdit/viewCapture/store.js';
 import {
   createViewCaptureHandler,
@@ -281,6 +283,7 @@ test('POST writes image.jpg, then meta.json, then state.queued last', async () =
       'context',
       'image',
       'image_bytes',
+      'images',
     ]);
     assert.equal(meta.schema, 'gev-capture/1');
     assert.equal(meta.id, r.json.id);
@@ -290,6 +293,11 @@ test('POST writes image.jpg, then meta.json, then state.queued last', async () =
     assert.equal(meta.note, 'look at this');
     assert.equal(meta.image, 'image.jpg');
     assert.equal(meta.image_bytes, JPEG.length);
+    // t_640afb38: every stored image is listed; without a clean copy, one.
+    assert.deepEqual(meta.images, [
+      { file: 'image.jpg', role: 'selected', width: null, height: null, bytes: JPEG.length },
+    ]);
+    assert.equal(meta.context.region, undefined, 'no region sent: none stored');
     assert.deepEqual(meta.context.page, CONTEXT.page);
     assert.deepEqual(meta.context.camera, CONTEXT.camera);
     assert.equal(meta.context.shown[0].source, 'map-picker');
@@ -377,7 +385,7 @@ test('POST refusals: identity, owner, CSRF, size, JSON, image, note, context', a
     assert.equal(sameOrigin.status, 201);
 
     const tooLarge = await s.call('POST', '', {
-      body: { image: 'x'.repeat(9 * 1024 * 1024), note: 'y' },
+      body: { image: 'x'.repeat(18 * 1024 * 1024), note: 'y' },
     });
     assert.equal(tooLarge.status, 413);
     assert.equal(tooLarge.json.error, 'too-large');
@@ -798,7 +806,7 @@ test('secrets in the body never reach a log line or an error response', async ()
       // ... in the context, refused for size.
       { body: { image: IMAGE, context: { blob: `${secret} ${creds} ${'y'.repeat(40 * 1024)}` } } },
       // ... in an oversized body.
-      { body: { image: 'z'.repeat(9 * 1024 * 1024), note: `${secret} ${creds}` } },
+      { body: { image: 'z'.repeat(18 * 1024 * 1024), note: `${secret} ${creds}` } },
       // ... in a write refused for CSRF, with a real image and note.
       {
         body: { image: IMAGE, note: `${secret} ${creds}`, context: CONTEXT },
@@ -1123,4 +1131,168 @@ test('the plugins register the same handler for dev and preview', () => {
   plugins[0].configurePreviewServer(server);
   assert.equal(seen.length, 2);
   assert.equal(typeof seen[0], 'function');
+});
+
+// ── t_640afb38: the clean copy, the image sizes and the region ───────────────
+
+/** A JPEG header with a real SOF0 frame of `width` x `height`. */
+function jpegOf(width, height) {
+  return Buffer.concat([
+    Buffer.from([0xff, 0xd8]),
+    Buffer.from([0xff, 0xe0, 0x00, 0x10]),
+    Buffer.from('JFIF\0', 'latin1'),
+    Buffer.from([0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00]),
+    Buffer.from([0xff, 0xc0, 0x00, 0x11, 0x08]),
+    Buffer.from([height >> 8, height & 255, width >> 8, width & 255]),
+    Buffer.from([0x03, 0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01]),
+    Buffer.from([0xff, 0xd9]),
+  ]);
+}
+const dataUrlOf = (buffer) => `data:image/jpeg;base64,${buffer.toString('base64')}`;
+
+const corner = (lat, lon, x, y) => ({ hit: true, lat, lon, height_m: 118.2, method: 'depth', x, y });
+const REGION = {
+  schema: 'whatever',
+  mode: 'box',
+  of: 'drawn box',
+  px: { x: 962, y: 207, w: 593, h: 422, view_w: 2270, view_h: 1130 },
+  status: 'ok',
+  pick_method: 'depth',
+  corners: {
+    top_left: corner(32.6902, -95.1561, 962.5, 207.5),
+    top_right: corner(32.6902, -95.1501, 1554.5, 207.5),
+    bottom_right: corner(32.6865, -95.1501, 1554.5, 628.5),
+    bottom_left: corner(32.6865, -95.1561, 962.5, 628.5),
+  },
+  bounds: { west: -95.1561, east: -95.1501, south: 32.6865, north: 32.6902 },
+  width_ft: 1840.2,
+  height_ft: 1345.1,
+  area_acres: 56.82,
+  images: { scale: 2.7, settled: 'settled', hidden: ['photo-coverage-ranch-2'], extra: 'dropped' },
+  secret: 'dropped',
+};
+
+test('jpegSize reads the frame header; anything else is nulls', () => {
+  assert.deepEqual(jpegSize(jpegOf(1600, 1139)), { width: 1600, height: 1139 });
+  assert.deepEqual(jpegSize(JPEG), { width: null, height: null });
+  assert.deepEqual(jpegSize(Buffer.from('not a jpeg')), { width: null, height: null });
+  assert.deepEqual(jpegSize(Buffer.alloc(0)), { width: null, height: null });
+});
+
+test('POST with a clean copy writes image-clean.jpg and lists both images with their sizes', async () => {
+  const s = await boot();
+  try {
+    const sharp = jpegOf(1600, 1139);
+    const clean = jpegOf(1600, 1139);
+    const r = await s.call('POST', '', {
+      body: {
+        image: dataUrlOf(sharp),
+        image_clean: dataUrlOf(clean),
+        note: 'x',
+        context: { ...CONTEXT, region: REGION },
+      },
+    });
+    assert.equal(r.status, 201);
+    const dir = path.join(s.root, r.json.id);
+    assert.deepEqual(readdirSync(dir).sort(), [
+      'image-clean.jpg',
+      'image.jpg',
+      'meta.json',
+      'state.queued',
+    ]);
+    assert.deepEqual(readFileSync(path.join(dir, 'image-clean.jpg')), clean);
+    const meta = JSON.parse(readFileSync(path.join(dir, 'meta.json'), 'utf8'));
+    assert.equal(meta.schema, 'gev-capture/1', 'the capture schema is unchanged');
+    assert.equal(meta.image, 'image.jpg');
+    assert.deepEqual(meta.images, [
+      { file: 'image.jpg', role: 'selected', width: 1600, height: 1139, bytes: sharp.length },
+      { file: 'image-clean.jpg', role: 'clean', width: 1600, height: 1139, bytes: clean.length },
+    ]);
+    const region = meta.context.region;
+    assert.equal(region.schema, 'gev-capture-region/1', 'the server owns the tag');
+    assert.equal(region.status, 'ok');
+    assert.deepEqual(region.bounds, REGION.bounds);
+    assert.equal(region.width_ft, 1840.2);
+    assert.equal(region.area_acres, 56.82);
+    assert.deepEqual(region.corners.top_left, REGION.corners.top_left);
+    assert.deepEqual(region.images, {
+      scale: 2.7,
+      settled: 'settled',
+      sharp: null,
+      clean: null,
+      hidden: ['photo-coverage-ranch-2'],
+    });
+    assert.equal(region.secret, undefined);
+  } finally {
+    await s.close();
+  }
+});
+
+test('a bad clean copy refuses the whole capture and writes nothing', async () => {
+  const s = await boot();
+  try {
+    const r = await s.call('POST', '', {
+      body: { image: IMAGE, image_clean: 'data:image/png;base64,AAAA', note: 'x' },
+    });
+    assert.equal(r.status, 400);
+    assert.equal(r.json.error, 'bad-image');
+    assert.deepEqual(readdirSync(s.root).filter((name) => isCaptureId(name)), []);
+  } finally {
+    await s.close();
+  }
+});
+
+test('region sanitizer: a missed corner keeps only its reason, and no sizes stand', () => {
+  const partial = sanitizeCaptureRegion({
+    ...REGION,
+    corners: {
+      ...REGION.corners,
+      top_left: { hit: false, reason: 'no ground under this corner (sky)', lat: 1, lon: 2, x: 1, y: 2 },
+    },
+  });
+  assert.equal(partial.status, 'partial', 'a browser saying ok is overruled');
+  assert.deepEqual(partial.corners.top_left, {
+    hit: false,
+    reason: 'no ground under this corner (sky)',
+    x: 1,
+    y: 2,
+  });
+  assert.equal(partial.bounds, null);
+  assert.equal(partial.width_ft, null);
+  assert.equal(partial.area_acres, null);
+
+  const badLat = sanitizeCaptureRegion({
+    ...REGION,
+    corners: { ...REGION.corners, top_right: corner(Number.NaN, -95.1, 0, 0) },
+  });
+  assert.equal(badLat.status, 'unavailable');
+  assert.equal(badLat.corners, null);
+
+  assert.equal(sanitizeCaptureRegion('x'), null);
+  assert.equal(sanitizeCaptureRegion(null), null);
+  const none = sanitizeCaptureRegion({ status: 'ok', reason: 'view moved' });
+  assert.equal(none.status, 'unavailable');
+  assert.equal(none.reason, 'view moved');
+  assert.equal(none.mode, 'whole');
+  // The context without a region has no region key at all (older captures).
+  assert.equal('region' in sanitizeCaptureContext(CONTEXT), false);
+});
+
+test('old captures still open: meta without images or region reads as before', async () => {
+  const s = await boot();
+  try {
+    const id = '20261128T203251Z-72c730e6';
+    makeCapture(s.root, id, {
+      'image.jpg': JPEG,
+      'meta.json': metaText(id),
+      'state.sending': String(Date.now()),
+      'result.json': JSON.stringify({ state: 'sent', message_id: '8930' }),
+    });
+    const status = await s.call('GET', `/${id}`);
+    assert.equal(status.status, 200);
+    assert.equal(status.json.state, 'sent');
+    assert.equal(status.json.message_id, '8930');
+  } finally {
+    await s.close();
+  }
 });

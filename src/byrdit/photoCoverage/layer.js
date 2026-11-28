@@ -5,6 +5,7 @@ import { drawOf, queryOf } from '../../render/rendererOf.js';
 import { cellCorners, modelHeight, modelLatLon } from './coordinates.js';
 import { coverageColor } from './coverageCore.js';
 import { footprintMask } from './footprintMask.js';
+import { hideDrawSets } from '../viewCapture/cleanView.js';
 
 // Linear [r, g, b] in 0..1, as the named colours the layer always used.
 const RED = [1, 0, 0],
@@ -262,6 +263,13 @@ export async function createCoverageLayer({
         } catch {
           return NaN;
         }
+      },
+      /**
+       * Hide every set this layer draws, for a capture's clean copy; answers
+       * the undo (each set back to its own `show`), or null when none showed.
+       */
+      hideForCapture() {
+        return destroyed ? null : hideDrawSets(sets);
       },
       screenPoints() {
         return projected

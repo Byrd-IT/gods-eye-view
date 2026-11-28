@@ -17,7 +17,9 @@
  */
 import { buildCaptureContext } from './context.js';
 import { createCaptureClient } from './client.js';
+import { enhanceCapture, snapshotPose } from './sharpGrab.js';
 import { createCaptureControl } from './ui.js';
+import { findCamera } from '../../render/rendererOf.js';
 
 /**
  * @param {object} shell The app shell: `viewer`, `_showToast`, `shareLinkManager`.
@@ -43,5 +45,14 @@ export function mountViewCaptureForShell(
     buildContext: ({ win: viewWin } = {}) =>
       buildCaptureContext({ win: viewWin ?? win, shell }),
     showToast: (message) => shell?._showToast?.(message),
+    // The sharp grab, the clean copy and the ground corners (t_640afb38).
+    enhance: (options) => enhanceCapture(options),
+    readPose: () => {
+      try {
+        return snapshotPose(findCamera(shell?.viewer)?.pose?.());
+      } catch {
+        return null;
+      }
+    },
   });
 }

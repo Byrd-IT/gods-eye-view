@@ -18,6 +18,7 @@ import {
   CAPTURE_SOURCE,
   registerCaptureDescriber,
 } from '../viewCapture/describers.js';
+import { registerCleanViewHider } from '../viewCapture/cleanView.js';
 
 const THUMB = /^thumbs\/[A-Za-z0-9][A-Za-z0-9._-]{0,150}\.jpg$/;
 /** The photo's thumbnail through the coverage proxy, or '' for a bad path. */
@@ -858,10 +859,23 @@ export function attachCoveragePanel({
     `${CAPTURE_SOURCE.photoCoverage}${captureTag ? `-${captureTag}` : ''}-${coverageCaptures}`,
     describeCoverage,
   );
+  // A capture's clean copy shows the base map alone: the coverage colours,
+  // the camera markers and a drawn photo are hidden for that one grab.
+  const unregisterCleanView = registerCleanViewHider(
+    `${CAPTURE_SOURCE.photoCoverage}${captureTag ? `-${captureTag}` : ''}-${coverageCaptures}`,
+    () => {
+      const undo = [
+        layer?.hideForCapture?.(),
+        photoView?.hideForCapture?.(),
+      ].filter((fn) => typeof fn === 'function');
+      return undo.length ? () => undo.forEach((fn) => fn()) : null;
+    },
+  );
 
   const detach = () => {
     epoch++;
     unregisterCapture();
+    unregisterCleanView();
     store.clear();
     cancelSelection?.();
     layer?.destroy();

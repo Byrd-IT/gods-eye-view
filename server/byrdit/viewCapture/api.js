@@ -2,7 +2,7 @@
 //
 //   GET  /me   { capture: false, reason }             no identity / not owner
 //              { capture: true, relay: {alive, age_s} }  owner
-//   POST /     { image, note?, context? }            201 { id, state: "queued" }
+//   POST /     { image, image_clean?, note?, context? }  201 { id, state: "queued" }
 //   GET  /:id  { id, state, reason?, message_id?, age_s }
 //
 // A capture is "what the owner is looking at" (a JPEG plus what the page says
@@ -34,8 +34,11 @@ import {
 } from './store.js';
 
 export const API_PREFIX = '/api/byrdit/captures';
-/** A 6 MiB JPEG is ~8 MiB of base64 plus the rest of the body. */
-export const MAX_BODY_BYTES = 9 * 1024 * 1024;
+/**
+ * Two 6 MiB JPEGs (the selected area and its clean copy, t_640afb38) are
+ * ~16 MiB of base64, plus the rest of the body.
+ */
+export const MAX_BODY_BYTES = 17 * 1024 * 1024;
 
 const JPEG_DATA_URL = 'data:image/jpeg;base64,';
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
@@ -220,6 +223,12 @@ export function createViewCaptureHandler({ store, env = process.env } = {}) {
       const note = sanitizeCaptureNote(body.note);
       const context = cleanContext(body.context);
       const image = decodeCaptureImage(body.image);
+      // The clean copy is optional (older pages never send it); when sent it
+      // must be as good a JPEG as the image itself.
+      const cleanImage =
+        body.image_clean === undefined || body.image_clean === null
+          ? null
+          : decodeCaptureImage(body.image_clean);
       const captureStore = getStore();
       const relay = captureStore.relayStatus();
       if (!relay.alive) {
@@ -231,6 +240,7 @@ export function createViewCaptureHandler({ store, env = process.env } = {}) {
         note,
         context,
         image,
+        cleanImage,
       });
       return send(res, 201, { id: created.id, state: 'queued' });
     }
