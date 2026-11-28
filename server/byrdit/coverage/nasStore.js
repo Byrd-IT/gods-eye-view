@@ -30,7 +30,7 @@
 import { constants as FS_CONSTANTS } from 'node:fs';
 import * as nodeFs from 'node:fs/promises';
 import path from 'node:path';
-import { CoverageError } from './api.js';
+import { COVERAGE_ASSET_LIMITS, CoverageError } from './api.js';
 
 export const COVERAGE_NAS_ROOT_ENV = 'GEV_COVERAGE_NAS_ROOT';
 export const DEFAULT_COVERAGE_NAS_ROOT = '/mnt/byrd_it_public_share/map_builds';
@@ -614,10 +614,12 @@ export function createNasReader({
    * @param {number} photosMax cap for this model's photos.json
    */
   async function saveKeepset(dir, model, bodyBuffer, photosMax) {
+    // An absent or unusable cap must not mean "read whatever is there": fall
+    // back to the same cap the photos.json route uses.
     const limit =
       Number.isSafeInteger(photosMax) && photosMax > 0
         ? photosMax
-        : Number.MAX_SAFE_INTEGER;
+        : COVERAGE_ASSET_LIMITS['photos.json'];
     return withDirLock(dir, () => saveInner(dir, model, bodyBuffer, limit));
   }
 
