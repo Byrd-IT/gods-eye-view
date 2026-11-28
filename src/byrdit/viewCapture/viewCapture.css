@@ -161,6 +161,19 @@
   display: none;
 }
 
+.gev-capture-region {
+  margin: 0;
+  color: rgba(108, 231, 247, 0.85);
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.04rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.gev-capture-region[hidden] {
+  display: none;
+}
+
 .gev-capture-note {
   box-sizing: border-box;
   width: 100%;
@@ -181,6 +194,7 @@
 
 .gev-capture-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
 }

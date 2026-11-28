@@ -5539,5 +5539,18 @@
   "Sending…": "Надсилання…",
   "Queued - waiting for Hermes…": "У черзі — чекаємо на Hermes…",
   "Capturing…": "Знімання…",
-  "Failed: could not capture the view ({reason})": "Не вдалося: не вдалося зняти вид ({reason})"
+  "Failed: could not capture the view ({reason})": "Не вдалося: не вдалося зняти вид ({reason})",
+  "Choose what to send": "Виберіть, що надіслати",
+  "Box": "Прямокутник",
+  "Free draw": "Вільне малювання",
+  "Whole view": "Увесь вид",
+  "Drag a box around what you want to send": "Обведіть прямокутником те, що хочете надіслати",
+  "Draw around what you want to send; let go to close the shape": "Обведіть те, що хочете надіслати; відпустіть, щоб замкнути фігуру",
+  "Too small - drag a larger area": "Замало - обведіть більшу область",
+  "Select area again": "Вибрати область знову",
+  "Cutting out the selected area…": "Вирізаю вибрану область…",
+  "Failed: could not cut out the selected area ({reason})": "Помилка: не вдалося вирізати вибрану область ({reason})",
+  "Selected area: box {width}×{height} px": "Вибрана область: прямокутник {width}×{height} px",
+  "Selected area: free draw {width}×{height} px": "Вибрана область: вільне малювання {width}×{height} px",
+  "Selected area: whole view": "Вибрана область: увесь вид"
 }

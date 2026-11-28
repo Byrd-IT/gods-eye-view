@@ -5539,5 +5539,18 @@
   "Sending…": "Отправка…",
   "Queued - waiting for Hermes…": "В очереди — ждём Hermes…",
   "Capturing…": "Снимок…",
-  "Failed: could not capture the view ({reason})": "Не удалось: не удалось снять вид ({reason})"
+  "Failed: could not capture the view ({reason})": "Не удалось: не удалось снять вид ({reason})",
+  "Choose what to send": "Выберите, что отправить",
+  "Box": "Прямоугольник",
+  "Free draw": "Свободное рисование",
+  "Whole view": "Весь вид",
+  "Drag a box around what you want to send": "Обведите прямоугольником то, что хотите отправить",
+  "Draw around what you want to send; let go to close the shape": "Обведите то, что хотите отправить; отпустите, чтобы замкнуть фигуру",
+  "Too small - drag a larger area": "Слишком мало - обведите область больше",
+  "Select area again": "Выбрать область снова",
+  "Cutting out the selected area…": "Вырезаю выбранную область…",
+  "Failed: could not cut out the selected area ({reason})": "Ошибка: не удалось вырезать выбранную область ({reason})",
+  "Selected area: box {width}×{height} px": "Выбранная область: прямоугольник {width}×{height} px",
+  "Selected area: free draw {width}×{height} px": "Выбранная область: свободное рисование {width}×{height} px",
+  "Selected area: whole view": "Выбранная область: весь вид"
 }

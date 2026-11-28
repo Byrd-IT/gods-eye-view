@@ -7,9 +7,17 @@
  * Nothing is sent without a click: the button captures and opens the popover,
  * and the popover's Send button is the only thing that posts.
  *
- *   click -> "Capturing…" -> frame + context -> popover (preview, note)
+ *   click -> "Capturing…" -> frame + context -> select overlay (freeze frame)
+ *         -> region | whole view | cancel
+ *         -> cut the region -> popover (preview, note)
  *         -> Send -> "Sending…" -> "Queued - waiting for Hermes…"
  *         -> "Sending to Telegram…" -> "Sent to Telegram ✓" / "Failed: …"
+ *
+ * The overlay shows the frozen frame, so what the owner selects is exactly
+ * what was captured. `Select area again` reopens it on the same frame;
+ * `Whole view` in the popover switches back to the full frame without
+ * re-capturing. Only the image is cut: the view metadata is unchanged, and
+ * the selection is added to `context.shown` as one entry.
  *
  * A failure is never silent: it shows in the status line while the popover is
  * open, and is toasted through the shell when it closed in the meantime.
@@ -20,6 +28,8 @@
 import { t } from '../../i18n/index.js';
 import { createCaptureClient } from './client.js';
 import { captureFrame } from './frame.js';
+import { cropToRegion, describeRegion } from './region.js';
+import { selectRegion } from './selectOverlay.js';
 
 export const BUTTON_ID = 'gev-capture-button';
 export const ROW_ID = 'corner-actions';
@@ -35,8 +45,11 @@ export const LABEL_CLASS = 'gev-capture-label';
 export const GLYPH_CLASS = 'gev-capture-glyph';
 export const THUMB_CLASS = 'gev-capture-thumb';
 export const SUMMARY_CLASS = 'gev-capture-summary';
+export const REGION_CLASS = 'gev-capture-region';
 export const NOTE_CLASS = 'gev-capture-note';
 export const SEND_CLASS = 'gev-capture-send';
+export const RESELECT_CLASS = 'gev-capture-reselect';
+export const WHOLE_CLASS = 'gev-capture-whole';
 export const RETRY_CLASS = 'gev-capture-retry';
 export const CANCEL_CLASS = 'gev-capture-cancel';
 export const STATUS_CLASS = 'gev-capture-status';
@@ -126,6 +139,8 @@ function shortReason(error) {
  * @param {object} [options.client] `{me, send, poll}`; defaults to the real API.
  * @param {Function} [options.buildContext] Builds `gev-capture/1` from the app.
  * @param {Function} [options.capture] Frame capture; defaults to captureFrame.
+ * @param {Function} [options.select] Region overlay; defaults to selectRegion.
+ * @param {Function} [options.crop] Region crop; defaults to cropToRegion.
  * @param {Function} [options.showToast] The shell's toast.
  * @returns {{destroy: Function, ready: Promise<void>, button: Element}}
  */
@@ -136,6 +151,8 @@ export function createCaptureControl({
   client = null,
   buildContext = () => ({ schema: 'gev-capture/1' }),
   capture = (options) => captureFrame(options),
+  select = (options) => selectRegion(options),
+  crop = (options) => cropToRegion(options),
   showToast = () => {},
   timers = defaultTimers,
   now = () => Date.now(),
@@ -147,10 +164,24 @@ export function createCaptureControl({
 } = {}) {
   const api = client ?? createCaptureClient({ fetchImpl: win?.fetch });
 
-  /** idle | capturing | ready | capture-failed | sending | queued |
-   *  relay-sending | sent | failed */
+  /** idle | capturing | selecting | cropping | ready | crop-failed |
+   *  capture-failed | sending | queued | relay-sending | sent | failed */
   let phase = 'idle';
+  /** The image that will be sent: the cut region, or the whole frame. */
   let dataUrl = '';
+  /** The whole frozen frame, kept so a region can be re-cut without a capture. */
+  let fullDataUrl = '';
+  /** The captured canvas size in CSS px, and its place in the viewport. */
+  let shotView = null;
+  let shotRect = null;
+  /** The chosen region, or null for the whole view. */
+  let region = null;
+  /** The size of the image that was cut out, in image px. */
+  let cutSize = null;
+  /** 'box' | 'free': the mode the overlay opens in next time. */
+  let lastMode = 'box';
+  /** The open select overlay, so destroy() can close it. */
+  let selectHandle = null;
   let context = null;
   let captureId = null;
   let destroyed = false;
@@ -184,8 +215,11 @@ export function createCaptureControl({
   let popover = null;
   let thumb = null;
   let summary = null;
+  let regionLine = null;
   let note = null;
   let send = null;
+  let reselect = null;
+  let whole = null;
   let retry = null;
   let cancel = null;
   let status = null;
@@ -193,6 +227,8 @@ export function createCaptureControl({
 
   const busyNow = () =>
     phase === 'capturing' ||
+    phase === 'selecting' ||
+    phase === 'cropping' ||
     phase === 'sending' ||
     phase === 'queued' ||
     phase === 'relay-sending';
@@ -204,6 +240,7 @@ export function createCaptureControl({
     if (busy) button.setAttribute('aria-busy', 'true');
     else button.removeAttribute('aria-busy');
     popover?.setAttribute('data-phase', next);
+    refreshChoices();
   }
 
   function setStatus(text, tone = 'info') {
@@ -221,6 +258,56 @@ export function createCaptureControl({
   function setRetryVisible(on) {
     if (!retry) return;
     retry.hidden = !on;
+  }
+
+  /** `Select area again` and `Whole view`: offered only when a frame is held. */
+  function refreshChoices() {
+    const offered = Boolean(fullDataUrl) && !busyNow() && phase !== 'sent';
+    if (reselect) {
+      reselect.hidden = !offered;
+      reselect.disabled = !offered;
+    }
+    const canWhole = offered && region !== null;
+    if (whole) {
+      whole.hidden = !canWhole;
+      whole.disabled = !canWhole;
+    }
+  }
+
+  /** "Selected area: box 640×360 px", from the size of the CUT image. */
+  function regionText() {
+    if (!region) return t('Selected area: whole view');
+    const size = {
+      width: Math.max(0, Math.round(Number(cutSize?.width ?? 0))),
+      height: Math.max(0, Math.round(Number(cutSize?.height ?? 0))),
+    };
+    return region.mode === 'free'
+      ? t('Selected area: free draw {width}×{height} px', size)
+      : t('Selected area: box {width}×{height} px', size);
+  }
+
+  /**
+   * The thumbnail, the summary and the selection line, from the state now.
+   * A failed cut still previews the whole frame (that is what was captured),
+   * but the selection line says nothing, because nothing was cut.
+   */
+  function refreshPreview() {
+    const image = dataUrl || (phase === 'crop-failed' ? fullDataUrl : '');
+    if (thumb) {
+      if (image) thumb.src = image;
+      thumb.hidden = !image;
+    }
+    if (summary) {
+      const line = captureSummary(context);
+      summary.textContent = line;
+      summary.hidden = !line;
+    }
+    if (regionLine) {
+      const show = Boolean(fullDataUrl) && !(region && !cutSize);
+      regionLine.textContent = show ? regionText() : '';
+      regionLine.hidden = !show;
+    }
+    refreshChoices();
   }
 
   function buildPopover() {
@@ -241,6 +328,10 @@ export function createCaptureControl({
     summary.className = SUMMARY_CLASS;
     summary.hidden = true;
 
+    regionLine = doc.createElement('p');
+    regionLine.className = REGION_CLASS;
+    regionLine.hidden = true;
+
     note = doc.createElement('input');
     note.type = 'text';
     note.className = NOTE_CLASS;
@@ -254,6 +345,16 @@ export function createCaptureControl({
     send.type = 'button';
     send.className = SEND_CLASS;
     send.textContent = t('Send');
+    reselect = doc.createElement('button');
+    reselect.type = 'button';
+    reselect.className = RESELECT_CLASS;
+    reselect.hidden = true;
+    reselect.textContent = t('Select area again');
+    whole = doc.createElement('button');
+    whole.type = 'button';
+    whole.className = WHOLE_CLASS;
+    whole.hidden = true;
+    whole.textContent = t('Whole view');
     retry = doc.createElement('button');
     retry.type = 'button';
     retry.className = RETRY_CLASS;
@@ -263,7 +364,7 @@ export function createCaptureControl({
     cancel.type = 'button';
     cancel.className = CANCEL_CLASS;
     cancel.textContent = t('Cancel');
-    actions.append(send, retry, cancel);
+    actions.append(send, reselect, whole, retry, cancel);
 
     warning = doc.createElement('p');
     warning.className = WARNING_CLASS;
@@ -278,10 +379,16 @@ export function createCaptureControl({
     status.setAttribute('aria-live', 'polite');
     status.setAttribute('data-tone', 'info');
 
-    popover.append(thumb, summary, note, actions, warning, status);
+    popover.append(thumb, summary, regionLine, note, actions, warning, status);
 
     send.addEventListener('click', () => {
       void submit();
+    });
+    reselect.addEventListener('click', () => {
+      void openSelect();
+    });
+    whole.addEventListener('click', () => {
+      void useWholeView();
     });
     retry.addEventListener('click', () => {
       void startCapture();
@@ -354,7 +461,7 @@ export function createCaptureControl({
     popover.hidden = false;
     button.setAttribute('aria-expanded', 'true');
     void checkRelay();
-    if (dataUrl) note.focus?.();
+    if (fullDataUrl) note.focus?.();
   }
 
   function closePopover() {
@@ -534,9 +641,23 @@ export function createCaptureControl({
     pollTimer = timers.setTimeout(tick, pollMs);
   }
 
+  /**
+   * The post body's context: the view metadata the app built, plus ONE entry
+   * naming this selection. The stored object is never mutated, so a second
+   * Send adds one entry again rather than accumulating them.
+   */
+  function contextForSend() {
+    const base = context && typeof context === 'object' ? context : {};
+    const shown = Array.isArray(base.shown) ? base.shown : [];
+    return { ...base, shown: [...shown, describeRegion(region, shotView)] };
+  }
+
   async function submit() {
     if (destroyed || !dataUrl) return;
     if (busyNow() || phase === 'sent') return;
+    // A frame that failed to capture, or a region that failed to cut, has
+    // nothing to send: only the buttons that fix it are offered.
+    if (phase === 'capture-failed' || phase === 'crop-failed') return;
     if (closeTimer !== null) {
       timers.clearTimeout(closeTimer);
       closeTimer = null;
@@ -550,7 +671,7 @@ export function createCaptureControl({
     let answer;
     try {
       answer = await api.send(
-        { image: dataUrl, note: note?.value ?? '', context },
+        { image: dataUrl, note: note?.value ?? '', context: contextForSend() },
         abortController.signal,
       );
     } catch (error) {
@@ -569,6 +690,172 @@ export function createCaptureControl({
     startPolling();
   }
 
+  /** The captured canvas size, always a pair of positive numbers. */
+  function captureView(shot) {
+    const width = Number(shot?.view?.width ?? shot?.width);
+    const height = Number(shot?.view?.height ?? shot?.height);
+    return {
+      width: Number.isFinite(width) && width > 0 ? width : 0,
+      height: Number.isFinite(height) && height > 0 ? height : 0,
+    };
+  }
+
+  /** Where the canvas sits in the viewport, for the overlay's stage. */
+  function captureRect(shot, view) {
+    const raw = shot?.rect ?? null;
+    const numbers = raw
+      ? {
+          left: Number(raw.left),
+          top: Number(raw.top),
+          width: Number(raw.width),
+          height: Number(raw.height),
+        }
+      : null;
+    if (
+      numbers &&
+      Object.values(numbers).every((value) => Number.isFinite(value))
+    )
+      return numbers;
+    return { left: 0, top: 0, width: view.width, height: view.height };
+  }
+
+  /**
+   * Opens the select overlay on the frozen frame and waits for its answer.
+   * An overlay that cannot open, or that answers nothing, is the whole view:
+   * the capture itself is good, so nothing is lost.
+   * @returns {Promise<{kind: string, region?: object}>}
+   */
+  async function askForArea() {
+    let handle = null;
+    setPhase('selecting');
+    try {
+      handle = select({
+        doc,
+        win,
+        imageUrl: fullDataUrl,
+        rect: shotRect,
+        initialMode: lastMode,
+      });
+    } catch {
+      return { kind: 'whole' };
+    }
+    selectHandle = handle;
+    let answer = null;
+    try {
+      answer = await handle?.result;
+    } catch {
+      answer = null;
+    } finally {
+      if (selectHandle === handle) selectHandle = null;
+    }
+    return answer && typeof answer.kind === 'string'
+      ? answer
+      : { kind: 'whole' };
+  }
+
+  /**
+   * What the overlay's answer means: whole view -> the full frame; a region
+   * -> cut it out and send that; a cut that throws -> the popover says so and
+   * offers the two ways out, with Send off.
+   */
+  async function applyAreaAnswer(answer) {
+    if (answer?.kind === 'region' && answer.region) {
+      region = answer.region;
+      if (answer.region.mode) lastMode = answer.region.mode;
+      cutSize = null;
+      dataUrl = '';
+      setPhase('cropping');
+      setStatus(t('Cutting out the selected area…'), 'info');
+      setSendEnabled(false);
+      refreshPreview();
+      try {
+        const cut = await crop({ dataUrl: fullDataUrl, region });
+        if (destroyed) return;
+        if (!cut?.dataUrl) throw new Error('nothing to cut out');
+        dataUrl = cut.dataUrl;
+        cutSize = { width: Number(cut.width), height: Number(cut.height) };
+        setPhase('ready');
+        setStatus('', 'info');
+        setSendEnabled(true);
+        if (note) note.disabled = false;
+        setRetryVisible(false);
+      } catch (error) {
+        if (destroyed) return;
+        cutSize = null;
+        dataUrl = '';
+        setPhase('crop-failed');
+        setStatus(
+          t('Failed: could not cut out the selected area ({reason})', {
+            reason: shortReason(error),
+          }),
+          'error',
+        );
+        setSendEnabled(false);
+        if (note) note.disabled = false;
+      }
+      refreshPreview();
+      return;
+    }
+    // The whole view: exactly today's behaviour.
+    region = null;
+    cutSize = null;
+    dataUrl = fullDataUrl;
+    setPhase('ready');
+    setStatus('', 'info');
+    setSendEnabled(true);
+    if (note) note.disabled = false;
+    setRetryVisible(false);
+    refreshPreview();
+  }
+
+  /** Back to idle with nothing held: the overlay was cancelled. */
+  function abandonCapture() {
+    dataUrl = '';
+    fullDataUrl = '';
+    cutSize = null;
+    region = null;
+    context = null;
+    setPhase('idle');
+    setStatus('', 'info');
+    refreshPreview();
+    if (popover) popover.hidden = true;
+    button.setAttribute('aria-expanded', 'false');
+    if (note) note.disabled = true;
+  }
+
+  /** `Select area again`: reopen the overlay on the SAME frozen frame. */
+  async function openSelect() {
+    if (destroyed || busyNow() || phase === 'sent' || !fullDataUrl) return;
+    const before = {
+      phase,
+      status: status?.textContent ?? '',
+      tone: status?.getAttribute?.('data-tone') ?? 'info',
+    };
+    const answer = await askForArea();
+    if (destroyed) return;
+    if (!answer || answer.kind === 'cancel') {
+      // Cancel changes nothing: the previous selection and image stay.
+      setPhase(before.phase);
+      setStatus(before.status, before.tone);
+      return;
+    }
+    await applyAreaAnswer(answer);
+  }
+
+  /** `Whole view` in the popover: the full frame again, no new capture. */
+  async function useWholeView() {
+    if (destroyed || busyNow() || phase === 'sent' || !fullDataUrl) return;
+    region = null;
+    cutSize = null;
+    dataUrl = fullDataUrl;
+    setPhase('ready');
+    setStatus('', 'info');
+    setSendEnabled(true);
+    if (note) note.disabled = false;
+    setRetryVisible(false);
+    refreshPreview();
+  }
+
   async function startCapture() {
     if (destroyed) return;
     if (busyNow()) return;
@@ -579,21 +866,27 @@ export function createCaptureControl({
     }
     abortController = new AbortController();
     dataUrl = '';
+    fullDataUrl = '';
+    cutSize = null;
+    region = null;
+    shotView = null;
+    shotRect = null;
     context = null;
     captureId = null;
     setPhase('capturing');
     setSendEnabled(false);
     setRetryVisible(false);
     if (note) note.disabled = true;
-    if (thumb) thumb.hidden = true;
-    if (summary) summary.hidden = true;
+    refreshPreview();
     if (warning) warning.hidden = true;
     setStatus(t('Capturing…'), 'info');
     try {
       const shot = await capture({ viewer });
       if (destroyed) return;
       if (!shot?.dataUrl) throw new Error('empty image');
-      dataUrl = shot.dataUrl;
+      fullDataUrl = shot.dataUrl;
+      shotView = captureView(shot);
+      shotRect = captureRect(shot, shotView);
       let built = null;
       try {
         built = await buildContext({ win });
@@ -605,16 +898,14 @@ export function createCaptureControl({
           ? built
           : { schema: 'gev-capture/1' };
       if (destroyed) return;
-      setPhase('ready');
-      thumb.src = dataUrl;
-      thumb.hidden = false;
-      const line = captureSummary(context);
-      summary.textContent = line;
-      summary.hidden = !line;
-      note.disabled = false;
-      note.value = '';
-      setSendEnabled(true);
-      setStatus('', 'info');
+      if (note) note.value = '';
+      const answer = await askForArea();
+      if (destroyed) return;
+      if (!answer || answer.kind === 'cancel') {
+        abandonCapture();
+        return;
+      }
+      await applyAreaAnswer(answer);
     } catch (error) {
       if (destroyed) return;
       setPhase('capture-failed');
@@ -626,6 +917,7 @@ export function createCaptureControl({
       );
       setSendEnabled(false);
       setRetryVisible(true);
+      refreshPreview();
     }
     if (destroyed) return;
     openPopover();
@@ -633,6 +925,9 @@ export function createCaptureControl({
 
   function onButtonClick() {
     if (destroyed) return;
+    // The select overlay is on top of everything: a press on the button
+    // cannot reach it while it is open, so nothing new starts.
+    if (phase === 'selecting' || phase === 'cropping') return;
     if (popoverOpen()) {
       closePopover();
       return;
@@ -742,6 +1037,10 @@ export function createCaptureControl({
     closeTimer = null;
     abortController?.abort?.();
     abortController = null;
+    // An open select overlay must go with the control: leaving it would
+    // freeze the screen over a viewer that no longer has a capture control.
+    selectHandle?.close?.();
+    selectHandle = null;
     stopObservers();
     button.removeEventListener('click', onButtonClick);
     doc.removeEventListener?.('pointerdown', onOutsidePointer, true);
