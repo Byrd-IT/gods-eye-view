@@ -35,7 +35,7 @@ function drawingCesium(base) {
   };
 }
 
-function fixture(onRing = () => true, { project } = {}) {
+function fixture(onRing = () => true, { project, reportRing } = {}) {
   resetPointerOwnership();
   const fakes = boxToolFakes();
   const rings = [];
@@ -47,6 +47,7 @@ function fixture(onRing = () => true, { project } = {}) {
     pickWorld: fakes.pickWorld,
     documentRef: fakes.documentRef,
     ...(project ? { project } : {}),
+    ...(reportRing === undefined ? {} : { reportRing }),
     onRing: (ring) => {
       rings.push(ring);
       return onRing(ring);
@@ -368,4 +369,26 @@ test('finishing releases the preview as well', () => {
   assert.equal(f.viewer.dataSources.sources.length, 0);
   assert.equal(f.documentRef.listeners.length, 0);
   assert.equal(f.handler(), null);
+});
+
+test('reportRing adds the corners placed so far to each change (off by default)', () => {
+  const off = fixture();
+  off.tool.start();
+  triangle(off);
+  assert.equal('ring' in off.changes.at(-1), false);
+  off.tool.cancel();
+  const f = fixture(() => true, { reportRing: true });
+  f.tool.start();
+  triangle(f);
+  const last = f.changes.at(-1);
+  assert.equal(last.count, 3);
+  assert.equal(last.ring.length, 3);
+  for (const p of last.ring) {
+    assert.deepEqual(Object.keys(p).sort(), ['lat', 'lon']);
+    assert(Number.isFinite(p.lon) && Number.isFinite(p.lat));
+  }
+  f.tool.undo();
+  assert.equal(f.changes.at(-1).ring.length, 2);
+  f.tool.cancel();
+  assert.deepEqual(f.changes.at(-1).ring, []);
 });

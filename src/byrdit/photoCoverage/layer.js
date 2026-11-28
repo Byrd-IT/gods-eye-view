@@ -30,6 +30,9 @@ export async function createCoverageLayer({
   query,
   input,
   heights,
+  terrainCache,
+  tag = '',
+  show = { cells: true, cameras: true },
 }) {
   if (!viewer || !state) throw new Error('Coverage map unavailable');
   try {
@@ -42,6 +45,20 @@ export async function createCoverageLayer({
   }
   if (!draw || !query || !input || !heights)
     throw new Error('Coverage map unavailable');
+  // Two coverage layers can be on at once (SPLAT TOOLS and RANCH MAPS) and
+  // the draw adapter rejects a second live set with the same id, so a caller
+  // may suffix its ids. No tag keeps today's exact ids.
+  const suffix = typeof tag === 'string' ? tag : '';
+  // The ground and the cameras can be drawn apart: RANCH MAPS' "Map" switch
+  // wants the ground only. A missing flag means on.
+  const withCells = show?.cells !== false,
+    withCameras = show?.cameras !== false;
+  const IDs = {
+    cells: `photo-coverage-cells${suffix}`,
+    footprints: `photo-coverage-footprints${suffix}`,
+    cameras: `photo-coverage-cameras${suffix}`,
+    directions: `photo-coverage-directions${suffix}`,
+  };
   const sets = [];
   let destroyed = false,
     offClick = null;
@@ -58,33 +75,49 @@ export async function createCoverageLayer({
   try {
     const visible = (p) =>
       !state.visibleNames || state.visibleNames.has(p.name);
-    const positions = state.photos.filter(
-      (p) =>
-        p.placed &&
-        Number.isFinite(p.lat) &&
-        Number.isFinite(p.lon) &&
-        visible(p),
-    );
+    // Cameras off: nothing to place, and no terrain request for an anchor
+    // only the camera markers need.
+    const positions = !withCameras
+      ? []
+      : state.photos.filter(
+          (p) =>
+            p.placed &&
+            Number.isFinite(p.lat) &&
+            Number.isFinite(p.lon) &&
+            visible(p),
+        );
     // GPS-only photos never took part in the reconstruction: they have no
     // solved pose, frustum, footprint or coverage, but they do have a real
     // position and height to show. Missing or malformed fields fail closed.
-    const gpsOnly = state.photos.filter(
-      (p) =>
-        p.placed === false &&
-        typeof p.name === 'string' &&
-        p.name.length > 0 &&
-        Number.isFinite(p.lat) &&
-        Number.isFinite(p.lon) &&
-        Number.isFinite(p.z) &&
-        Math.abs(p.lat) <= 90 &&
-        Math.abs(p.lon) <= 180 &&
-        visible(p),
-    );
+    const gpsOnly = !withCameras
+      ? []
+      : state.photos.filter(
+          (p) =>
+            p.placed === false &&
+            typeof p.name === 'string' &&
+            p.name.length > 0 &&
+            Number.isFinite(p.lat) &&
+            Number.isFinite(p.lon) &&
+            Number.isFinite(p.z) &&
+            Math.abs(p.lat) <= 90 &&
+            Math.abs(p.lon) <= 180 &&
+            visible(p),
+        );
     // The solved z coordinates share one model datum. Anchor that datum once
     // at the model origin; sampling at each camera would add terrain slope twice.
     const origin = modelLatLon(state.meta.origin, 0, 0);
     let terrainHeight = null;
-    if (positions.length || gpsOnly.length) {
+    // The caller may keep the anchor between redraws of one model (a Map
+    // it clears when the model changes): a redraw then needs no terrain
+    // request and lands at once.
+    const anchorKey = `${origin.lon},${origin.lat}`;
+    if (
+      withCameras &&
+      (positions.length || gpsOnly.length) &&
+      Number.isFinite(terrainCache?.get(anchorKey))
+    ) {
+      terrainHeight = terrainCache.get(anchorKey);
+    } else if (withCameras && (positions.length || gpsOnly.length)) {
       let terrain;
       try {
         terrain = await heights.batch([{ lon: origin.lon, lat: origin.lat }], {
@@ -97,6 +130,7 @@ export async function createCoverageLayer({
       if (terrain?.length !== 1 || !Number.isFinite(terrain[0]))
         throw new Error('Terrain height unavailable');
       terrainHeight = terrain[0];
+      terrainCache?.set(anchorKey, terrainHeight);
     }
     const heightOf = (z) => modelHeight(z, state.meta.ground_z, terrainHeight);
     const byCell = new Map(state.cells.k.map((k, i) => [k, state.counts[i]]));
@@ -107,19 +141,21 @@ export async function createCoverageLayer({
         b = corners[2];
       return { west: a.lon, south: a.lat, east: b.lon, north: b.lat };
     };
-    const cells = [...state.mask].map((key) => ({
-      id: `cell:${key}`,
-      geometry: { kind: 'rectangle', rect: rectOf(key) },
-      fill: withAlpha(palette[coverageColor(byCell.get(key) ?? 0)], 0.45),
-      height: 'clampGround',
-      meta: { type: 'coverage-cell', key },
-    }));
+    const cells = !withCells
+      ? []
+      : [...state.mask].map((key) => ({
+          id: `cell:${key}`,
+          geometry: { kind: 'rectangle', rect: rectOf(key) },
+          fill: withAlpha(palette[coverageColor(byCell.get(key) ?? 0)], 0.45),
+          height: 'clampGround',
+          meta: { type: 'coverage-cell', key },
+        }));
     if (cells.length)
-      make('shapes', 'photo-coverage-cells', { blend: 'translucent' }).set(
-        cells,
-      );
+      make('shapes', IDs.cells, { blend: 'translucent' }).set(cells);
     const footprints = [];
-    for (const name of (state.footprintNames ?? []).slice(0, 50)) {
+    for (const name of withCells
+      ? (state.footprintNames ?? []).slice(0, 50)
+      : []) {
       const index = state.photos.findIndex((p) => p.name === name);
       if (index < 0) continue;
       for (const key of footprintMask(state, index))
@@ -132,7 +168,7 @@ export async function createCoverageLayer({
         });
     }
     if (footprints.length)
-      make('shapes', 'photo-coverage-footprints', {
+      make('shapes', IDs.footprints, {
         blend: 'translucent',
       }).set(footprints);
     const projected = [],
@@ -201,14 +237,9 @@ export async function createCoverageLayer({
         outlineWidth: 1,
         meta: { type: 'photo', name: p.name, placed: false },
       });
-    if (points.length) make('points', 'photo-coverage-cameras').set(points);
-    if (lines.length) make('lines', 'photo-coverage-directions').set(lines);
-    const ours = new Set([
-      'photo-coverage-cells',
-      'photo-coverage-footprints',
-      'photo-coverage-cameras',
-      'photo-coverage-directions',
-    ]);
+    if (points.length) make('points', IDs.cameras).set(points);
+    if (lines.length) make('lines', IDs.directions).set(lines);
+    const ours = new Set(Object.values(IDs));
     offClick = input.onClick((event) => {
       const hit = event?.drawHit;
       if (!hit || !ours.has(hit.set)) return;
@@ -223,6 +254,15 @@ export async function createCoverageLayer({
         onPick({ type: 'photo', name: meta.name });
     });
     return {
+      /** A camera's map height from its model z (as the markers), else NaN. */
+      heightOf(z) {
+        if (terrainHeight === null) return NaN;
+        try {
+          return heightOf(z);
+        } catch {
+          return NaN;
+        }
+      },
       screenPoints() {
         return projected
           .filter((p) => query.isOccluded(p.position) !== true)

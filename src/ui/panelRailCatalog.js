@@ -28,6 +28,8 @@ export const PANEL_RAIL_ITEMS = Object.freeze({
   // Byrd-IT fork cards (byrdit/timeTravel, byrdit/dronePlan).
   'time-travel-panel': { icon: 'history', label: msg('TIME TRAVEL') },
   'map-layers-panel': { icon: 'map', label: msg('MAP LAYERS') },
+  'ranch-maps-panel': { icon: 'landscape', label: msg('RANCH MAPS') },
+  'splat-tools-panel': { icon: 'view_in_ar', label: msg('SPLAT TOOLS') },
   'solunar-panel': { icon: 'dark_mode', label: msg('SOLUNAR') },
   'sky-view-panel': { icon: 'star', label: msg('SKY') },
   'drone-plan-panel': { icon: 'flight', label: msg('DRONE FLIGHT PLAN') },

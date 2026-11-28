@@ -172,6 +172,8 @@ body.mobile-shell #right-context-rail > #recent-imagery-panel,
 body.mobile-shell #right-context-rail > #time-travel-panel,
 body.mobile-shell #right-context-rail > #drone-plan-panel,
 body.mobile-shell #right-context-rail > #map-layers-panel,
+body.mobile-shell #right-context-rail > #ranch-maps-panel,
+body.mobile-shell #right-context-rail > #splat-tools-panel,
 body.mobile-shell #right-context-rail > #solunar-panel,
 body.mobile-shell #right-context-rail > #sky-view-panel {
   display: none;
@@ -216,6 +218,12 @@ body.mobile-shell[data-mobile-sheet='context']
   > #map-layers-panel:not([hidden]),
 body.mobile-shell[data-mobile-sheet='context']
   #right-context-rail
+  > #ranch-maps-panel:not([hidden]),
+body.mobile-shell[data-mobile-sheet='context']
+  #right-context-rail
+  > #splat-tools-panel:not([hidden]),
+body.mobile-shell[data-mobile-sheet='context']
+  #right-context-rail
   > #solunar-panel:not([hidden]),
 body.mobile-shell[data-mobile-sheet='context']
   #right-context-rail
@@ -248,6 +256,12 @@ body.mobile-shell[data-mobile-sheet='context']
 body.mobile-shell[data-mobile-sheet='context']
   #right-context-rail
   > #map-layers-panel:not([hidden]),
+body.mobile-shell[data-mobile-sheet='context']
+  #right-context-rail
+  > #ranch-maps-panel:not([hidden]),
+body.mobile-shell[data-mobile-sheet='context']
+  #right-context-rail
+  > #splat-tools-panel:not([hidden]),
 body.mobile-shell[data-mobile-sheet='context']
   #right-context-rail
   > #solunar-panel:not([hidden]),

@@ -10,6 +10,7 @@ import { createVectorOverlayProvider } from './overlaysVector.js';
 // Namespace import so phone-mode wiring keeps working whether or not this
 // build already carries the odm3d phone-mode methods (they land together).
 import * as odm3d from './odm3d.js';
+import { SPLAT_DETAIL_FACTORS } from './splatDetail.js';
 
 export { normalizeOverlays } from './overlaysConfig.js';
 
@@ -113,6 +114,8 @@ export function attachOverlays({
           entry.kind === '3d' && entry.model.splat !== true
             ? entry.model.canopyDefaultFt
             : null,
+        // Splat rows only: detail factor (1 = the layer's own budget).
+        detail: 1,
       },
     ]),
   );
@@ -164,6 +167,7 @@ export function attachOverlays({
       model.setPhoneMode?.(phoneMode);
       model.setOpacity(s.opacity);
       model.setCut(s.canopyFt);
+      if (entry.model.splat === true) model.setDetail?.(s.detail);
       // Loading is async; the panel re-reads the status when it is done.
       Promise.resolve(model.load()).then(() => {
         if (!detached) evaluate();
@@ -172,6 +176,7 @@ export function attachOverlays({
     model.setOpacity(s.opacity);
     model.setCut(s.canopyFt);
     model.setPhoneMode?.(phoneMode);
+    if (entry.model.splat === true) model.setDetail?.(s.detail);
   }
 
   function syncLayers() {
@@ -252,6 +257,9 @@ export function attachOverlays({
             canopyOptionsFt: entry.model.canopyOptionsFt,
             // Splat rows hide the canopy and opacity controls.
             splat: entry.model.splat === true,
+            ...(entry.model.splat === true
+              ? { detail: state.get(entry.id).detail }
+              : {}),
             phoneMode,
             status: models.get(entry.id)?.status ?? 'idle',
             alignedM: models.get(entry.id)?.alignedM ?? 0,
@@ -348,6 +356,22 @@ export function attachOverlays({
       evaluate();
       return true;
     },
+    /** Splat rows: detail factor 0.5, 1, 2 or 4 (budget = default / it). */
+    setDetail(id, factor) {
+      const s = state.get(id);
+      const entry = order.find((e) => e.id === id);
+      const f = Number(factor);
+      if (
+        !s ||
+        entry?.kind !== '3d' ||
+        entry.model.splat !== true ||
+        !SPLAT_DETAIL_FACTORS.includes(f)
+      )
+        return false;
+      s.detail = f;
+      evaluate();
+      return true;
+    },
     /** Phone cache for every 3D build; both directions re-apply at once. */
     setPhoneMode(on) {
       const entry = order.find((e) => e.kind === '3d');
@@ -413,6 +437,7 @@ export function attachOverlays({
       onOpacity: (id, value) => api.setOpacity(id, value),
       onMove: (id, direction) => api.moveLayer(id, direction),
       onCanopy: (id, feet) => api.setCanopy(id, feet),
+      onDetail: (id, factor) => api.setDetail(id, factor),
       onPhone: (id, on) => api.setPhoneMode(on),
       onFlyTo: (id) => api.flyTo(id),
     });

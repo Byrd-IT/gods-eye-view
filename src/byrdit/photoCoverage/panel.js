@@ -1,9 +1,31 @@
-import { createCoverageStore } from './store.js';
+import { createCoverageStore, isModelId } from './store.js';
 import { createCoverageLayer } from './layer.js';
 import { photosForCell, coverageCounts } from './coverageCore.js';
 import { rankGaps } from './gaps.js';
 import { modelLatLon } from './coordinates.js';
 import { beginScreenSelection } from './screenSelection.js';
+import { t, tn } from '../../i18n/index.js';
+import {
+  flightOrder,
+  navPosition,
+  navigable,
+  sameAreaChain,
+  stepIndex,
+} from './photoNav.js';
+import { photoCameraPose } from './photoPose.js';
+import { createPhotoView } from './photoView.js';
+import {
+  CAPTURE_SOURCE,
+  registerCaptureDescriber,
+} from '../viewCapture/describers.js';
+
+const THUMB = /^thumbs\/[A-Za-z0-9][A-Za-z0-9._-]{0,150}\.jpg$/;
+/** The photo's thumbnail through the coverage proxy, or '' for a bad path. */
+function thumbUrl(model, photo) {
+  return typeof photo?.thumb === 'string' && THUMB.test(photo.thumb)
+    ? `/api/byrdit/coverage/${model}/${photo.thumb}`
+    : '';
+}
 
 /** Coverage dates arrive as ISO (2026-11-17) or compact (20261117). */
 function compactDate(value) {
@@ -21,6 +43,11 @@ function photoNumber(photo, keys) {
   return NaN;
 }
 
+/** The model id shape the store accepts (the server checks membership). */
+const MODEL_ID = /^[a-z0-9][a-z0-9_-]{0,40}$/;
+/** How many coverage panels this page has attached, for capture sources. */
+let coverageCaptures = 0;
+
 /** Small Map Layers card section. No request is made until explicitly enabled. */
 export function attachCoveragePanel({
   viewer,
@@ -29,20 +56,51 @@ export function attachCoveragePanel({
   fetchImpl = globalThis.fetch,
   createLayer = createCoverageLayer,
   beginSelection = beginScreenSelection,
+  makePhotoView = createPhotoView,
+  tag = '',
+  heading = 'Photo coverage',
+  initialModel = null,
+  initialLabel = '',
+  cameras = true,
+  onLoadError = null,
+  onLoaded = null,
 }) {
-  if (!container || !doc) return () => {};
+  if (!container || !doc)
+    return Object.assign(() => {}, {
+      open() {},
+      close() {},
+      isOpen: () => false,
+      setCameras() {},
+    });
   const store = createCoverageStore({ fetchImpl });
   let layer = null,
     epoch = 0,
     selected = null,
     current = null,
     cancelSelection = null,
-    multi = [];
+    multi = [],
+    photoView = null,
+    // The selected photo: 'overlay' (drawn at its pose) or 'look' (camera
+    // at its pose). Previous / Next keep the mode.
+    viewMode = 'overlay',
+    // Previous / Next order: 'area' (footprint overlap, nearest first) or
+    // 'flight' (shooting order).
+    navMode = 'area',
+    // The same-area walk, kept while the user steps along it so the
+    // position on screen stays put.
+    areaWalk = null,
+    // Cameras drawn with the ground (RANCH MAPS opens ground-only panels).
+    camerasOn = cameras !== false;
+  // The coverage layer's terrain anchor, kept between redraws of one model
+  // so a redraw (a Previous / Next step) needs no terrain request.
+  const terrainCache = new Map();
+  // The last coverage layer's height function (same model), see applyPhotoView.
+  let lastHeightOf = null;
   const section = doc.createElement('section');
   section.className = 'gev-photo-coverage';
-  const heading = doc.createElement('h3');
-  heading.textContent = 'Photo coverage';
-  section.append(heading);
+  const headingEl = doc.createElement('h3');
+  headingEl.textContent = heading;
+  section.append(headingEl);
   function el(tag, label, parent = section) {
     const n = doc.createElement(tag);
     if (label) n.textContent = label;
@@ -55,11 +113,71 @@ export function attachCoveragePanel({
   controls.hidden = true;
   const model = el('select', '', controls);
   model.setAttribute('aria-label', 'Coverage model');
-  for (const id of ['s4_today', 's6_shop800', 'nov16plus']) {
+  const STATIC_MODELS = ['s4_today', 's6_shop800', 'nov16plus'];
+  const staticOptions = new Map();
+  for (const id of STATIC_MODELS) {
     const o = el('option', id, model);
     o.value = id;
+    staticOptions.set(id, o);
   }
-  model.value = 's4_today';
+  // A caller may pin the model (RANCH MAPS opens one build's coverage): the
+  // option exists from the start, so a reopen and refreshBuilds both keep it
+  // selected instead of resetting to s4_today. Any other value is ignored.
+  const pinned =
+    isModelId(initialModel) && MODEL_ID.test(initialModel) ? initialModel : '';
+  if (pinned) {
+    const option = staticOptions.get(pinned) ?? el('option', '', model);
+    option.value = pinned;
+    if (initialLabel) option.textContent = initialLabel;
+    else if (!option.textContent) option.textContent = pinned;
+  }
+  model.value = pinned || 's4_today';
+  // A pinned instance belongs to one map row (RANCH MAPS): the row owns the
+  // choice of map, so the picker is hidden rather than left to drift away
+  // from the row that opened it.
+  model.hidden = Boolean(pinned);
+  const buildGroup = doc.createElement('optgroup');
+  buildGroup.label = t('COLMAP map builds');
+  let listEpoch = 0;
+  async function refreshBuilds() {
+    const g = ++listEpoch;
+    let builds;
+    try {
+      builds = await store.listBuilds();
+    } catch {
+      // The list could not be read: drop builds shown from an earlier open, so
+      // no stale build stays selectable; the built-in models are untouched.
+      builds = [];
+    }
+    if (g !== listEpoch || controls.hidden) return;
+    const previous = model.value;
+    buildGroup.remove();
+    buildGroup.replaceChildren();
+    for (const b of builds) {
+      // A pinned model already has its own option above the group.
+      if (b.id === pinned) continue;
+      const o = el('option', '', buildGroup);
+      o.value = b.id;
+      o.textContent = tn(
+        b.photos,
+        '{label} ({count} photo)',
+        '{label} ({count} photos)',
+        { label: b.label },
+      );
+    }
+    if (buildGroup.children.length) model.append(buildGroup);
+    const ids = new Set([
+      ...STATIC_MODELS,
+      ...(pinned ? [pinned] : []),
+      ...builds.map((b) => b.id),
+    ]);
+    if (ids.has(previous)) {
+      model.value = previous;
+    } else {
+      model.value = 's4_today';
+      load();
+    }
+  }
   const filterDate = el('input', '', controls);
   filterDate.type = 'date';
   filterDate.value = '';
@@ -92,36 +210,71 @@ export function attachCoveragePanel({
   );
   const undo = el('button', 'Undo', controls);
   undo.type = 'button';
-  const selectBox = el('button', 'Box select', controls);
+  // Everything only the cameras need: bulk selection, footprints, keep sets
+  // and the per-photo tools. One wrapper, so a ground-only panel (RANCH MAPS'
+  // "Map" switch) can hide them all and keep the status line and the legend.
+  const cameraTools = el('div', '', controls);
+  cameraTools.className = 'gev-photo-camera-tools';
+  cameraTools.hidden = !camerasOn;
+  const selectBox = el('button', 'Box select', cameraTools);
   selectBox.type = 'button';
-  const selectCircle = el('button', 'Circle select', controls);
+  const selectCircle = el('button', 'Circle select', cameraTools);
   selectCircle.type = 'button';
-  const multiStatus = el('span', '0 selected', controls);
+  const multiStatus = el('span', '0 selected', cameraTools);
   const footprintsLabel = el(
     'label',
     ' Show selected footprints (max 50) ',
-    controls,
+    cameraTools,
   );
   const footprints = el('input', '', footprintsLabel);
   footprints.type = 'checkbox';
-  const keepSelected = el('button', 'Keep selected', controls);
+  const keepSelected = el('button', 'Keep selected', cameraTools);
   keepSelected.type = 'button';
-  const discardSelected = el('button', 'Discard selected', controls);
+  const discardSelected = el('button', 'Discard selected', cameraTools);
   discardSelected.type = 'button';
-  const detail = el('div', '', controls);
-  const saveName = el('input', '', controls);
+  const detail = el('div', '', cameraTools);
+  const saveName = el('input', '', cameraTools);
   saveName.placeholder = 'Keep set name';
   saveName.setAttribute('aria-label', 'Keep set name');
-  const save = el('button', 'Save keep set', controls);
+  const save = el('button', 'Save keep set', cameraTools);
   save.type = 'button';
-  const sets = el('select', '', controls);
+  const sets = el('select', '', cameraTools);
   sets.setAttribute('aria-label', 'Saved keep sets');
-  const restore = el('button', 'Load keep set', controls);
+  const restore = el('button', 'Load keep set', cameraTools);
   restore.type = 'button';
   const gaps = el('div', '', controls);
   container.append(section);
   function report(message) {
     status.textContent = message;
+  }
+  /**
+   * Tell the owning card (RANCH MAPS) that this map could not be loaded or
+   * drawn, and why, in words it can show in its own status line. A callback
+   * that throws is the caller's problem: it never breaks this panel.
+   * @param {{code: string}} info
+   */
+  function notifyLoadError(info) {
+    try {
+      onLoadError?.(info);
+    } catch {
+      // A broken callback must not take the panel down with it.
+    }
+  }
+  /** Tell the owning card the map loaded and drew, so a failure note goes. */
+  function notifyLoaded() {
+    try {
+      onLoaded?.();
+    } catch {
+      // Same: a broken callback stops at the callback.
+    }
+  }
+  /** This panel's own status text for a load the store refused. */
+  function loadErrorText(error) {
+    if (error?.code === 'nas-missing')
+      return t('Map data is not on the NAS yet');
+    if (error?.code === 'nas-unreachable')
+      return t('Map storage is not reachable');
+    return 'Coverage data is unavailable';
   }
   async function refreshSets() {
     const modelId = store.snapshot()?.model;
@@ -132,6 +285,153 @@ export function attachCoveragePanel({
     for (const row of rows) {
       const o = el('option', String(row.name ?? row.file), sets);
       o.value = row.file;
+    }
+  }
+  /** The filters that decide which photos show, as one comparable key. */
+  function filterKey(s) {
+    return [
+      s.model,
+      filterDate.value,
+      minHeight.value,
+      maxHeight.value,
+      minPitch.value,
+      maxPitch.value,
+      flagged.checked,
+    ].join('|');
+  }
+  /** Previous / Next order through the photos on show, for photo `index`. */
+  function navList(s, index) {
+    const shown = s.visibleNames;
+    if (navMode === 'flight')
+      return flightOrder(s.photos, index).filter((i) =>
+        shown.has(s.photos[i].name),
+      );
+    // Same area: keep the walk while the photo is on it, so stepping back
+    // and forth keeps one order and one count; start a new walk from any
+    // photo that is not on it.
+    const key = filterKey(s);
+    if (
+      !areaWalk ||
+      areaWalk.key !== key ||
+      areaWalk.photos !== s.photos ||
+      !areaWalk.list.includes(index)
+    )
+      areaWalk = {
+        key,
+        photos: s.photos,
+        list: sameAreaChain(s.photos, index, {
+          eligible: (q) => shown.has(q.name),
+        }).list,
+      };
+    return areaWalk.list;
+  }
+  function go(dir) {
+    const s = current;
+    if (!s || selected?.type !== 'photo') return;
+    const index = s.photos.findIndex((x) => x.name === selected.name);
+    const target = stepIndex(navList(s, index), index, dir);
+    if (target === null) return;
+    selected = { type: 'photo', name: s.photos[target].name };
+    multi = [];
+    multiStatus.textContent = '0 selected';
+    // Same model and terrain: put the photo (and, looking through, the
+    // camera) at the new pose now, not after the layer is redrawn.
+    applyPhotoView();
+    update(store.snapshot());
+  }
+  /** Overlay / Look through toggle, Previous / Next, order and position. */
+  function photoTools(s, p) {
+    const index = s.photos.indexOf(p);
+    const box = el('div', '', detail);
+    box.className = 'gev-photo-nav';
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', t('Photo view'));
+    const look = el('button', '', box);
+    look.type = 'button';
+    look.className = 'gev-photo-look';
+    function paintLook() {
+      const on = viewMode === 'look';
+      look.textContent = on ? t('Look through') : t('Overlay');
+      look.setAttribute('aria-pressed', String(on));
+      look.title = on
+        ? t('Look through: the camera is at this photo. Tap to put it back')
+        : t(
+            'Overlay: the photo is drawn where it was taken. Tap to look through it',
+          );
+    }
+    paintLook();
+    look.onclick = () => {
+      viewMode = viewMode === 'look' ? 'overlay' : 'look';
+      paintLook();
+      applyPhotoView();
+    };
+    const list = navList(s, index);
+    const at = navPosition(list, index);
+    const prev = el('button', t('Previous camera'), box);
+    prev.type = 'button';
+    prev.className = 'gev-photo-prev';
+    prev.disabled = !at.canPrev;
+    prev.onclick = () => go(-1);
+    const next = el('button', t('Next camera'), box);
+    next.type = 'button';
+    next.className = 'gev-photo-next';
+    next.disabled = !at.canNext;
+    next.onclick = () => go(1);
+    const order = el('select', '', box);
+    order.className = 'gev-photo-order';
+    order.setAttribute('aria-label', t('Previous and next order'));
+    for (const [value, label] of [
+      ['area', t('Same area')],
+      ['flight', t('Flight path')],
+    ]) {
+      const o = el('option', label, order);
+      o.value = value;
+    }
+    order.value = navMode;
+    order.onchange = () => {
+      navMode = order.value === 'flight' ? 'flight' : 'area';
+      areaWalk = null;
+      showDetail(current);
+    };
+    const where = el(
+      'div',
+      t('{name}: {position} of {total}', {
+        name: p.name,
+        position: at.position,
+        total: at.total,
+      }),
+      box,
+    );
+    where.className = 'gev-photo-position';
+    where.setAttribute('role', 'status');
+  }
+  /** Draw the selected photo in the current mode, or nothing (camera back). */
+  function applyPhotoView() {
+    const s = current;
+    const p =
+      s && selected?.type === 'photo'
+        ? s.photos.find((x) => x.name === selected.name)
+        : null;
+    const image = p ? thumbUrl(s.model, p) : '';
+    // While the layer is being redrawn (layer null) the last one's heights
+    // still hold for this model, so look-through is not dropped mid-step.
+    if (layer?.heightOf) lastHeightOf = layer.heightOf.bind(layer);
+    const heightOf = lastHeightOf;
+    const pose =
+      p && image && navigable(p) && heightOf
+        ? photoCameraPose(p, heightOf(p.z))
+        : null;
+    if (!pose) {
+      if (!p) viewMode = 'overlay';
+      photoView?.clear();
+      return;
+    }
+    try {
+      photoView ??= makePhotoView({ viewer, tag });
+      photoView.show({ pose, image, mode: viewMode });
+    } catch {
+      photoView?.clear();
+      report(t('Photo view is unavailable'));
     }
   }
   function showDetail(s) {
@@ -145,11 +445,9 @@ export function attachCoveragePanel({
       img.alt = `Thumbnail: ${p.name}`;
       img.loading = 'lazy';
       img.style.maxWidth = '100%';
-      if (
-        typeof p.thumb === 'string' &&
-        /^thumbs\/[A-Za-z0-9][A-Za-z0-9._-]{0,150}\.jpg$/.test(p.thumb)
-      )
-        img.src = `/api/byrdit/coverage/${s.model}/${p.thumb}`;
+      const thumb = thumbUrl(s.model, p);
+      if (thumb) img.src = thumb;
+      if (navigable(p) && thumb) photoTools(s, p);
       // Keep/Discard are server-backed and the service only knows placed
       // photos, so an unplaced photo's detail is read-only.
       if (!p.placed) el('div', 'not placed in this model', detail);
@@ -274,7 +572,7 @@ export function attachCoveragePanel({
     );
   }
   async function update(s) {
-    if (!s) return;
+    if (!s) return false;
     const shown = visibleNames(s),
       selectable = selectableNames(s);
     multi = multi.filter((n) => shown.has(n) && selectable.has(n));
@@ -309,6 +607,9 @@ export function attachCoveragePanel({
       const next = await createLayer({
         viewer,
         state: s,
+        terrainCache,
+        tag,
+        show: { cells: true, cameras: camerasOn },
         onPick: (p) => {
           selected = p;
           multi = [];
@@ -318,22 +619,42 @@ export function attachCoveragePanel({
       });
       if (g !== epoch) {
         next.destroy();
-        return;
+        return false;
       }
       layer = next;
+      applyPhotoView();
       report(
         `${s.photos.length} photos; ${s.discarded.size} discarded${s.footprintNames.length > 50 ? '; first 50 footprints shown' : ''}`,
       );
+      // Every successful draw (the first one and any later redraw) clears a
+      // failure note the owning card shows, so success and failure stay paired.
+      notifyLoaded();
+      return true;
     } catch (error) {
-      if (g === epoch)
+      if (g === epoch) {
+        photoView?.clear();
+        const terrain = error?.message === 'Terrain height unavailable';
         report(
-          error?.message === 'Terrain height unavailable'
+          terrain
             ? 'Terrain heights unavailable; enable a terrain source and reopen coverage'
             : 'Coverage map is unavailable',
         );
+        notifyLoadError({ code: terrain ? 'terrain' : 'draw' });
+      }
+      return false;
     }
   }
+  /** Photo drawn away, camera back, modes reset (new model or closed). */
+  function resetPhotoView() {
+    photoView?.clear();
+    viewMode = 'overlay';
+    areaWalk = null;
+    // A new model (or a reopen) asks the terrain again.
+    terrainCache.clear();
+    lastHeightOf = null;
+  }
   async function load() {
+    resetPhotoView();
     selected = null;
     multi = [];
     multiStatus.textContent = '0 selected';
@@ -346,37 +667,75 @@ export function attachCoveragePanel({
     try {
       const s = await store.load(model.value);
       if (g !== epoch || !s) return;
-      await update(s);
-      if (store.snapshot()?.model === s.model) {
+      // update() tells the card itself: onLoaded after a draw, onLoadError
+      // ('draw' / 'terrain') when the draw failed. A failed draw keeps its own
+      // status text: the keep sets are not asked for (that could overwrite it).
+      const drew = await update(s);
+      if (drew && store.snapshot()?.model === s.model) {
         try {
           await refreshSets();
         } catch {
           report('Keep sets are unavailable');
         }
       }
-    } catch {
-      if (g === epoch) report('Coverage data is unavailable');
+    } catch (error) {
+      if (g !== epoch) return;
+      report(loadErrorText(error));
+      notifyLoadError({ code: error?.code ?? 'unavailable' });
     }
   }
+  /** What clicking "Show photo coverage" does: no-op when already open. */
+  function open() {
+    if (!controls.hidden) return;
+    controls.hidden = false;
+    toggle.textContent = 'Hide photo coverage';
+    load();
+    refreshBuilds();
+  }
+  /** What clicking "Hide photo coverage" does: no-op when already closed. */
+  function close() {
+    if (controls.hidden) return;
+    controls.hidden = true;
+    toggle.textContent = 'Show photo coverage';
+    listEpoch++;
+    epoch++;
+    resetPhotoView();
+    store.clear();
+    cancelSelection?.();
+    cancelSelection = null;
+    layer?.destroy();
+    layer = null;
+    selected = null;
+    multi = [];
+    current = null;
+  }
   toggle.onclick = () => {
-    if (controls.hidden) {
-      controls.hidden = false;
-      toggle.textContent = 'Hide photo coverage';
-      load();
-    } else {
-      controls.hidden = true;
-      toggle.textContent = 'Show photo coverage';
-      epoch++;
-      store.clear();
+    if (controls.hidden) open();
+    else close();
+  };
+  /**
+   * Draw the cameras with the ground (on) or the ground only (off). Off also
+   * drops the photo view, the selection and the camera tools; the status
+   * line and the ground legend stay. While closed it only remembers.
+   */
+  function setCameras(on) {
+    const next = on !== false;
+    if (next === camerasOn) return;
+    camerasOn = next;
+    cameraTools.hidden = !camerasOn;
+    if (!camerasOn) {
+      resetPhotoView();
       cancelSelection?.();
       cancelSelection = null;
-      layer?.destroy();
-      layer = null;
       selected = null;
       multi = [];
-      current = null;
+      multiStatus.textContent = '0 selected';
+      showDetail(current);
     }
-  };
+    if (controls.hidden) return;
+    const s = store.snapshot();
+    if (s) update(s);
+  }
   model.onchange = load;
   undo.onclick = () => update(store.undo());
   for (const input of [
@@ -434,11 +793,87 @@ export function attachCoveragePanel({
       report('Keep set could not be loaded');
     }
   };
-  return () => {
+  // ------------------------------------------------------------ capture ----
+  /**
+   * What this instance has on screen, for the view capture: the selection it
+   * carries (one photo, one cell, or a box/circle set) and the model it is on.
+   * Nothing selected, or a closed panel, describes nothing.
+   * @returns {object|object[]|null}
+   */
+  function describeCoverage() {
+    // A closed panel is in the DOM but not on the screen.
+    if (controls.hidden) return null;
+    const modelId =
+      typeof current?.model === 'string' && current.model
+        ? current.model
+        : String(model.value ?? '');
+    const ofModel = modelId ? ` · model ${modelId}` : '';
+    if (multi.length)
+      return {
+        title: 'Selected photos',
+        text: `${multi.length} photos selected${ofModel}`,
+      };
+    if (selected?.type === 'photo')
+      return {
+        title: 'Selected photo',
+        text: `${selected.name} (${viewMode})${ofModel}`,
+      };
+    if (selected?.type === 'cell') {
+      const cells = current?.cells;
+      const index = Array.isArray(cells?.k)
+        ? cells.k.indexOf(selected.key)
+        : -1;
+      const seen =
+        index < 0
+          ? null
+          : photosForCell(
+              cells,
+              current.photos,
+              index,
+              current.discarded,
+              visibleNames(current),
+            ).length;
+      return {
+        title: 'Selected cell',
+        text: `coverage cell ${selected.key}${
+          seen === null
+            ? ''
+            : seen === 1
+              ? ' · 1 photo sees this cell'
+              : ` · ${seen} photos see this cell`
+        }${ofModel}`,
+      };
+    }
+    return null;
+  }
+
+  // Two coverage panels can be attached at once (SPLAT TOOLS and the one
+  // RANCH MAPS opens), so each registers under its own source.
+  coverageCaptures += 1;
+  const captureTag =
+    typeof tag === 'string'
+      ? tag.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '')
+      : '';
+  const unregisterCapture = registerCaptureDescriber(
+    `${CAPTURE_SOURCE.photoCoverage}${captureTag ? `-${captureTag}` : ''}-${coverageCaptures}`,
+    describeCoverage,
+  );
+
+  const detach = () => {
     epoch++;
+    unregisterCapture();
     store.clear();
     cancelSelection?.();
     layer?.destroy();
+    photoView?.destroy();
+    photoView = null;
     section.remove();
   };
+  // The caller keeps a detach function; the panel's controls ride on it.
+  return Object.assign(detach, {
+    open,
+    close,
+    isOpen: () => !controls.hidden,
+    setCameras,
+  });
 }

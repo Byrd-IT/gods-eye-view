@@ -3,8 +3,8 @@
 // Browser routes, all behind the same trusted-proxy identity the plan library
 // uses (`libraryIdentity`: X-GEV-User only from a GEV_TRUSTED_PROXIES peer):
 //
-//   GET  /api/byrdit/coverage                 static model list
-//   GET  /api/byrdit/coverage/models          static model list
+//   GET  /api/byrdit/coverage                 static model list + builds
+//   GET  /api/byrdit/coverage/models          static model list + builds
 //   GET  /api/byrdit/coverage/:model/model.json
 //   GET  /api/byrdit/coverage/:model/photos.json
 //   GET  /api/byrdit/coverage/:model/cells.json
@@ -29,11 +29,58 @@
 // The upstream denies cov/index.json, so the list is local and explicit:
 // s4_today, s6_shop800, nov16plus. `state: 'configured'` says only that this
 // proxy knows the model; it is not a claim about upstream health.
+//
+// Discovered COLMAP map builds (ids cm_sN_<10 hex>) come from a manifest file,
+// ~/gev-data/coverage-builds.json by default, or the path in the
+// GEV_COVERAGE_BUILDS_FILE env var. Only ids listed in a valid manifest are
+// proxied; a missing, oversize or malformed manifest means no builds. The
+// manifest path and content are never echoed into a response or log.
+//
+// Splat cameras come from a second manifest, ~/gev-data/splat-cameras.json by
+// default or the path in GEV_SPLAT_CAMERAS_FILE. It maps a splat overlay layer
+// (id shape `odm-...`) to the coverage model that holds that splat's cameras.
+// It is listed as `splats` beside `models`/`builds`, and a model it lists is
+// proxied exactly like a build. Same rules: a missing, oversize or malformed
+// manifest means no splats, and its path/content never reach a response or a
+// log. `splats` is omitted from the list body when there are none, so the
+// pre-splat body shape is unchanged for callers that have no manifest.
+//
+// The same splat cameras manifest may carry an optional `ranch_maps` block:
+// the published ranch map versions with `current` naming one of them. It is
+// listed as `ranchMaps: {current, versions}` only when a valid block exists,
+// and its `build` links never widen the proxy allowlist.
+//
+// NAS source (default). The overlays are published to the NAS by a separate
+// publisher, so the assets are read off the mount instead of proxied:
+//
+//   GEV_COVERAGE_NAS_ROOT  /mnt/byrd_it_public_share/map_builds by default
+//   GEV_COVERAGE_SOURCE    `nas` (default, and any unknown value),
+//                          `nas-then-proxy` (NAS first, old proxy when the
+//                          overlay is not on the NAS or the NAS is down),
+//                          `proxy` (the old behaviour only)
+//
+// An overlay folder is
+// `<root>/byrd_ranch/<version>/cov/<model>` or `<root>/_coverage/<model>`.
+// The first shape comes from the validated `nas` value a builds manifest row
+// may carry (never from a request); `_coverage/<model>` is the fixed fallback
+// for every other model. A folder is served only when it holds the
+// publisher's `cov-publish.json` stamp, so a half-copied overlay is missing,
+// not broken. In NAS mode the credential file is never read and no request
+// leaves the host. The browser body is unchanged: `nas` is never listed.
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { readResponseBytesCapped } from '../../providers/common/http.js';
 import { admitsStateChange } from '../planLibrary/api.js';
 import { libraryIdentity } from '../planLibrary/identity.js';
+import {
+  COVERAGE_NAS_ROOT_ENV,
+  DEFAULT_COVERAGE_NAS_ROOT,
+  coverageSource,
+  createNasReader,
+  isCoverageNasRel,
+} from './nasStore.js';
 
 export const COVERAGE_API_PREFIX = '/api/byrdit/coverage';
 /** The one private origin this proxy may reach. Never configurable. */
@@ -50,6 +97,346 @@ export const COVERAGE_MODEL_IDS = Object.freeze([
 export const COVERAGE_MODELS = Object.freeze(
   COVERAGE_MODEL_IDS.map((id) => Object.freeze({ id, state: 'configured' })),
 );
+
+export const COVERAGE_BUILDS_ENV = 'GEV_COVERAGE_BUILDS_FILE';
+export const COVERAGE_BUILD_ID = /^cm_s[0-9]{1,2}_[0-9a-f]{10}$/;
+export const COVERAGE_BUILDS_MAX_BYTES = 1024 * 1024;
+export const COVERAGE_BUILDS_MAX = 500;
+const BUILD_HOST = /^S[0-9]{1,2}$/;
+const BUILD_TIME = /^\d{4}-\d{2}-\d{2}T[0-9:.+Z-]{0,30}$/;
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u001F\u007F]/;
+
+function validBuild(b) {
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return null;
+  const int = (v, lo, hi) => Number.isSafeInteger(v) && v >= lo && v <= hi;
+  if (typeof b.id !== 'string' || !COVERAGE_BUILD_ID.test(b.id)) return null;
+  if (
+    typeof b.label !== 'string' ||
+    b.label.length < 1 ||
+    b.label.length > 160 ||
+    CONTROL.test(b.label)
+  )
+    return null;
+  if (typeof b.host !== 'string' || !BUILD_HOST.test(b.host)) return null;
+  if (!int(b.photos, 0, 10_000_000) || !int(b.placed, 0, 10_000_000))
+    return null;
+  if (b.placed > b.photos) return null;
+  for (const k of ['finished', 'built_at'])
+    if (typeof b[k] !== 'string' || !BUILD_TIME.test(b[k])) return null;
+  if (!int(b.parts, 1, 64)) return null;
+  // The NAS overlay path is optional: a row without one (or with a value that
+  // is not exactly this id's published shape) is still listed and simply falls
+  // to `_coverage/<id>`. It never reaches the browser.
+  const nas = isCoverageNasRel(b.nas, b.id) ? b.nas : null;
+  return {
+    id: b.id,
+    label: b.label,
+    host: b.host,
+    photos: b.photos,
+    placed: b.placed,
+    finished: b.finished,
+    built_at: b.built_at,
+    parts: b.parts,
+    // Omitted when there is none, so the shape of a pre-NAS row — and every
+    // caller that compares rows — is unchanged.
+    ...(nas ? { nas } : {}),
+  };
+}
+
+/**
+ * Read and validate the builds manifest. Never throws; any problem with the
+ * file means no builds.
+ * @param {string} file
+ * @returns {object[]}
+ */
+export function readCoverageBuilds(file) {
+  try {
+    if (typeof file !== 'string' || !file) return [];
+    const st = statSync(file);
+    if (!st.isFile() || st.size > COVERAGE_BUILDS_MAX_BYTES) return [];
+    const doc = JSON.parse(readFileSync(file, 'utf8'));
+    if (
+      !doc ||
+      doc.schema !== 'gev-coverage-builds/1' ||
+      !Array.isArray(doc.builds)
+    )
+      return [];
+    const out = [];
+    const seen = new Set();
+    for (const raw of doc.builds.slice(0, COVERAGE_BUILDS_MAX)) {
+      const b = validBuild(raw);
+      if (!b || seen.has(b.id)) continue;
+      seen.add(b.id);
+      out.push(b);
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function buildsFileFor(env) {
+  const v = env?.[COVERAGE_BUILDS_ENV];
+  return typeof v === 'string' && v
+    ? v
+    : path.join(os.homedir(), 'gev-data', 'coverage-builds.json');
+}
+
+/** A reader that re-parses only when the file's mtime or size changes. */
+function cachedBuildsReader(env) {
+  let key = null;
+  let value = [];
+  return () => {
+    const file = buildsFileFor(env);
+    let k;
+    try {
+      const st = statSync(file);
+      k = `${file}|${st.mtimeMs}|${st.size}`;
+    } catch {
+      key = null;
+      value = [];
+      return value;
+    }
+    if (k !== key) {
+      value = readCoverageBuilds(file);
+      key = k;
+    }
+    return value;
+  };
+}
+
+// ---- splat cameras (splat overlay layer -> coverage model) ----
+
+export const COVERAGE_SPLATS_ENV = 'GEV_SPLAT_CAMERAS_FILE';
+/** Same shape as the upstream S3 server's COV_ID_RE. */
+export const SPLAT_CAMERA_MODEL_ID = /^[a-z0-9][a-z0-9_-]{0,40}$/;
+/** A splat overlay layer id, e.g. `odm-sp-t2-w9o00-10k`. */
+export const SPLAT_LAYER_ID = /^odm-[a-z0-9][a-z0-9-]{0,100}$/;
+export const COVERAGE_SPLATS_MAX_BYTES = 1024 * 1024;
+export const COVERAGE_SPLATS_MAX = 2000;
+const SPLAT_SCHEMA = 'gev-splat-cameras/1';
+
+function validSplat(s) {
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return null;
+  const int = (v, lo, hi) => Number.isSafeInteger(v) && v >= lo && v <= hi;
+  if (typeof s.layer !== 'string' || !SPLAT_LAYER_ID.test(s.layer)) return null;
+  if (typeof s.model !== 'string' || !SPLAT_CAMERA_MODEL_ID.test(s.model))
+    return null;
+  if (
+    typeof s.label !== 'string' ||
+    s.label.length < 1 ||
+    s.label.length > 160 ||
+    CONTROL.test(s.label)
+  )
+    return null;
+  if (!int(s.photos, 0, 10_000_000)) return null;
+  return { layer: s.layer, model: s.model, label: s.label, photos: s.photos };
+}
+
+/**
+ * Read and validate the splat cameras manifest. Never throws; any problem with
+ * the file means no splats. An invalid row is dropped on its own, and a
+ * duplicated `layer` keeps the first row.
+ * @param {string} file
+ * @returns {{layer: string, model: string, label: string, photos: number}[]}
+ */
+export function readSplatCameras(file) {
+  try {
+    if (typeof file !== 'string' || !file) return [];
+    const st = statSync(file);
+    if (!st.isFile() || st.size > COVERAGE_SPLATS_MAX_BYTES) return [];
+    const doc = JSON.parse(readFileSync(file, 'utf8'));
+    if (
+      !doc ||
+      doc.schema !== SPLAT_SCHEMA ||
+      !Array.isArray(doc.layers)
+    )
+      return [];
+    const out = [];
+    const seen = new Set();
+    for (const raw of doc.layers.slice(0, COVERAGE_SPLATS_MAX)) {
+      const s = validSplat(raw);
+      if (!s || seen.has(s.layer)) continue;
+      seen.add(s.layer);
+      out.push(s);
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function splatCamerasFileFor(env) {
+  const v = env?.[COVERAGE_SPLATS_ENV];
+  return typeof v === 'string' && v
+    ? v
+    : path.join(os.homedir(), 'gev-data', 'splat-cameras.json');
+}
+
+/** A reader that re-parses only when the file's mtime or size changes. */
+function cachedSplatsReader(env) {
+  let key = null;
+  let value = [];
+  return () => {
+    const file = splatCamerasFileFor(env);
+    let k;
+    try {
+      const st = statSync(file);
+      k = `${file}|${st.mtimeMs}|${st.size}`;
+    } catch {
+      key = null;
+      value = [];
+      return value;
+    }
+    if (k !== key) {
+      value = readSplatCameras(file);
+      key = k;
+    }
+    return value;
+  };
+}
+
+// ---- ranch maps (published map builds, CURRENT first) ----
+
+/**
+ * A published ranch map version name, e.g. `ranch-grow-1126-044413-b9a88a`.
+ * `parent` uses the same shape.
+ */
+export const RANCH_VERSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
+export const COVERAGE_RANCH_MAPS_MAX = 200;
+const RANCH_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const RANCH_DAYS_MAX = 1_000_000;
+
+function validDateString(value) {
+  return typeof value === 'string' && RANCH_DATE.test(value);
+}
+
+function validPublished(value) {
+  return (
+    typeof value === 'string' &&
+    value.length <= 40 &&
+    !Number.isNaN(Date.parse(value))
+  );
+}
+
+/**
+ * One ranch map version row. An invalid `parent` degrades to null (the row is
+ * still useful); an invalid `version` drops the row.
+ * @param {unknown} raw
+ */
+function validRanchVersion(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const int = (v, lo, hi) => Number.isSafeInteger(v) && v >= lo && v <= hi;
+  if (typeof raw.version !== 'string' || !RANCH_VERSION_ID.test(raw.version))
+    return null;
+  if (typeof raw.current !== 'boolean') return null;
+  if (!int(raw.photos, 0, 10_000_000)) return null;
+  const parent =
+    typeof raw.parent === 'string' && RANCH_VERSION_ID.test(raw.parent)
+      ? raw.parent
+      : null;
+  let published = null;
+  if (raw.published !== null && raw.published !== undefined) {
+    if (!validPublished(raw.published)) return null;
+    published = raw.published;
+  }
+  const capture = (value) => {
+    if (value === null || value === undefined) return null;
+    return validDateString(value) ? value : undefined;
+  };
+  const first = capture(raw.capture_first);
+  const last = capture(raw.capture_last);
+  if (first === undefined || last === undefined) return null;
+  if (!int(raw.capture_days, 0, RANCH_DAYS_MAX)) return null;
+  const build =
+    typeof raw.build === 'string' && COVERAGE_BUILD_ID.test(raw.build)
+      ? raw.build
+      : null;
+  return {
+    version: raw.version,
+    current: raw.current,
+    photos: raw.photos,
+    parent,
+    published,
+    capture_first: first,
+    capture_last: last,
+    capture_days: raw.capture_days,
+    build,
+  };
+}
+
+/**
+ * Read the published ranch map versions from the splat cameras manifest's
+ * optional `ranch_maps` key. Never throws; a missing file, a foreign schema or
+ * no valid row means null, so a `/models` body without ranch maps is exactly
+ * the pre-ranch one. Only the FIRST row flagged `current` can be current, and
+ * only when the document's `current` names it; otherwise `current` is null.
+ * A `build` listed here does NOT widen the proxy allowlist.
+ * @param {string} file
+ * @returns {{current: string|null, versions: object[]} | null}
+ */
+export function readRanchMaps(file) {
+  try {
+    if (typeof file !== 'string' || !file) return null;
+    const st = statSync(file);
+    if (!st.isFile() || st.size > COVERAGE_SPLATS_MAX_BYTES) return null;
+    const doc = JSON.parse(readFileSync(file, 'utf8'));
+    if (!doc || doc.schema !== SPLAT_SCHEMA) return null;
+    const block = doc.ranch_maps;
+    if (!block || typeof block !== 'object' || Array.isArray(block)) return null;
+    if (!Array.isArray(block.versions)) return null;
+    const rows = [];
+    const seen = new Set();
+    for (const raw of block.versions.slice(0, COVERAGE_RANCH_MAPS_MAX)) {
+      const row = validRanchVersion(raw);
+      if (!row || seen.has(row.version)) continue;
+      seen.add(row.version);
+      rows.push(row);
+    }
+    if (!rows.length) return null;
+    let current =
+      typeof block.current === 'string' && RANCH_VERSION_ID.test(block.current)
+        ? block.current
+        : null;
+    let claimed = false;
+    for (const row of rows) {
+      if (!row.current) continue;
+      if (!claimed && current !== null && row.version === current) {
+        claimed = true;
+        continue;
+      }
+      row.current = false;
+    }
+    if (!claimed) current = null;
+    return { current, versions: rows };
+  } catch {
+    return null;
+  }
+}
+
+/** A reader that re-parses only when the file's mtime or size changes. */
+function cachedRanchMapsReader(env) {
+  let key = null;
+  let value = null;
+  return () => {
+    const file = splatCamerasFileFor(env);
+    let k;
+    try {
+      const st = statSync(file);
+      k = `${file}|${st.mtimeMs}|${st.size}`;
+    } catch {
+      key = null;
+      value = null;
+      return value;
+    }
+    if (k !== key) {
+      value = readRanchMaps(file);
+      key = k;
+    }
+    return value;
+  };
+}
 
 /** Upstream fetch deadline. */
 export const COVERAGE_UPSTREAM_TIMEOUT_MS = 15_000;
@@ -109,6 +496,12 @@ const MESSAGES = Object.freeze({
   'upstream-too-large': 'The coverage origin response is too large',
   'upstream-leak': 'The coverage origin response was refused',
   'upstream-error': 'The coverage origin failed',
+  'nas-missing': 'Map data is not on the NAS yet',
+  'nas-unreachable': 'Map storage is not reachable',
+  'nas-too-large': 'The map data file is too large',
+  'nas-unwritable': 'The keep set folder is not writable',
+  'bad-keepset': 'The keep set is invalid',
+  'owner-only': 'Only the owner can save keep sets',
   internal: 'Internal error',
 });
 
@@ -121,6 +514,17 @@ const LOGGABLE = new Set([
   'upstream-timeout',
   'upstream-too-large',
   'upstream-refused',
+  'nas-unreachable',
+  'nas-too-large',
+  'nas-unwritable',
+]);
+
+/** NAS codes are logged as `coverage nas: …`, proxy codes as before. */
+const NAS_CODES = new Set([
+  'nas-missing',
+  'nas-unreachable',
+  'nas-too-large',
+  'nas-unwritable',
 ]);
 
 export class CoverageError extends Error {
@@ -235,15 +639,30 @@ function limitFor(name, overrides) {
 /**
  * Match the route segments after /api/byrdit/coverage. Unknown paths return
  * null (404); this is a closed allowlist, never a passthrough.
+ *
+ * A model id is accepted when it is one of the static ids, a build id listed
+ * in the builds manifest, or a model listed in the splat cameras manifest.
  * @param {string[]} rest
  * @param {Record<string, unknown>} limits
+ * @param {Set<string>} [buildIds]
+ * @param {Set<string>} [splatIds]
  */
-export function matchCoverageRoute(rest, limits = {}) {
+export function matchCoverageRoute(
+  rest,
+  limits = {},
+  buildIds = new Set(),
+  splatIds = new Set(),
+) {
   if (!rest.length || (rest.length === 1 && rest[0] === 'models')) {
     return { kind: 'models', allow: ['GET'] };
   }
   const [model, ...tail] = rest;
-  if (!COVERAGE_MODEL_IDS.includes(model) || !tail.length) return null;
+  const known =
+    typeof model === 'string' &&
+    (COVERAGE_MODEL_IDS.includes(model) ||
+      (COVERAGE_BUILD_ID.test(model) && buildIds.has(model)) ||
+      (SPLAT_CAMERA_MODEL_ID.test(model) && splatIds.has(model)));
+  if (!known || !tail.length) return null;
   const name = tail.join('/');
   if (tail.length === 1 && JSON_ASSETS.has(name)) {
     return {
@@ -493,8 +912,93 @@ async function callUpstream({
   }
 }
 
-async function route(req, res, rest, options) {
-  const matched = matchCoverageRoute(rest, options.limits);
+function readList(read, fallback = []) {
+  try {
+    const got = read();
+    return Array.isArray(got) ? got : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/** A ranch maps block, or null. An injected reader must not break the route. */
+function readRanchMapsBlock(read) {
+  try {
+    const got = read();
+    return got && typeof got === 'object' && Array.isArray(got.versions)
+      ? got
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Serve one matched route from the NAS overlay folder.
+ *
+ * The only files it can name are the ones matchCoverageRoute() already
+ * allowed, joined from its fixed `upstream` segments, so a browser still
+ * cannot choose a path. The response caps are the same as the proxy's.
+ */
+async function serveFromNas({ req, res, matched, write, identity, builds, options }) {
+  // Saving is the owner's alone. Refused before any filesystem work, so a
+  // non-owner learns nothing about the NAS.
+  if (write && identity?.admin !== true)
+    throw new CoverageError('owner-only', 403);
+
+  const row = builds.find((build) => build?.id === matched.model);
+  const dir = await options.nasReader.resolveModelDir(
+    matched.model,
+    row?.nas ?? null,
+  );
+
+  if (write) {
+    const body = await readRequestBody(req, options.postBodyLimit);
+    const saved = await options.nasReader.saveKeepset(
+      dir,
+      matched.model,
+      body,
+      limitFor('photos.json', options.limits),
+    );
+    return sendBytes(
+      res,
+      201,
+      Buffer.from(JSON.stringify(saved), 'utf8'),
+      'application/json; charset=utf-8',
+    );
+  }
+
+  if (matched.kind === 'keepsets') {
+    const list = await options.nasReader.listKeepsets(dir, matched.maxBytes);
+    return sendBytes(
+      res,
+      200,
+      Buffer.from(JSON.stringify(list), 'utf8'),
+      'application/json; charset=utf-8',
+    );
+  }
+
+  const relFile = matched.upstream.slice(2).join('/');
+  const bytes = await options.nasReader.readAsset(dir, relFile, matched.maxBytes);
+  if (matched.kind === 'json' || matched.kind === 'keepset')
+    return sendBytes(res, 200, bytes, 'application/json; charset=utf-8');
+  if (matched.kind === 'text')
+    return sendBytes(res, 200, bytes, 'text/plain; charset=utf-8');
+  if (matched.kind === 'binary')
+    return sendBytes(res, 200, bytes, 'application/octet-stream');
+  return sendBytes(res, 200, bytes, thumbContentType(matched, null));
+}
+
+async function route(req, res, rest, options, identity) {
+  const builds = readList(options.readBuilds);
+  const splats = readList(options.readSplats);
+  const ranchMaps = readRanchMapsBlock(options.readRanchMaps);
+  const matched = matchCoverageRoute(
+    rest,
+    options.limits,
+    new Set(builds.map((b) => b?.id)),
+    new Set(splats.map((s) => s?.model)),
+  );
   if (!matched) throw new CoverageError('not-found', 404);
   const method = req.method;
   if (!matched.allow.includes(method)) {
@@ -507,10 +1011,35 @@ async function route(req, res, rest, options) {
     throw new CoverageError('csrf', 403);
 
   if (matched.kind === 'models') {
-    return sendJson(res, 200, {
+    const body = {
       source: 'static',
       models: COVERAGE_MODELS,
-    });
+      builds: builds.map((b) => ({
+        id: b.id,
+        state: 'discovered',
+        kind: 'colmap-build',
+        label: b.label,
+        host: b.host,
+        photos: b.photos,
+        placed: b.placed,
+        finished: b.finished,
+        parts: b.parts,
+      })),
+    };
+    // Only present when a manifest lists rows: the body shape for a host with
+    // no splat cameras manifest is exactly the pre-splat one.
+    if (splats.length)
+      body.splats = splats.map((s) => ({
+        layer: s.layer,
+        model: s.model,
+        label: s.label,
+        photos: s.photos,
+      }));
+    // Present only when the manifest carries a valid `ranch_maps` block, so the
+    // body for every other host is unchanged. Its builds never widen the
+    // proxy allowlist: only the builds manifest decides that.
+    if (ranchMaps) body.ranchMaps = ranchMaps;
+    return sendJson(res, 200, body);
   }
 
   // Validate what can be validated without touching the credential file.
@@ -524,6 +1053,40 @@ async function route(req, res, rest, options) {
     const declared = Number(req.headers['content-length']);
     if (Number.isFinite(declared) && declared > options.postBodyLimit)
       throw new CoverageError('too-large', 413);
+  }
+
+  // NAS mode: the overlays are on the mount, so no credential is read and no
+  // request leaves the host. `nas-then-proxy` falls back to the unchanged
+  // proxy path below only when the overlay is not on the NAS yet or the NAS
+  // itself is unreachable; every other failure is returned as it is.
+  if (options.source !== 'proxy') {
+    try {
+      return await serveFromNas({
+        req,
+        res,
+        matched,
+        write,
+        identity,
+        builds,
+        options,
+      });
+    } catch (error) {
+      const code = error instanceof CoverageError ? error.code : '';
+      // A keep set save never falls back: its body may already be consumed,
+      // and the S3 origin refuses saves from this host anyway.
+      if (
+        write ||
+        options.source !== 'nas-then-proxy' ||
+        (code !== 'nas-missing' && code !== 'nas-unreachable')
+      )
+        throw error;
+      try {
+        // One line per request: the code and the decision, nothing else.
+        options.logger.error(`coverage nas: ${code}, proxy fallback`);
+      } catch {
+        // Logging must never change the answer.
+      }
+    }
   }
 
   let token;
@@ -593,6 +1156,11 @@ async function route(req, res, rest, options) {
  *   timeoutMs?: number,
  *   postBodyLimit?: number,
  *   limits?: Record<string, number>,
+ *   readBuilds?: () => object[],
+ *   readSplats?: () => object[],
+ *   readRanchMaps?: () => ({current: string|null, versions: object[]} | null),
+ *   source?: 'nas'|'nas-then-proxy'|'proxy',
+ *   nasReader?: ReturnType<typeof createNasReader>,
  * }} [options]
  * @returns {(req, res, next?) => void}
  */
@@ -604,11 +1172,27 @@ export function createCoverageHandler({
   timeoutMs = COVERAGE_UPSTREAM_TIMEOUT_MS,
   postBodyLimit = COVERAGE_POST_BODY_BYTES,
   limits = {},
+  readBuilds = cachedBuildsReader(env),
+  readSplats = cachedSplatsReader(env),
+  readRanchMaps = cachedRanchMapsReader(env),
+  source = coverageSource(env),
+  nasReader = createNasReader({
+    root: env?.[COVERAGE_NAS_ROOT_ENV] || DEFAULT_COVERAGE_NAS_ROOT,
+    logger,
+  }),
 } = {}) {
   const options = {
+    readBuilds,
+    readSplats,
+    readRanchMaps,
     env,
     fetchImpl,
     readToken,
+    logger,
+    // An unknown mode is `nas`, the production path.
+    source:
+      source === 'nas-then-proxy' || source === 'proxy' ? source : 'nas',
+    nasReader,
     // An invalid override must not turn a limit off.
     timeoutMs:
       Number.isFinite(timeoutMs) && timeoutMs > 0
@@ -631,18 +1215,20 @@ export function createCoverageHandler({
         error: 'bad-target',
         message: MESSAGES['bad-target'],
       });
-    if (!libraryIdentity(req, env))
-      return sendJson(res, 401, { error: 'no-identity' });
+    const identity = libraryIdentity(req, env);
+    if (!identity) return sendJson(res, 401, { error: 'no-identity' });
 
-    route(req, res, target.rest, options).catch((error) => {
+    route(req, res, target.rest, options, identity).catch((error) => {
       const safe =
         error instanceof CoverageError
           ? error
           : new CoverageError('internal', 500);
       if (LOGGABLE.has(safe.code)) {
         try {
-          // A fixed code only: never an upstream message, URL or credential.
-          logger.error(`coverage proxy: ${safe.code}`);
+          // A fixed code only: never an upstream message, URL, path or
+          // credential. NAS codes name their own source.
+          const via = NAS_CODES.has(safe.code) ? 'nas' : 'proxy';
+          logger.error(`coverage ${via}: ${safe.code}`);
         } catch {
           // Logging must never change the answer.
         }

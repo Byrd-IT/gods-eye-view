@@ -1346,3 +1346,111 @@ test('phone: an INJECTED gate factory stays dependency-injectable (may be fake)'
   assert.equal(layer2.gateError, 'the gate factory threw');
   layer2.destroy();
 });
+
+// ---------------------------------------------------------------------------
+// Splat detail buttons: the screen space error the layer runs at, divided by
+// the detail factor, at build time and on every later change. 1x is the
+// unchanged behaviour.
+// ---------------------------------------------------------------------------
+
+test('detail: desktop build and live changes divide the desktop SSE; 1x restores it', async () => {
+  const f = fake();
+  const { timers } = timersOf();
+  const layer = new Odm3dLayer({
+    Cesium: f.Cesium,
+    viewer: f.viewer,
+    entry: entry3d(),
+    phoneMode: false,
+    timers,
+    sampleTerrain: null,
+  });
+  layer.setDetail(2);
+  await layer.load();
+  assert.deepEqual(f.calls.sse, [DESKTOP_SSE / 2], 'built at 2x');
+  const tileset = f.calls.added[0];
+  layer.setDetail(4);
+  assert.equal(tileset.maximumScreenSpaceError, DESKTOP_SSE / 4);
+  layer.setDetail(0.5);
+  assert.equal(tileset.maximumScreenSpaceError, DESKTOP_SSE * 2);
+  layer.setDetail(1);
+  assert.equal(tileset.maximumScreenSpaceError, DESKTOP_SSE, '1x = plain');
+  layer.setDetail(3);
+  assert.equal(layer.detailFactor, 1, 'an unknown factor is 1x');
+  assert.equal(f.calls.sse.length, 1, 'no rebuild for a detail change');
+  layer.destroy();
+  layer.setDetail(2);
+  assert.equal(tileset.maximumScreenSpaceError, DESKTOP_SSE, 'dead layer');
+});
+
+test('detail: a phone build keeps the factor through coarse, refine, Fly to and mode switches', async () => {
+  const f = fake();
+  const { timers, tick } = timersOf();
+  const layer = phoneLayer(f, {
+    timers,
+    requestGateFactory: gateSpy().factory,
+  });
+  layer.setDetail(2);
+  await layer.load();
+  const tileset = f.calls.added[0];
+  assert.equal(f.calls.sse[0], PHONE_LIMITS.initialError / 2, 'coarse at 2x');
+  tileset.tilesLoaded = true;
+  tick();
+  tick();
+  tick();
+  assert.equal(
+    tileset.maximumScreenSpaceError,
+    PHONE_LIMITS.phoneFineError / 2,
+    'refined at 2x',
+  );
+  assert.equal(layer._refine(), false, 'already refined at this factor');
+  tileset.boundingSphere = { radius: 50 };
+  f.viewer.camera.flyToBoundingSphere = () => {};
+  f.Cesium.HeadingPitchRange = class {};
+  f.Cesium.Math = { toRadians: (d) => (d * Math.PI) / 180 };
+  layer.flyTo();
+  assert.equal(
+    tileset.maximumScreenSpaceError,
+    PHONE_LIMITS.initialError / 2,
+    'Fly to coarsens at 2x',
+  );
+  layer.setDetail(4);
+  assert.equal(tileset.maximumScreenSpaceError, PHONE_LIMITS.initialError / 4);
+  layer.setDetail(1);
+  assert.equal(tileset.maximumScreenSpaceError, PHONE_LIMITS.initialError);
+  layer.destroy();
+});
+
+test('detail: a mesh layer never given a factor runs exactly as before', async () => {
+  const f = fake();
+  const { timers } = timersOf();
+  const layer = new Odm3dLayer({
+    Cesium: f.Cesium,
+    viewer: f.viewer,
+    entry: entry3d(),
+    phoneMode: false,
+    timers,
+    sampleTerrain: null,
+  });
+  await layer.load();
+  assert.deepEqual(f.calls.sse, [DESKTOP_SSE]);
+  assert.equal(layer.detailFactor, 1);
+  layer.destroy();
+});
+
+test('detail: a factor set while the tileset is still loading applies when it lands', async () => {
+  const f = fake();
+  const { timers } = timersOf();
+  const layer = new Odm3dLayer({
+    Cesium: f.Cesium,
+    viewer: f.viewer,
+    entry: entry3d(),
+    phoneMode: false,
+    timers,
+    sampleTerrain: null,
+  });
+  const loading = layer.load();
+  layer.setDetail(4);
+  await loading;
+  assert.equal(f.calls.added[0].maximumScreenSpaceError, DESKTOP_SSE / 4);
+  layer.destroy();
+});

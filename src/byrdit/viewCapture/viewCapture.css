@@ -1,0 +1,465 @@
+/* ============================================================
+   Capture control (card t_b5fa742a): the button that opens the corner row
+   (#corner-actions, src/ui/styles/locale-picker.css) and its popover.
+
+   The button copies the language picker's HUD frame — same height, same
+   mono label, same glass — under its own class, so restyling the picker
+   never moves the capture control. Logical properties throughout: the row
+   is a flex row and the button is its first child, so a right-to-left page
+   mirrors it with no extra rule.
+
+   The row itself is already a right-rail obstacle
+   (src/ui/panelLayoutController.js RIGHT_STACK_OBSTACLE_SELECTOR), so a
+   wider row pushes panels out of its way; the button never grows the row's
+   height on desktop.
+   ============================================================ */
+
+#gev-capture-button {
+  flex: none;
+  box-sizing: border-box;
+}
+
+.gev-capture-button {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0.45rem 0.6rem;
+  color: rgba(225, 244, 248, 0.92);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.09rem;
+  line-height: 1;
+  background: linear-gradient(
+    145deg,
+    rgba(10, 27, 37, 0.92),
+    rgba(7, 13, 22, 0.9)
+  );
+  border: 1px solid rgba(54, 220, 255, 0.38);
+  border-radius: 0.42rem;
+  box-shadow:
+    0 0.4rem 1.6rem rgba(0, 0, 0, 0.5),
+    0 0 1.2rem rgba(0, 212, 255, 0.07);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  cursor: pointer;
+  transition:
+    border-color var(--transition-fast),
+    background var(--transition-fast),
+    transform var(--transition-fast),
+    opacity var(--transition-fast);
+}
+
+.gev-capture-button:hover,
+.gev-capture-button:focus-visible {
+  background: linear-gradient(
+    145deg,
+    rgba(14, 38, 51, 0.95),
+    rgba(9, 18, 28, 0.93)
+  );
+  border-color: rgba(54, 220, 255, 0.7);
+  outline: none;
+  transform: translateY(-1px);
+}
+
+/* In flight: capturing, sending, or waiting on the relay. The label stays,
+   the glyph pulses — a click that did something must look like it did. */
+.gev-capture-button.is-busy {
+  border-color: rgba(54, 220, 255, 0.62);
+  cursor: progress;
+}
+
+.gev-capture-button.is-busy .gev-capture-glyph {
+  animation: gev-capture-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes gev-capture-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gev-capture-button.is-busy .gev-capture-glyph {
+    animation: none;
+  }
+}
+
+.gev-capture-glyph {
+  flex: none;
+  width: 0.95rem;
+  height: 0.95rem;
+  color: #55dff5;
+}
+
+.gev-capture-label {
+  white-space: nowrap;
+}
+
+/* ── The popover ─────────────────────────────── */
+
+/* Fixed, above the corner row (150) and its popovers, below the first-run
+   launcher (175) and Provider Settings (190). Desktop position comes from
+   the row's own rectangle (ui.js), a phone gets a bottom sheet. */
+.gev-capture-popover {
+  position: fixed;
+  z-index: 152;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  box-sizing: border-box;
+  max-width: calc(100vw - 1.6rem);
+  max-height: calc(100vh - 1.6rem);
+  max-height: calc(100dvh - 1.6rem);
+  padding: 0.55rem;
+  color: var(--text-primary);
+  background:
+    linear-gradient(145deg, rgba(10, 27, 37, 0.97), rgba(7, 13, 22, 0.95)),
+    rgba(7, 17, 25, 0.96);
+  border: 1px solid rgba(54, 220, 255, 0.42);
+  border-radius: 0.55rem;
+  box-shadow:
+    0 1rem 3rem rgba(0, 0, 0, 0.65),
+    0 0 2rem rgba(0, 212, 255, 0.08),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.025);
+  backdrop-filter: blur(24px) saturate(1.25);
+  -webkit-backdrop-filter: blur(24px) saturate(1.25);
+}
+
+.gev-capture-popover[hidden] {
+  display: none;
+}
+
+.gev-capture-thumb {
+  display: block;
+  width: 100%;
+  max-height: 40vh;
+  object-fit: contain;
+  background: rgba(2, 8, 14, 0.9);
+  border: 1px solid rgba(54, 220, 255, 0.24);
+  border-radius: 0.35rem;
+}
+
+.gev-capture-thumb[hidden] {
+  display: none;
+}
+
+.gev-capture-summary {
+  margin: 0;
+  color: rgba(199, 225, 231, 0.72);
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.04rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.gev-capture-summary[hidden] {
+  display: none;
+}
+
+.gev-capture-region {
+  margin: 0;
+  color: rgba(108, 231, 247, 0.85);
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.04rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.gev-capture-region[hidden] {
+  display: none;
+}
+
+.gev-capture-note {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 0.45rem 0.55rem;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(54, 220, 255, 0.28);
+  border-radius: 0.35rem;
+  outline: none;
+}
+
+.gev-capture-note:focus {
+  border-color: rgba(54, 220, 255, 0.7);
+}
+
+.gev-capture-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.gev-capture-actions button {
+  margin: 0;
+  padding: 0.42rem 0.7rem;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.06rem;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(54, 220, 255, 0.3);
+  border-radius: 0.35rem;
+  cursor: pointer;
+}
+
+.gev-capture-actions button:hover,
+.gev-capture-actions button:focus-visible {
+  border-color: rgba(54, 220, 255, 0.7);
+  outline: none;
+}
+
+.gev-capture-send {
+  color: #061019;
+  background: linear-gradient(145deg, #6ce7f7, #2fc4dd);
+  border-color: rgba(54, 220, 255, 0.7);
+  font-weight: 600;
+}
+
+.gev-capture-send:hover,
+.gev-capture-send:focus-visible {
+  background: linear-gradient(145deg, #8bf1ff, #45d3e9);
+}
+
+.gev-capture-send:disabled,
+.gev-capture-cancel:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.gev-capture-cancel {
+  margin-inline-start: auto;
+}
+
+.gev-capture-retry[hidden] {
+  display: none;
+}
+
+.gev-capture-warning {
+  margin: 0;
+  color: rgba(255, 190, 96, 0.95);
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  line-height: 1.35;
+}
+
+.gev-capture-warning[hidden] {
+  display: none;
+}
+
+.gev-capture-status {
+  min-height: 1.05rem;
+  margin: 0;
+  color: rgba(199, 225, 231, 0.85);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  line-height: 1.35;
+}
+
+.gev-capture-status[data-tone='success'] {
+  color: #7ef0b0;
+}
+
+.gev-capture-status[data-tone='error'] {
+  color: #ff9a8a;
+}
+
+/* The surfaces that hide the corner row hide the popover too. */
+body.ui-clean-view .gev-capture-popover,
+body.recording-mode .gev-capture-popover,
+body.scene-playback-mode .gev-capture-popover {
+  display: none;
+}
+
+/* ── Narrow screens ──────────────────────────── */
+
+/* Phone: the glyph alone, like the picker's globe; the label stays in
+   aria-label and title. */
+@media (max-width: 767.98px) {
+  .gev-capture-label {
+    display: none;
+  }
+
+  .gev-capture-button {
+    justify-content: center;
+    padding-inline: 0.5rem;
+    /* The phone row is a column as wide as the screen (its start and end
+       are both pinned): keep the button its own size beside the picker
+       instead of stretching across, and a full 44 px touch target. */
+    align-self: flex-start;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  /* A bottom sheet across the screen, like the language list. The inline
+     position ui.js would set on desktop is cleared there. */
+  .gev-capture-popover.is-sheet {
+    inset-inline: 16px;
+    inset-block-end: max(16px, env(safe-area-inset-bottom));
+    width: auto;
+    max-width: none;
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+    padding: 0.6rem;
+  }
+
+  .gev-capture-thumb {
+    max-height: 32vh;
+  }
+}
+
+/* Phone shell (body.mobile-shell, <= 720 px): the corner row sits at the top
+   (mobile-shell.css) with its start and end both pinned, just above the
+   omnibar (#gev-omnibar). A column would push the picker down onto the
+   omnibar, so with the capture button present the row runs across instead:
+   capture, then the picker, both at the picker's own height. Without the
+   button (signed out, not the owner) nothing changes. */
+@media (max-width: 767.98px) {
+  body.mobile-shell #corner-actions:has(> #gev-capture-button) {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+
+  body.mobile-shell .gev-capture-button {
+    min-height: 0;
+  }
+
+  /* The sheet rides above the tab bar (z 170) and the map eye just above it
+     (#clean-view-eye, bottom: tab space + 12 px, 44 px tall), so neither
+     covers Send / Cancel. */
+  body.mobile-shell .gev-capture-popover.is-sheet {
+    inset-block-end: calc(var(--mobile-tab-space, 58px) + 64px);
+    max-height: calc(100vh - var(--mobile-tab-space, 58px) - 64px - 16px);
+    max-height: calc(100dvh - var(--mobile-tab-space, 58px) - 64px - 16px);
+  }
+}
+
+/* ============================================================
+   Region select (card t_b5fa742a, helper B): the full-screen picker shown
+   over the FROZEN frame after CAPTURE, so the owner chooses what to send.
+   Fixed at z 2100 — above the status chip (2001) and every HUD panel. The
+   frame is inert: only the stage takes pointers, the toolbar sits above it.
+   ============================================================ */
+
+.gev-capture-select {
+  position: fixed;
+  inset: 0;
+  z-index: 2100;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+/* Exactly where the canvas was: the frozen frame lines up with the map the
+   owner was looking at. */
+.gev-capture-select-stage {
+  position: absolute;
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.gev-capture-select-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* The live box / path, in the same user units as the stage. */
+.gev-capture-select-shapes {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.gev-capture-select-rect,
+.gev-capture-select-path,
+.gev-capture-select-shape {
+  fill: rgba(54, 191, 255, 0.12);
+  stroke: #36bfff;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+/* Top centre; the hint wraps onto its own line under the buttons. */
+.gev-capture-select-toolbar {
+  position: fixed;
+  top: 0;
+  left: 50%;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  margin: 0;
+  padding: 8px 10px;
+  padding-top: max(8px, env(safe-area-inset-top));
+  transform: translateX(-50%);
+  border-radius: 0 0 0.5rem 0.5rem;
+  background: rgba(7, 13, 22, 0.88);
+  border: 1px solid rgba(54, 220, 255, 0.22);
+  border-top: 0;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.gev-capture-select-button {
+  min-height: 44px;
+  margin: 0;
+  padding: 0 14px;
+  color: rgba(225, 244, 248, 0.92);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.02rem;
+  background: rgba(10, 27, 37, 0.92);
+  border: 1px solid rgba(54, 220, 255, 0.38);
+  border-radius: 0.42rem;
+  cursor: pointer;
+}
+
+.gev-capture-select-button[aria-pressed='true'] {
+  color: #04121a;
+  background: #36bfff;
+  border-color: #36bfff;
+  box-shadow: 0 0 0 1px rgba(54, 191, 255, 0.45);
+}
+
+.gev-capture-select-hint {
+  flex: 1 0 100%;
+  margin: 0;
+  color: rgba(225, 244, 248, 0.86);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  line-height: 1.3;
+  text-align: center;
+}
+
+/* Phone: the bar spans the width so four 44 px targets fit and wrap. */
+@media (max-width: 767.98px) {
+  .gev-capture-select-toolbar {
+    left: 0;
+    right: 0;
+    width: auto;
+    max-width: none;
+    transform: none;
+  }
+}

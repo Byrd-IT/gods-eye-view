@@ -155,6 +155,8 @@ export class PanelLayoutController {
     this._streetLevelPanel = document.getElementById('street-level-panel');
     this._timeTravelPanel = document.getElementById('time-travel-panel');
     this._mapLayersPanel = document.getElementById('map-layers-panel');
+    this._ranchMapsPanel = document.getElementById('ranch-maps-panel');
+    this._splatToolsPanel = document.getElementById('splat-tools-panel');
     this._solunarPanel = document.getElementById('solunar-panel');
     this._skyViewPanel = document.getElementById('sky-view-panel');
     this._dronePlanPanel = document.getElementById('drone-plan-panel');
@@ -251,6 +253,8 @@ export class PanelLayoutController {
       this._streetLevelPanel,
       this._timeTravelPanel,
       this._mapLayersPanel,
+      this._ranchMapsPanel,
+      this._splatToolsPanel,
       this._solunarPanel,
       this._skyViewPanel,
       this._dronePlanPanel,
@@ -275,6 +279,8 @@ export class PanelLayoutController {
         this._streetLevelPanel,
         this._timeTravelPanel,
         this._mapLayersPanel,
+        this._ranchMapsPanel,
+        this._splatToolsPanel,
         this._solunarPanel,
         this._skyViewPanel,
         this._dronePlanPanel,

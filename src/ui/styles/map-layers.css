@@ -2,7 +2,16 @@
    DRONE FLIGHT PLAN (position, width and the collapsed size come from
    layers.css). It stays `hidden` until the map overlays are on offer
    (src/byrdit/basemap/mapLayersCard.js); it holds the overlay layers
-   (lake depth, hillshade, topo, contours ...), grouped, with a search. */
+   (lake depth, hillshade, topo, contours ...), grouped, with a search.
+   Splat tools (#splat-tools-panel, src/byrdit/splatTools/splatToolsCard.js)
+   is the same card in every respect; it holds the "Splat build areas" tool
+   and "Photo coverage" (look-through, Previous/Next). Ranch maps
+   (#ranch-maps-panel, src/byrdit/ranchMaps/ranchMapsCard.js) is the same card
+   in every respect; it holds every COLMAP map build and every splat, each with
+   a map switch and a cameras switch. Every rule lists it FIRST so the SPLAT
+   TOOLS / MAP LAYERS pairs the other rail tests read stay adjacent. */
+.ranch-maps-panel-inner,
+.splat-tools-panel-inner,
 .map-layers-panel-inner {
   position: relative;
   display: flex;
@@ -24,6 +33,8 @@
   scrollbar-width: thin;
   scrollbar-color: rgba(0, 212, 255, 0.46) rgba(255, 255, 255, 0.06);
 }
+#ranch-maps-panel .panel-glow,
+#splat-tools-panel .panel-glow,
 #map-layers-panel .panel-glow {
   position: absolute;
   inset: -18px;
@@ -36,17 +47,26 @@
   opacity: 0.25;
   pointer-events: none;
 }
+#ranch-maps-panel .panel-header,
+#splat-tools-panel .panel-header,
 #map-layers-panel .panel-header {
   flex: 0 0 auto;
 }
+#ranch-maps-panel[hidden],
+#ranch-maps-panel.collapsed .gev-rm-body,
+#splat-tools-panel[hidden],
+#splat-tools-panel.collapsed .gev-st-body,
 #map-layers-panel[hidden],
 #map-layers-panel.collapsed .gev-ml-body {
   display: none !important;
 }
 
-/* The collapsed launcher is narrow: MAP LAYERS wraps onto two lines
-   (in every language) instead of pushing the disclosure arrow out of the
-   card. Beats the generic nowrap/ellipsis rules for rail titles. */
+/* The collapsed launcher is narrow: SPLAT TOOLS, RANCH MAPS and MAP LAYERS
+   wrap onto two lines (in every language) instead of pushing the disclosure
+   arrow out of the card. Beats the generic nowrap/ellipsis rules for rail
+   titles. */
+#right-context-rail #ranch-maps-panel .panel-title,
+#right-context-rail #splat-tools-panel .panel-title,
 #right-context-rail #map-layers-panel .panel-title {
   flex: 0 1 auto;
   min-width: 0;
@@ -58,11 +78,15 @@
   /* two 9px lines must fit the 22px content height of the 50px launcher */
   line-height: 1.2;
 }
+#right-context-rail #ranch-maps-panel .panel-collapse-btn,
+#right-context-rail #splat-tools-panel .panel-collapse-btn,
 #right-context-rail #map-layers-panel .panel-collapse-btn {
   flex: 0 0 auto;
   margin-left: auto;
 }
 /* Collapsed, the divider's gap is the room the second word needs. */
+#right-context-rail #ranch-maps-panel.collapsed .panel-divider,
+#right-context-rail #splat-tools-panel.collapsed .panel-divider,
 #right-context-rail #map-layers-panel.collapsed .panel-divider {
   display: none;
 }
@@ -145,6 +169,8 @@
 }
 
 /* ---- grouped list and search ------------------------------------------ */
+.gev-rm-body,
+.gev-st-body,
 .gev-ml-body {
   box-sizing: border-box;
   min-width: 0;
@@ -264,5 +290,301 @@
 }
 
 .gev-ov-3d-note:empty {
+  display: none;
+}
+
+/* Photo coverage: the selected photo's view tools (Overlay / Look through,
+   Previous / Next camera, order, position). Buttons are finger-sized because
+   the card is also used on phones. */
+.gev-photo-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.gev-photo-nav button,
+.gev-photo-nav select {
+  min-height: 36px;
+  touch-action: manipulation;
+}
+
+.gev-photo-nav .gev-photo-look[aria-pressed='true'] {
+  outline: 2px solid #00ffff;
+}
+
+.gev-photo-position {
+  flex-basis: 100%;
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
+/* Splat build areas: draw, name and keep the places a splat should be built
+   from. Finger-sized buttons (the card is used on phones too). */
+.gev-splat-areas {
+  margin-top: 10px;
+}
+
+/* The rows below are flex boxes; keep the hidden attribute winning. */
+.gev-splat-areas [hidden] {
+  display: none !important;
+}
+
+.gev-splat-areas-hint,
+.gev-splat-areas-signin,
+.gev-splat-areas-empty,
+.gev-splat-areas-meta {
+  font-size: 0.85em;
+  opacity: 0.85;
+  overflow-wrap: anywhere;
+}
+
+.gev-splat-areas > button,
+.gev-splat-areas-row,
+.gev-splat-areas-draft,
+.gev-splat-areas-actions,
+.gev-splat-areas-rename,
+.gev-splat-areas-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.gev-splat-areas button,
+.gev-splat-areas input[type='text'] {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 10px;
+  touch-action: manipulation;
+}
+
+.gev-splat-areas input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+}
+
+.gev-splat-areas button[aria-pressed='true'] {
+  outline: 2px solid #ffbf1a;
+}
+
+.gev-splat-areas-draft label {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 100%;
+  gap: 4px;
+}
+
+.gev-splat-areas-live {
+  font-weight: 600;
+}
+
+.gev-splat-areas-live:empty,
+.gev-splat-areas-status:empty {
+  display: none;
+}
+
+.gev-splat-areas-status[data-tone='warn'] {
+  color: #ffb86c;
+}
+
+.gev-splat-areas-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
+.gev-splat-areas-item {
+  border-top: 1px solid rgb(255 255 255 / 15%);
+  padding: 6px 0;
+}
+
+.gev-splat-areas-show {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+
+.gev-splat-areas-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.gev-splat-areas-confirm p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.gev-splat-areas-confirm .danger {
+  color: #ff5555;
+}
+
+/* Photo coverage: the camera-only tools sit in one wrapper so RANCH MAPS can
+   open a ground-only panel. `display: contents` keeps the SPLAT TOOLS layout
+   exactly as it was before the wrapper; hidden must still win. */
+.gev-photo-camera-tools {
+  display: contents;
+}
+.gev-photo-camera-tools[hidden] {
+  display: none;
+}
+
+/* RANCH MAPS (src/byrdit/ranchMaps/panel.js): the COLMAP map builds list, and
+   the separate splat list mounted at the top of the SPLAT TOOLS card. Each row
+   has a Map and a Cameras switch. Finger-sized controls: the cards are used on
+   phones too. */
+.gev-rm-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+/* The splat list is its own panel inside the SPLAT TOOLS card: the rule under
+   it separates it from that card's own sections. */
+.gev-rm-splats {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--glass-border);
+  margin-bottom: 8px;
+}
+.gev-rm-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.gev-rm-search {
+  box-sizing: border-box;
+  flex: 1 1 140px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 8px;
+  color: var(--text-primary);
+  font: inherit;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--btn-radius);
+}
+.gev-rm-on,
+.gev-rm-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  cursor: pointer;
+}
+.gev-rm-status {
+  margin: 0;
+  color: #ffb347;
+}
+.gev-rm-status[hidden],
+.gev-rm-row[hidden],
+.gev-rm-detail[hidden] {
+  display: none;
+}
+.gev-rm-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.gev-rm-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 4px 0 0;
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.gev-rm-count {
+  font-weight: 500;
+  text-transform: none;
+}
+.gev-rm-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+/* The splat list runs to 169 rows: cap it so the SPLAT TOOLS sections below it
+   stay reachable, and let the list itself scroll. */
+.gev-rm-splat-rows {
+  max-height: min(45vh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.gev-rm-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.gev-rm-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.gev-rm-name {
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+}
+/* The CURRENT mark on a published version row, and the line under it: photo
+   count, capture range, the version it grew from, its publish date. */
+.gev-rm-current {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  color: #0b0f14;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  text-transform: uppercase;
+  background: var(--accent, #00d4ff);
+  border-radius: 8px;
+  vertical-align: middle;
+}
+.gev-rm-current[hidden] {
+  display: none;
+}
+.gev-rm-info {
+  margin: 0;
+  color: var(--text-secondary, rgba(255, 255, 255, 0.72));
+  font-size: 11px;
+  line-height: 1.35;
+}
+.gev-rm-info:empty {
+  display: none;
+}
+.gev-rm-switch {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent, #00d4ff);
+}
+.gev-rm-switch:disabled + .gev-rm-switch-text {
+  opacity: 0.45;
+}
+.gev-rm-go {
+  min-height: 32px;
+  touch-action: manipulation;
+}
+.gev-rm-detail {
+  padding: 4px 0 4px 8px;
+  border-left: 2px solid var(--accent, #00d4ff);
+}
+/* The row's switches own the coverage here: the panel's own show/hide button
+   and model picker would only fight them. */
+.gev-rm-detail .gev-photo-coverage > button,
+.gev-rm-detail .gev-photo-coverage select[aria-label='Coverage model'] {
   display: none;
 }

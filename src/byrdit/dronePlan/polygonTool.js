@@ -41,7 +41,10 @@ function isTypingTarget(event) {
  *   onCancel?: (reason: string) => void, onActive?: (active: boolean) => void,
  *   onChange?: (state: {count: number, canFinish: boolean}) => void,
  *   cesium?: object, pickWorld?: Function, project?: Function,
- *   documentRef?: object }} deps
+ *   documentRef?: object, owner?: string, bodyClass?: string,
+ *   reportRing?: boolean }} deps
+ *   `reportRing` (default false) adds `ring` (the corners placed so far,
+ *   `{lon, lat}`) to every `onChange` state.
  *   `project(viewer, lon, lat, {cesium, height})` gives the canvas pixel of a
  *   lon/lat (null when unknown); it is how the first corner is found again
  *   after the camera has moved.
@@ -62,6 +65,7 @@ export function initPolygonTool({
   documentRef = globalThis.document,
   owner = POLYGON_POINTER_OWNER,
   bodyClass = 'gev-drone-box',
+  reportRing = false,
 } = {}) {
   if (!viewer?.scene || typeof onRing !== 'function') return null;
   let active = false;
@@ -127,8 +131,17 @@ export function initPolygonTool({
   };
 
   const canFinish = () => vertices.length >= MIN_CORNERS;
+  // Byrd-IT (splat build areas): `reportRing` adds the corners placed so far
+  // to each change, for a live size readout. Off by default (the drone plan
+  // reads only the count).
   const notify = () =>
-    onChange?.({ count: vertices.length, canFinish: canFinish() });
+    onChange?.({
+      count: vertices.length,
+      canFinish: canFinish(),
+      ...(reportRing
+        ? { ring: vertices.map((v) => ({ lon: v.lon, lat: v.lat })) }
+        : {}),
+    });
 
   const dot = (vertex, first) => ({
     position: cesium.Cartesian3.fromDegrees(vertex.lon, vertex.lat),

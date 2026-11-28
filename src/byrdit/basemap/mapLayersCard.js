@@ -15,13 +15,22 @@ export const MAP_LAYERS_BODY_ID = 'gev-map-layers-body';
 const claims = new WeakMap();
 
 /**
+ * Adopt the static rail card element that carries `rootId` and `bodyId`.
+ *
+ * Visibility is reference counted per card element: independent sections
+ * sharing one card each take their own claim, so one of them hiding (the
+ * user switched its layer off) never takes the card away from the other.
+ * The counting lives here so a new card (src/byrdit/splatTools) reuses the
+ * same contract instead of copying it.
  * @param {Document} doc
+ * @param {string} rootId The card element's id.
+ * @param {string} bodyId The element the sections mount into.
  * @returns {{root: object, body: object, show: () => void, hide: () => void,
  *   isOpen: () => boolean}|null}
  */
-export function ensureMapLayersCard(doc = globalThis.document) {
-  const root = doc?.getElementById?.(MAP_LAYERS_ID) ?? null;
-  const body = doc?.getElementById?.(MAP_LAYERS_BODY_ID) ?? null;
+export function adoptRailCard(doc, rootId, bodyId) {
+  const root = doc?.getElementById?.(rootId) ?? null;
+  const body = doc?.getElementById?.(bodyId) ?? null;
   if (!root || !body) return null;
   let claimed = false;
   return {
@@ -43,4 +52,13 @@ export function ensureMapLayersCard(doc = globalThis.document) {
     },
     isOpen: () => !(root.classList?.contains('collapsed') ?? true),
   };
+}
+
+/**
+ * @param {Document} doc
+ * @returns {{root: object, body: object, show: () => void, hide: () => void,
+ *   isOpen: () => boolean}|null}
+ */
+export function ensureMapLayersCard(doc = globalThis.document) {
+  return adoptRailCard(doc, MAP_LAYERS_ID, MAP_LAYERS_BODY_ID);
 }
