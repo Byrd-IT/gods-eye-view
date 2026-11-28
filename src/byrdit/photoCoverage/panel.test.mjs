@@ -1087,3 +1087,23 @@ test('a later redraw that succeeds clears the failure it reported', async () => 
   assert.deepEqual(events, ['draw', 'loaded']);
   p.detach();
 });
+
+test('a failed draw keeps its status text: the keep sets are not loaded over it', async () => {
+  const asked = [];
+  const p = optionsPanel({
+    panel: {
+      createLayer: async () => {
+        throw new Error('draw fails');
+      },
+    },
+  });
+  // the helper's fetch records every non-list request
+  p.detach.open();
+  await tick();
+  await tick();
+  await tick();
+  for (const url of p.loads) if (url.endsWith('/keepsets.json')) asked.push(url);
+  assert.deepEqual(asked, []);
+  assert.equal(statusLine(p.root).textContent, 'Coverage map is unavailable');
+  p.detach();
+});

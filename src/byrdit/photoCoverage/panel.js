@@ -668,9 +668,10 @@ export function attachCoveragePanel({
       const s = await store.load(model.value);
       if (g !== epoch || !s) return;
       // update() tells the card itself: onLoaded after a draw, onLoadError
-      // ('draw' / 'terrain') when the draw failed.
-      await update(s);
-      if (store.snapshot()?.model === s.model) {
+      // ('draw' / 'terrain') when the draw failed. A failed draw keeps its own
+      // status text: the keep sets are not asked for (that could overwrite it).
+      const drew = await update(s);
+      if (drew && store.snapshot()?.model === s.model) {
         try {
           await refreshSets();
         } catch {
