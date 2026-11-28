@@ -1224,8 +1224,8 @@ export function createCoverageHandler({
         try {
           // A fixed code only: never an upstream message, URL, path or
           // credential. NAS codes name their own source.
-          const source = NAS_CODES.has(safe.code) ? 'nas' : 'proxy';
-          logger.error(`coverage ${source}: ${safe.code}`);
+          const via = NAS_CODES.has(safe.code) ? 'nas' : 'proxy';
+          logger.error(`coverage ${via}: ${safe.code}`);
         } catch {
           // Logging must never change the answer.
         }

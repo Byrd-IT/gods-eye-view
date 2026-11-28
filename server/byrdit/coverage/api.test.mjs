@@ -2204,3 +2204,48 @@ test('proxy mode ignores the NAS even when the overlay is there', async () => {
     await s.close();
   }
 });
+
+test('nas-then-proxy falls back only for nas-missing and nas-unreachable', async () => {
+  // An unreachable NAS is the second fallback case: the mount is gone, so the
+  // old proxy still answers.
+  const gone = path.join(nasRoot(), 'no-such-root');
+  const down = await boot({
+    env: { GEV_COVERAGE_NAS_ROOT: gone },
+    source: 'nas-then-proxy',
+    fetchImpl: async () => jsonResponse({ from: 'proxy' }),
+  });
+  try {
+    const r = await down.call('GET', '/s4_today/model.json');
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json, { from: 'proxy' });
+    assert.equal(down.calls.length, 1);
+    assert.ok(
+      down.logs.some((args) =>
+        args.some(
+          (arg) => String(arg) === 'coverage nas: nas-unreachable, proxy fallback',
+        ),
+      ),
+      JSON.stringify(down.logs),
+    );
+  } finally {
+    await down.close();
+  }
+
+  // Any other NAS failure is the answer: it is neither retried nor proxied.
+  const root = nasRoot();
+  nasOverlay(root, '_coverage/s4_today');
+  const big = await boot({
+    env: { GEV_COVERAGE_NAS_ROOT: root },
+    source: 'nas-then-proxy',
+    limits: { 'model.json': 4 },
+    fetchImpl: async () => jsonResponse({ from: 'proxy' }),
+  });
+  try {
+    const r = await big.call('GET', '/s4_today/model.json');
+    assert.equal(r.status, 502);
+    assert.equal(r.json.error, 'nas-too-large');
+    assert.equal(big.calls.length, 0, 'nas-too-large never falls back');
+  } finally {
+    await big.close();
+  }
+});
