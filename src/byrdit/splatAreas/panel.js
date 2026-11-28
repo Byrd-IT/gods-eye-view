@@ -17,6 +17,10 @@ import { initPolygonTool } from '../dronePlan/polygonTool.js';
 import { initAreaEditTool } from '../dronePlan/areaEditTool.js';
 import { createSplatAreasClient } from './client.js';
 import { createSplatAreasLayer } from './layer.js';
+import { registerCleanViewHider } from '../viewCapture/cleanView.js';
+
+/** Panels attached so far: each registers its clean-view hider apart. */
+let splatAreaPanels = 0;
 import {
   MAX_ACRES,
   MAX_NAME_LENGTH,
@@ -743,8 +747,16 @@ export function attachSplatAreasPanel({
   }
 
   sync();
+  // A capture's clean copy shows the base map alone: the build areas drawn
+  // here are hidden for that one grab (card t_640afb38).
+  splatAreaPanels += 1;
+  const unregisterCleanView = registerCleanViewHider(
+    `splat-build-areas-${splatAreaPanels}`,
+    () => layer?.hideForCapture?.() ?? null,
+  );
   return function detach() {
     if (detached) return;
+    unregisterCleanView();
     hide();
     detached = true;
     boxTool?.destroy?.();

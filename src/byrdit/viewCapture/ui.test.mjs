@@ -67,6 +67,8 @@ function harness({
   select,
   crop,
   buildContext,
+  enhance,
+  readPose,
 } = {}) {
   const dom = new Window({ url: 'https://gev.example/' });
   const doc = dom.document;
@@ -134,6 +136,8 @@ function harness({
         ? crop(options)
         : Promise.resolve({ dataUrl: CUT_URL, width: 640, height: 360 });
     },
+    ...(enhance ? { enhance } : {}),
+    ...(readPose ? { readPose } : {}),
     showToast: (message) => toasts.push(message),
     timers: clock.timers,
     now: clock.now,
@@ -959,4 +963,145 @@ test('destroy while the overlay is open closes it', async () => {
   release({ kind: 'cancel' });
   await flush();
   assert.equal(posts(h).length, 0);
+});
+
+// ── Sharp grab, clean copy and ground corners (card t_640afb38) ─────────────
+
+const SHARP_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgSHARP';
+const CLEAN_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgCLEAN';
+const GEO_OK = {
+  schema: 'gev-capture-region/1',
+  mode: 'box',
+  of: 'drawn box',
+  px: { x: 100, y: 60, w: 320, h: 180, view_w: 1280, view_h: 800 },
+  status: 'ok',
+  pick_method: 'depth',
+  corners: {},
+  bounds: { west: -95.1561, east: -95.1501, south: 32.6865, north: 32.6902 },
+  width_ft: 1840.2,
+  height_ft: 1330.5,
+  area_acres: 56.214,
+};
+
+function enhanceFake(answer) {
+  const calls = [];
+  const fn = async (options) => {
+    calls.push(options);
+    return typeof answer === 'function' ? answer(options) : answer;
+  };
+  fn.calls = calls;
+  return fn;
+}
+
+test('a box with the sharp grab: the sharp image, its clean copy and the corners go', async () => {
+  const pose = { position: { x: 1, y: 2, z: 3 }, direction: { x: 0, y: 0, z: -1 } };
+  const enhance = enhanceFake({
+    image: { dataUrl: SHARP_URL, width: 1600, height: 1139 },
+    clean: { dataUrl: CLEAN_URL, width: 1600, height: 1139 },
+    geo: GEO_OK,
+  });
+  const h = harness({
+    select: selectFake({ kind: 'region', region: boxRegion('box') }),
+    enhance,
+    readPose: () => pose,
+  });
+  await h.control.ready;
+  await flush();
+  await capture(h);
+
+  assert.equal(enhance.calls.length, 1);
+  assert.deepEqual(enhance.calls[0].region, boxRegion('box'));
+  assert.deepEqual(enhance.calls[0].view, { width: 1280, height: 800 });
+  assert.equal(enhance.calls[0].pose, pose, 'the pose read right after the capture');
+  assert.equal(buttonOf(h.doc, '.gev-capture-thumb').src, SHARP_URL);
+  assert.equal(regionLineOf(h.doc).textContent, 'Selected area: box 1600×1139 px');
+
+  await send(h);
+  const body = JSON.parse(posts(h)[0].init.body);
+  assert.equal(body.image, SHARP_URL);
+  assert.equal(body.image_clean, CLEAN_URL);
+  assert.deepEqual(body.context.region, GEO_OK);
+  assert.equal(body.context.shown[0].source, 'capture-region');
+  assert.equal(body.context.shown[1].source, 'capture-region-geo');
+  assert.match(
+    body.context.shown[1].text,
+    /^W -95\.156100 · E -95\.150100 · S 32\.686500 · N 32\.690200 · 1,840 × 1,331 ft · 56\.21 acres/,
+  );
+});
+
+test('a sharp grab that answers no image keeps the frozen cut but still says why', async () => {
+  const geo = { ...GEO_OK, status: 'unavailable', reason: 'the view moved after the capture; corners not picked', bounds: null, corners: null };
+  const h = harness({
+    select: selectFake({ kind: 'region', region: boxRegion('box') }),
+    enhance: enhanceFake({ image: null, clean: null, geo }),
+  });
+  await h.control.ready;
+  await flush();
+  await capture(h);
+  await send(h);
+  const body = JSON.parse(posts(h)[0].init.body);
+  assert.equal(body.image, CUT_URL, 'the frozen-frame cut');
+  assert.equal(body.image_clean, undefined, 'no clean copy without a sharp grab');
+  assert.equal(body.context.region.status, 'unavailable');
+  assert.match(body.context.shown[1].text, /^not measured: the view moved/);
+});
+
+test('a sharp grab that throws changes nothing: the frozen cut is sent as before', async () => {
+  const h = harness({
+    select: selectFake({ kind: 'region', region: boxRegion('box') }),
+    enhance: async () => {
+      throw new Error('boom');
+    },
+  });
+  await h.control.ready;
+  await flush();
+  await capture(h);
+  await send(h);
+  const body = JSON.parse(posts(h)[0].init.body);
+  assert.equal(body.image, CUT_URL);
+  assert.equal(body.context.region, undefined);
+  assert.equal(body.context.shown.length, 1);
+});
+
+test('whole view runs the sharp grab with no region; Whole view in the popover again', async () => {
+  const enhance = enhanceFake((options) => ({
+    image: { dataUrl: SHARP_URL, width: 1280, height: 800 },
+    clean: { dataUrl: CLEAN_URL, width: 1280, height: 800 },
+    geo: { ...GEO_OK, mode: options.region ? 'box' : 'whole' },
+  }));
+  const h = harness({
+    select: selectFake({ kind: 'region', region: boxRegion('box') }),
+    enhance,
+  });
+  await h.control.ready;
+  await flush();
+  await capture(h);
+  buttonOf(h.doc, '.gev-capture-whole').click();
+  await flush();
+  assert.equal(enhance.calls.length, 2);
+  assert.equal(enhance.calls[1].region, null);
+  assert.equal(regionLineOf(h.doc).textContent, 'Selected area: whole view');
+  await send(h);
+  const body = JSON.parse(posts(h)[0].init.body);
+  assert.equal(body.image, SHARP_URL);
+  assert.equal(body.image_clean, CLEAN_URL);
+  assert.equal(body.context.region.mode, 'whole');
+});
+
+test('a camera moving across the frame capture hands no pose to the sharp grab', async () => {
+  let n = 0;
+  const enhance = enhanceFake({ image: null, clean: null, geo: null });
+  const h = harness({
+    select: selectFake({ kind: 'region', region: boxRegion('box') }),
+    enhance,
+    readPose: () => {
+      n += 1;
+      return { position: { x: n, y: 0, z: 0 }, direction: { x: 0, y: 0, z: -1 } };
+    },
+  });
+  await h.control.ready;
+  await flush();
+  await capture(h);
+  assert.equal(n, 2, 'read before and after the frame');
+  assert.equal(enhance.calls[0].pose, null);
 });

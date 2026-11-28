@@ -29,6 +29,8 @@ import { t } from '../../i18n/index.js';
 import { uiButton, uiTextInput } from '../../ui/kit/domControls.js';
 import { createCaptureClient } from './client.js';
 import { captureFrame } from './frame.js';
+import { cornerLine } from './geoRegion.js';
+import { samePose } from './poseMatch.js';
 import { cropToRegion, describeRegion } from './region.js';
 import { selectRegion } from './selectOverlay.js';
 
@@ -142,6 +144,11 @@ function shortReason(error) {
  * @param {Function} [options.capture] Frame capture; defaults to captureFrame.
  * @param {Function} [options.select] Region overlay; defaults to selectRegion.
  * @param {Function} [options.crop] Region crop; defaults to cropToRegion.
+ * @param {Function|null} [options.enhance] The sharp grab of the chosen area
+ *   (sharpGrab.js enhanceCapture): a sharper image, a clean copy and the
+ *   area's ground corners. Null (the default) keeps the frozen-frame cut.
+ * @param {Function} [options.readPose] The camera pose right after the frame
+ *   capture, handed to `enhance` so it can tell the view has not moved.
  * @param {Function} [options.showToast] The shell's toast.
  * @returns {{destroy: Function, ready: Promise<void>, button: Element}}
  */
@@ -154,6 +161,8 @@ export function createCaptureControl({
   capture = (options) => captureFrame(options),
   select = (options) => selectRegion(options),
   crop = (options) => cropToRegion(options),
+  enhance = null,
+  readPose = () => null,
   showToast = () => {},
   timers = defaultTimers,
   now = () => Date.now(),
@@ -179,6 +188,12 @@ export function createCaptureControl({
   let region = null;
   /** The size of the image that was cut out, in image px. */
   let cutSize = null;
+  /** The camera pose at capture time, for `enhance`. */
+  let capturePose = null;
+  /** The clean copy (overlays hidden) of the image that will be sent. */
+  let cleanDataUrl = '';
+  /** The chosen area in ground terms (context.region), or null. */
+  let regionGeo = null;
   /** 'box' | 'free': the mode the overlay opens in next time. */
   let lastMode = 'box';
   /** The open select overlay, so destroy() can close it. */
@@ -643,7 +658,18 @@ export function createCaptureControl({
   function contextForSend() {
     const base = context && typeof context === 'object' ? context : {};
     const shown = Array.isArray(base.shown) ? base.shown : [];
-    return { ...base, shown: [describeRegion(region, shotView), ...shown] };
+    // The corners line rides right after the selection line, so the relay
+    // (which trims `shown` from the end) keeps it too.
+    const corners = cornerLine(regionGeo);
+    return {
+      ...base,
+      shown: [
+        describeRegion(region, shotView),
+        ...(corners ? [corners] : []),
+        ...shown,
+      ],
+      ...(regionGeo ? { region: regionGeo } : {}),
+    };
   }
 
   async function submit() {
@@ -665,7 +691,12 @@ export function createCaptureControl({
     let answer;
     try {
       answer = await api.send(
-        { image: dataUrl, note: note?.value ?? '', context: contextForSend() },
+        {
+          image: dataUrl,
+          ...(cleanDataUrl ? { image_clean: cleanDataUrl } : {}),
+          note: note?.value ?? '',
+          context: contextForSend(),
+        },
         abortController.signal,
       );
     } catch (error) {
@@ -748,6 +779,44 @@ export function createCaptureControl({
   }
 
   /**
+   * The sharp grab of the area just chosen (`region`, null = whole view):
+   * when it answers an image, that is what is sent, with its clean copy and
+   * the area's ground corners; when it does not, the frozen-frame image
+   * stays. It never throws here: a failure only leaves the frozen cut.
+   * @returns {Promise<boolean>} false when the control went away meanwhile.
+   */
+  async function sharpen() {
+    cleanDataUrl = '';
+    regionGeo = null;
+    if (typeof enhance !== 'function') return true;
+    let result = null;
+    try {
+      result = await enhance({
+        viewer,
+        region,
+        view: shotView,
+        pose: capturePose,
+      });
+    } catch {
+      result = null;
+    }
+    if (destroyed) return false;
+    regionGeo =
+      result?.geo && typeof result.geo === 'object' ? result.geo : null;
+    const sharp = result?.image;
+    if (typeof sharp?.dataUrl === 'string' && sharp.dataUrl) {
+      dataUrl = sharp.dataUrl;
+      cutSize = { width: Number(sharp.width), height: Number(sharp.height) };
+      const clean = result?.clean;
+      cleanDataUrl =
+        typeof clean?.dataUrl === 'string' && clean.dataUrl
+          ? clean.dataUrl
+          : '';
+    }
+    return true;
+  }
+
+  /**
    * What the overlay's answer means: whole view -> the full frame; a region
    * -> cut it out and send that; a cut that throws -> the popover says so and
    * offers the two ways out, with Send off.
@@ -758,6 +827,8 @@ export function createCaptureControl({
       if (answer.region.mode) lastMode = answer.region.mode;
       cutSize = null;
       dataUrl = '';
+      cleanDataUrl = '';
+      regionGeo = null;
       setPhase('cropping');
       setStatus(t('Cutting out the selected area…'), 'info');
       setSendEnabled(false);
@@ -768,6 +839,7 @@ export function createCaptureControl({
         if (!cut?.dataUrl) throw new Error('nothing to cut out');
         dataUrl = cut.dataUrl;
         cutSize = { width: Number(cut.width), height: Number(cut.height) };
+        if (!(await sharpen())) return;
         setPhase('ready');
         setStatus('', 'info');
         setSendEnabled(true);
@@ -777,6 +849,8 @@ export function createCaptureControl({
         if (destroyed) return;
         cutSize = null;
         dataUrl = '';
+        cleanDataUrl = '';
+        regionGeo = null;
         setPhase('crop-failed');
         setStatus(
           t('Failed: could not cut out the selected area ({reason})', {
@@ -790,10 +864,21 @@ export function createCaptureControl({
       refreshPreview();
       return;
     }
-    // The whole view: exactly today's behaviour.
+    // The whole view: today's behaviour, plus the sharp grab when wired.
     region = null;
     cutSize = null;
     dataUrl = fullDataUrl;
+    if (typeof enhance === 'function') {
+      setPhase('cropping');
+      setSendEnabled(false);
+      refreshPreview();
+      if (!(await sharpen())) return;
+      // A whole view keeps its frozen frame's size line ("whole view").
+      cutSize = null;
+    } else {
+      cleanDataUrl = '';
+      regionGeo = null;
+    }
     setPhase('ready');
     setStatus('', 'info');
     setSendEnabled(true);
@@ -806,6 +891,9 @@ export function createCaptureControl({
   function abandonCapture() {
     dataUrl = '';
     fullDataUrl = '';
+    cleanDataUrl = '';
+    regionGeo = null;
+    capturePose = null;
     cutSize = null;
     region = null;
     context = null;
@@ -839,15 +927,16 @@ export function createCaptureControl({
   /** `Whole view` in the popover: the full frame again, no new capture. */
   async function useWholeView() {
     if (destroyed || busyNow() || phase === 'sent' || !fullDataUrl) return;
-    region = null;
-    cutSize = null;
-    dataUrl = fullDataUrl;
-    setPhase('ready');
-    setStatus('', 'info');
-    setSendEnabled(true);
-    if (note) note.disabled = false;
-    setRetryVisible(false);
-    refreshPreview();
+    await applyAreaAnswer({ kind: 'whole' });
+  }
+
+  /** readPose(), or null when it throws or answers nothing. */
+  function safePose() {
+    try {
+      return readPose() ?? null;
+    } catch {
+      return null;
+    }
   }
 
   async function startCapture() {
@@ -861,6 +950,9 @@ export function createCaptureControl({
     abortController = new AbortController();
     dataUrl = '';
     fullDataUrl = '';
+    cleanDataUrl = '';
+    regionGeo = null;
+    capturePose = null;
     cutSize = null;
     region = null;
     shotView = null;
@@ -875,10 +967,19 @@ export function createCaptureControl({
     if (warning) warning.hidden = true;
     setStatus(t('Capturing…'), 'info');
     try {
+      // The pose is read before and after the frame: a camera still moving
+      // (a coasting drag) has no one pose for the frame, so the sharp grab is
+      // then refused rather than grabbing a different view.
+      const poseBefore = safePose();
       const shot = await capture({ viewer });
       if (destroyed) return;
       if (!shot?.dataUrl) throw new Error('empty image');
       fullDataUrl = shot.dataUrl;
+      const poseAfter = safePose();
+      capturePose =
+        poseBefore && poseAfter && samePose(poseBefore, poseAfter)
+          ? poseAfter
+          : null;
       shotView = captureView(shot);
       shotRect = captureRect(shot, shotView);
       let built = null;

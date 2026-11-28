@@ -1,6 +1,7 @@
 // Byrd-IT: view captures waiting for the Hermes relay on S3.
 //
 //   <root>/<id>/image.jpg       the JPEG exactly as received (max 6 MiB)
+//   <root>/<id>/image-clean.jpg the same area, overlays hidden (optional)
 //   <root>/<id>/meta.json       what to say about it (schema gev-capture/1)
 //   <root>/<id>/state.queued    written LAST; content = created_ms
 //   <root>/<id>/state.sending   the relay's claim (mv state.queued state.sending)
@@ -37,8 +38,12 @@ import { LibraryError } from '../planLibrary/store.js';
 
 export const CAPTURE_DIR_ENV = 'GEV_CAPTURE_DIR';
 export const SCHEMA = 'gev-capture/1';
+/** Tags context.region (t_640afb38); the capture schema itself stays /1. */
+export const REGION_SCHEMA = 'gev-capture-region/1';
 
 export const IMAGE_FILE = 'image.jpg';
+/** The same area with the analysis overlays hidden (base map only). */
+export const CLEAN_IMAGE_FILE = 'image-clean.jpg';
 export const META_FILE = 'meta.json';
 export const STATE_QUEUED = 'state.queued';
 export const STATE_SENDING = 'state.sending';
@@ -129,6 +134,53 @@ function statOrNull(file) {
   } catch {
     return null;
   }
+}
+
+/**
+ * A JPEG's pixel size from its first frame header (SOF0-SOF15 except the
+ * DHT/JPG/DAC markers), or nulls when it cannot be read. Reads the bytes
+ * only; nothing is decoded.
+ * @param {Buffer} jpeg
+ * @returns {{width: number|null, height: number|null}}
+ */
+export function jpegSize(jpeg) {
+  const none = { width: null, height: null };
+  if (!jpeg || jpeg.length < 4 || jpeg[0] !== 0xff || jpeg[1] !== 0xd8)
+    return none;
+  let i = 2;
+  while (i + 3 < jpeg.length) {
+    if (jpeg[i] !== 0xff) return none;
+    const marker = jpeg[i + 1];
+    if (marker === 0xff) {
+      i += 1; // fill byte
+      continue;
+    }
+    if (
+      marker === 0xd8 ||
+      (marker >= 0xd0 && marker <= 0xd7) ||
+      marker === 0x01
+    ) {
+      i += 2;
+      continue;
+    }
+    if (marker === 0xd9 || marker === 0xda) return none; // EOI / SOS before a frame
+    const length = jpeg.readUInt16BE(i + 2);
+    if (length < 2) return none;
+    const isFrame =
+      marker >= 0xc0 &&
+      marker <= 0xcf &&
+      marker !== 0xc4 &&
+      marker !== 0xc8 &&
+      marker !== 0xcc;
+    if (isFrame) {
+      if (i + 8 >= jpeg.length) return none;
+      const height = jpeg.readUInt16BE(i + 5);
+      const width = jpeg.readUInt16BE(i + 7);
+      return width > 0 && height > 0 ? { width, height } : none;
+    }
+    i += 2 + length;
+  }
+  return none;
 }
 
 function readJsonOrNull(file) {
@@ -295,12 +347,127 @@ function cleanShown(raw) {
 }
 
 /**
+ * The selected area in ground terms (context.region, schema
+ * gev-capture-region/1, card t_640afb38): numbers and short strings only,
+ * every coordinate range-checked. A corner that missed keeps only its reason.
+ */
+const REGION_CORNERS = ['top_left', 'top_right', 'bottom_right', 'bottom_left'];
+const REGION_MODES = new Set(['box', 'free', 'whole']);
+const PICK_METHODS = new Set(['depth', 'globe', 'mixed']);
+const MAX_REGION_TEXT = 200;
+const MAX_FEET = 1e8;
+const MAX_ACRES = 1e9;
+
+function cleanCorner(raw) {
+  if (!isPlainObject(raw)) return null;
+  const x = cleanNumber(raw.x, 0, MAX_VIEWPORT);
+  const y = cleanNumber(raw.y, 0, MAX_VIEWPORT);
+  if (raw.hit === true) {
+    const lat = cleanNumber(raw.lat, -90, 90);
+    const lon = cleanNumber(raw.lon, -180, 180);
+    if (lat === null || lon === null) return null;
+    return {
+      hit: true,
+      lat,
+      lon,
+      height_m: cleanNumber(raw.height_m, -12_000, 100_000),
+      method: PICK_METHODS.has(raw.method) ? raw.method : null,
+      x,
+      y,
+    };
+  }
+  return {
+    hit: false,
+    reason: cleanText(raw.reason, MAX_REGION_TEXT) ?? 'missed',
+    x,
+    y,
+  };
+}
+
+function cleanRegionImages(raw) {
+  if (!isPlainObject(raw)) return null;
+  const hidden = Array.isArray(raw.hidden)
+    ? raw.hidden
+        .slice(0, 20)
+        .map((v) => cleanText(v, MAX_SHOWN_SOURCE))
+        .filter(Boolean)
+    : [];
+  return {
+    scale: cleanNumber(raw.scale, 0, 16),
+    settled: cleanText(raw.settled, 20),
+    sharp: cleanText(raw.sharp, MAX_REGION_TEXT),
+    clean: cleanText(raw.clean, MAX_REGION_TEXT),
+    hidden,
+  };
+}
+
+export function sanitizeCaptureRegion(raw) {
+  if (!isPlainObject(raw)) return null;
+  const px = isPlainObject(raw.px)
+    ? {
+        x: cleanNumber(raw.px.x, 0, MAX_VIEWPORT),
+        y: cleanNumber(raw.px.y, 0, MAX_VIEWPORT),
+        w: cleanNumber(raw.px.w, 0, MAX_VIEWPORT),
+        h: cleanNumber(raw.px.h, 0, MAX_VIEWPORT),
+        view_w: cleanInteger(raw.px.view_w, 0, MAX_VIEWPORT),
+        view_h: cleanInteger(raw.px.view_h, 0, MAX_VIEWPORT),
+      }
+    : null;
+  let corners = null;
+  if (isPlainObject(raw.corners)) {
+    corners = {};
+    for (const key of REGION_CORNERS)
+      corners[key] = cleanCorner(raw.corners[key]);
+    if (REGION_CORNERS.some((key) => corners[key] === null)) corners = null;
+  }
+  const allHit =
+    corners !== null && REGION_CORNERS.every((key) => corners[key].hit);
+  // The numbers only stand when every corner was really picked, and the
+  // bounds are the corners' own (never the browser's word for them).
+  const bounds = allHit
+    ? {
+        west: Math.min(...REGION_CORNERS.map((key) => corners[key].lon)),
+        east: Math.max(...REGION_CORNERS.map((key) => corners[key].lon)),
+        south: Math.min(...REGION_CORNERS.map((key) => corners[key].lat)),
+        north: Math.max(...REGION_CORNERS.map((key) => corners[key].lat)),
+      }
+    : null;
+  const sizes = allHit
+    ? {
+        width_ft: cleanNumber(raw.width_ft, 0, MAX_FEET),
+        height_ft: cleanNumber(raw.height_ft, 0, MAX_FEET),
+        area_acres: cleanNumber(raw.area_acres, 0, MAX_ACRES),
+      }
+    : { width_ft: null, height_ft: null, area_acres: null };
+  let status;
+  if (!corners) status = 'unavailable';
+  else if (!allHit) status = 'partial';
+  else if (Object.values(sizes).some((value) => value === null))
+    status = 'partial';
+  else status = 'ok';
+  return {
+    schema: REGION_SCHEMA,
+    mode: REGION_MODES.has(raw.mode) ? raw.mode : 'whole',
+    of: cleanText(raw.of, MAX_REGION_TEXT),
+    px,
+    status,
+    reason: cleanText(raw.reason, MAX_REGION_TEXT),
+    pick_method: PICK_METHODS.has(raw.pick_method) ? raw.pick_method : null,
+    corners,
+    bounds,
+    ...sizes,
+    images: cleanRegionImages(raw.images),
+  };
+}
+
+/**
  * The sanitised context object (CONTRACT §4), or null when the input is not an
  * object at all. Never throws and never echoes anything it did not keep.
  * @param {unknown} input
  */
 export function sanitizeCaptureContext(input) {
   if (!isPlainObject(input)) return null;
+  const region = sanitizeCaptureRegion(input.region);
   return {
     schema: SCHEMA,
     captured_at: cleanText(input.captured_at, MAX_CAPTURED_AT),
@@ -310,6 +477,9 @@ export function sanitizeCaptureContext(input) {
     layers_on: cleanNamedList(input.layers_on),
     overlays_on: cleanNamedList(input.overlays_on),
     shown: cleanShown(input.shown),
+    // New in t_640afb38; absent (not null) when the browser sent none, so
+    // older captures and older browsers read exactly as before.
+    ...(region ? { region } : {}),
   };
 }
 
@@ -517,13 +687,30 @@ export function createStore({
       posted.set(user, recent);
     },
 
-    /** Write image, meta, then state.queued LAST. Returns the capture id. */
-    create({ user, note = '', context = null, image }) {
+    /** Write image(s), meta, then state.queued LAST. Returns the capture id. */
+    create({ user, note = '', context = null, image, cleanImage = null }) {
       const ms = now();
       const id = allocateId(ms);
       const dir = captureDir(id);
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       atomicWrite(path.join(dir, IMAGE_FILE), image);
+      const images = [
+        {
+          file: IMAGE_FILE,
+          role: 'selected',
+          ...jpegSize(image),
+          bytes: image.length,
+        },
+      ];
+      if (cleanImage) {
+        atomicWrite(path.join(dir, CLEAN_IMAGE_FILE), cleanImage);
+        images.push({
+          file: CLEAN_IMAGE_FILE,
+          role: 'clean',
+          ...jpegSize(cleanImage),
+          bytes: cleanImage.length,
+        });
+      }
       const meta = {
         schema: SCHEMA,
         id,
@@ -534,6 +721,9 @@ export function createStore({
         context,
         image: IMAGE_FILE,
         image_bytes: image.length,
+        // New in t_640afb38: every stored image with its real pixel size,
+        // read from the JPEG itself ('selected' is image.jpg, as before).
+        images,
       };
       atomicWrite(path.join(dir, META_FILE), JSON.stringify(meta, null, 1));
       atomicWrite(path.join(dir, STATE_QUEUED), String(ms));
