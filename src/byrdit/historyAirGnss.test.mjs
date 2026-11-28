@@ -17,7 +17,7 @@ import { ROUTER_ROWS } from './historyUi/clockRows.js';
 import {
   normalizeAqhiObservations,
   normalizeAqhiStations,
-} from '../layers/airQuality/model.js';
+} from './aqhi/records.js';
 import {
   accumulateGnssObservations,
   binGnssCells,

@@ -7,7 +7,7 @@ import { createAdsbGnssSource } from '../../layers/gnss/source.js';
 import {
   normalizeAqhiObservations,
   normalizeAqhiStations,
-} from '../../layers/airQuality/model.js';
+} from '../aqhi/records.js';
 import {
   accumulateGnssObservations,
   binGnssCells,

@@ -277,7 +277,11 @@ test('cleared body per feed is the live shape the layer parsers read as nothing'
   const per = await createWfigsPerimeterSource({
     fetchImpl: fetchVia,
   }).getSnapshot();
-  assert.deepEqual(per, []);
+  // Upstream's perimeter source answers one snapshot object ({at, fetchedAt,
+  // stale, revision, note, fires, pieces}) instead of a bare row array; a
+  // cleared body is still the empty snapshot its layer reads as nothing.
+  assert.deepEqual(per.fires, []);
+  assert.deepEqual(per.pieces, []);
   b.answers.set('/api/transit/vehicles/capmetro-austin', {
     body: { feedId: 'capmetro-austin', vehicles: [{ id: 'v1' }], count: 1 },
     headers: bridge('cleared'),

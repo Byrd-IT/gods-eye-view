@@ -69,6 +69,15 @@ export function createPresentation({
   source,
 }) {
   /**
+   * The model port's no-feed check (Byrd-IT: a location-only camera, the
+   * server found no public picture). A port built before that check, or a
+   * caller that only reads the frame fields, has none: every feed counts as
+   * live there.
+   */
+  const isNoFeed = (feedType) =>
+    parts.model.isNoFeedType ? parts.model.isNoFeedType(feedType) : false;
+
+  /**
    * Builds a single-line summary string for the active camera, including city,
    * heading, FOV, coverage area, overlap count, projection mode, alignment
    * confidence, source type, and view context.
@@ -169,7 +178,7 @@ export function createPresentation({
       Number.isFinite(sourceRefreshMs) && sourceRefreshMs > 0
         ? Math.max(defaultRefreshMs, sourceRefreshMs)
         : defaultRefreshMs;
-    const noFeed = parts.model.isNoFeedType(camera.feedType);
+    const noFeed = isNoFeed(camera.feedType);
     const isVideo =
       parts.model.isVideoFeedCamera(camera) &&
       record.projection?.mode !== 'image';
@@ -217,7 +226,7 @@ export function createPresentation({
           camera.sourceKind ||
           (camera.feedConfigured ? 'configured' : 'seed'),
       // Byrd-IT: location-only camera (server found no public picture).
-      sourceStatus: parts.model.isNoFeedType(camera.feedType)
+      sourceStatus: isNoFeed(camera.feedType)
         ? 'no public feed'
         : health?.status || 'unknown',
       sourceMessage: health?.message || '',

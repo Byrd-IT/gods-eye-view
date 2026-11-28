@@ -5,6 +5,13 @@ import {
 } from '../history/historyEs.js';
 import { createHistoryService } from '../history/historyService.js';
 import { AQHI_LOOKBACK_MS } from '../history/historyParams.js';
+import {
+  aqhiColor,
+  aqhiDisplayValue,
+  aqhiLabel,
+  bandForAqhi,
+  bandRiskText,
+} from '../aqhi/records.js';
 
 /**
  * Live feeds answered from OUR Elasticsearch copy instead of the upstream
@@ -18,6 +25,11 @@ import { AQHI_LOOKBACK_MS } from '../history/historyParams.js';
  *       (USGS summary FeatureCollection, the shape all_day.geojson has)
  *   GEV_ES_LIVE_AQHI=1     /api/es-live/aqhi, /api/es-live/aqhi-stations
  *       <- gev-history-aqhi (ECCC collection shapes the layer already parses)
+ *     and, since upstream replaced the fork's ECCC layer with its worldwide
+ *     OpenAQ one, /api/es-live/air-quality: the SAME copy in the snapshot
+ *     shape upstream's provider route answers
+ *     (`{schemaVersion: 1, stations, readings}`), which the page's
+ *     /api/air-quality/openaq request is redirected to (clientRedirect.js).
  *
  * A flag that is "1" has NO fall-through to the upstream: when ES cannot
  * answer, or the newest recorded snapshot is older than FRESH_LIMIT_MS (a
@@ -64,6 +76,11 @@ export const GNSS_RADIUS_NM = 250;
 export const FAIL_BACKOFF_MS = 10_000;
 export const QUAKE_MAX_ROWS = 5_000;
 export const AQHI_MAX_ROWS = 2_000;
+/**
+ * Rows of the upstream-shaped air-quality snapshot (`/api/es-live/air-quality`,
+ * what the OpenAQ provider route is redirected to). One row per station.
+ */
+export const AIR_QUALITY_MAX_ROWS = 2_000;
 export const GNSS_MAX_ROWS = 20_000;
 
 /** Hard cap on expanded rows (same as historyUi/historyAirGnssAdapters.js). */
@@ -195,7 +212,10 @@ const unavailable = (res, retryAfterS = 30) =>
     res,
     503,
     { error: 'es_live_unavailable' },
-    { 'Retry-After': String(retryAfterS) },
+    // The copy names itself even when it fails, so a client (the air-quality
+    // provider, `providers.js`) can tell OUR copy failing from the upstream
+    // network failing. The network is never implicated.
+    { 'Retry-After': String(retryAfterS), 'X-Feed-Source': 'elasticsearch' },
   );
 
 /** Short, secret-free reason for the log line. */
@@ -347,6 +367,95 @@ export function createEsLive({
     })),
   });
 
+  /**
+   * The AQHI observations of the copy as UPSTREAM's air-quality snapshot.
+   *
+   * Upstream replaced the fork's ECCC layer with a worldwide OpenAQ one whose
+   * provider route (`src/layers/airQuality/providers.js`, endpoint
+   * `/api/air-quality/openaq`) answers one snapshot shape and validates it:
+   * `{schemaVersion: 1, stations?, readings}`. The copy we hold is ECCC AQHI,
+   * whose value is a 1-10+ health-risk index — NOT a concentration — so each
+   * observation is published as one reading on its own scale
+   * (`parameter: 'aqhi'`, `scale: 'AQHI'`, `units: 'AQHI'`, the band ECCC
+   * published). Nothing is turned into a US AQI: usAqi.js rates
+   * concentrations only, and "a network's own index, if a reading carries
+   * one, is not kept".
+   */
+  function airQualitySnapshot(
+    collection,
+    { atMs = null, retryAt = null, stale = false } = {},
+  ) {
+    const stations = [];
+    const readings = [];
+    const seen = new Set();
+    for (const f of Array.isArray(collection?.features) ? collection.features : []) {
+      const p = f?.properties ?? {};
+      const [lon, lat] = (f?.geometry?.coordinates ?? []).map(Number);
+      const id = String(p.location_id ?? '').trim();
+      if (!id || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+      const name = String(p.location_name_en ?? id).trim() || id;
+      if (!seen.has(id)) {
+        seen.add(id);
+        stations.push({ id, name, lat, lon });
+      }
+      const value = aqhiDisplayValue(p.aqhi);
+      const observedMs = Date.parse(p.observation_datetime);
+      if (value === null || !Number.isFinite(observedMs)) continue;
+      // A past hour holds only what was recorded by then.
+      if (atMs !== null && observedMs > atMs) continue;
+      if (readings.length >= AIR_QUALITY_MAX_ROWS) continue;
+      const band = bandForAqhi(value);
+      readings.push({
+        id: `eccc:${id}`,
+        provider: 'eccc',
+        stationId: id,
+        name,
+        zone: String(p['eccc_administrative-zone'] ?? '').trim(),
+        lat,
+        lon,
+        parameter: 'aqhi',
+        scale: 'AQHI',
+        units: 'AQHI',
+        value,
+        kind: 'observation',
+        averagingMinutes: 60,
+        observedMs,
+        band,
+        color: aqhiColor(band),
+        label: aqhiLabel(value),
+        risk: bandRiskText(band),
+        note: String(p.special_notes_en ?? '').trim() || null,
+      });
+    }
+    return {
+      schemaVersion: 1,
+      at: atMs,
+      stale,
+      retryAt,
+      checked: stations.length,
+      eligible: stations.length,
+      stations,
+      readings,
+    };
+  }
+
+  /** The `view=w,s,e,n` query as numbers, or null. */
+  function viewOf(url) {
+    const raw = url.searchParams.get('view');
+    if (!raw) return null;
+    const box = raw.split(',').map(Number);
+    if (box.length !== 4 || !box.every(Number.isFinite)) return null;
+    return box;
+  }
+
+  /** The `at=<ms>` query as a past time, or null for now. */
+  function atOf(url) {
+    const raw = url.searchParams.get('at');
+    if (!/^\d{12,16}$/.test(raw ?? '')) return null;
+    const at = Number(raw);
+    return Number.isSafeInteger(at) ? at : null;
+  }
+
   /** {lat, lon} of a valid anchor query, else null. */
   function anchorOf(url) {
     const num = /^-?\d{1,3}(?:\.\d{1,8})?$/;
@@ -388,6 +497,9 @@ export function createEsLive({
       else if (sub === '/aqhi' && on.has('aqhi')) route = 'aqhi';
       else if (sub === '/aqhi-stations' && on.has('aqhi'))
         route = 'aqhi-stations';
+      // Upstream's air-quality provider route, answered from the same copy.
+      else if (sub === '/air-quality' && on.has('aqhi'))
+        route = 'air-quality';
       // an unknown or disabled es-live route is a 404 here, never a fall-through
       else return send(res, 404, { error: 'unknown_route' });
     }
@@ -444,6 +556,37 @@ export function createEsLive({
         () => loadAqhi(AQHI_LOOKBACK_MS),
         (data) => ({ body: data, headers: {} }),
       );
+    if (route === 'air-quality') {
+      // The layer's own provider asks with `view`, `mode`/`parameter` and, on
+      // the timeline, `at`. The copy answers the same snapshot shape; a copy
+      // that is failing answers `es_live_unavailable` with
+      // `X-Feed-Source: elasticsearch`, so it is never reported as OpenAQ
+      // failing (providers.js reads that as a server-feed failure).
+      const view = viewOf(path);
+      const atMs = atOf(path);
+      return serve(res, 'aqhi', () => loadAqhi(AQHI_LOOKBACK_MS), (data, stale) => {
+        const body = airQualitySnapshot(data, {
+          atMs,
+          stale,
+          retryAt: stale ? now() + 30_000 : null,
+        });
+        if (view) {
+          const [west, south, east, north] = view;
+          body.readings = body.readings.filter(
+            (r) =>
+              r.lat >= south &&
+              r.lat <= north &&
+              (west <= east
+                ? r.lon >= west && r.lon <= east
+                : r.lon >= west || r.lon <= east),
+          );
+        }
+        return {
+          body,
+          headers: stale ? { 'Retry-After': '30' } : {},
+        };
+      });
+    }
     return serve(
       res,
       'stations',

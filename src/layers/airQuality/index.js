@@ -400,6 +400,12 @@ export function createAirQualityLayer({
     keyRejected: false,
     /** Whether its last failure was the network's request budget. */
     rateLimited: false,
+    /**
+     * Whether its last failure was OUR air-quality copy (the ES-live bridge
+     * answered X-Feed-Source: elasticsearch with an es_live_unavailable
+     * error): the network is not implicated, so the row must not say it is.
+     */
+    serverFeed: false,
   });
   /** Per-provider acquisition state, keyed by provider id. */
   let states = new Map();
@@ -1440,6 +1446,7 @@ export function createAirQualityLayer({
       state.settled = true;
       state.keyRejected = false;
       state.rateLimited = false;
+      state.serverFeed = false;
       state.error = null;
       parked.delete(entry.id);
       state.readings = usable;
@@ -1465,6 +1472,7 @@ export function createAirQualityLayer({
       // A key the network refused: the card says to check it.
       state.keyRejected = error?.code === 'key_rejected';
       state.rateLimited = error?.code === 'rate_limited';
+      state.serverFeed = error?.code === 'server_feed';
       // Earlier readings stay drawn: a failed refresh is degraded, not empty.
       state.status =
         error?.code === 'no_key'
@@ -1475,13 +1483,23 @@ export function createAirQualityLayer({
       if (isParked(state))
         parked.set(entry.id, { status: state.status, at: Date.now() });
       // A network this server leaves off says nothing on the card.
+      // A source's own message is repeated, as upstream does — unless it has
+      // the shape of a transport detail (a URL, a key, a credential), which
+      // must never reach a status line or the log.
+      const safeMessage = (error) => {
+        const raw = String(error?.message ?? '');
+        if (!raw) return '';
+        if (/:\/\/|\b(?:api[_-]?key|token|bearer|password|secret)\b|@/i.test(raw))
+          return '';
+        return raw.slice(0, 200);
+      };
       state.error =
         state.status === 'disabled'
           ? null
           : (error?.code === 'no_key'
               ? keyRequirementText(entry.requiresKeyId)
               : '') ||
-            error?.message ||
+            safeMessage(error) ||
             msg('Air quality request failed');
       setRetry(entry, error?.retryAt);
       if (!isParked(state))
@@ -2705,6 +2723,13 @@ export function createAirQualityLayer({
               ? t('{network}: key rejected — check Provider Settings', {
                   network: entry.network,
                 })
+            : state.status === 'failed' && state.serverFeed
+              ? // Our own copy (the ES-live bridge) failed: the network is
+                // not implicated and the row must not say it is.
+                msg('{network}: cached copy unavailable').replace(
+                  '{network}',
+                  entry.network,
+                )
               : state.status === 'failed' && !state.rateLimited
                 ? t('{network} unavailable', { network: entry.network })
                 : state.rateLimited || covered?.failureStatus === 429
@@ -3066,6 +3091,14 @@ export function createAirQualityLayer({
         stale:
           _lastUpdate !== null &&
           (coverageStale() || (!emptyAnswer && readingsAreStale(_readings))),
+        // When the layer will ask again, in the seconds form the ES-live
+        // bridge's Retry-After uses (`retryAt` is this server's ms clock).
+        // Null until a provider names one; the fork's status readers (HUD,
+        // voice provenance) show it beside a stale ES-copy answer.
+        retryAfterSec: (() => {
+          const at = nextRetryAt();
+          return at === null ? null : Math.max(0, Math.ceil((at - Date.now()) / 1000));
+        })(),
       };
     },
   };

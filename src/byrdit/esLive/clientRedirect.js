@@ -73,6 +73,13 @@ const USGS_PATH = '/earthquakes/feed/v1.0/summary/all_day.geojson';
 const ECCC_HOST = 'api.weather.gc.ca';
 const AQHI_STATIONS_PATH = '/collections/aqhi-stations/items';
 const AQHI_OBSERVATIONS_PATH = '/collections/aqhi-observations-realtime/items';
+/**
+ * Upstream's air-quality provider route (src/layers/airQuality/providers.js,
+ * `createDefaultAirQualityProviders`: endpoint '/api/air-quality/openaq').
+ * It is same-origin — the server proxies OpenAQ — so it is recognised by its
+ * path, whatever origin the page is served from.
+ */
+const AIR_QUALITY_PATH = '/api/air-quality/openaq';
 const ALL = new Set(['quakes', 'aqhi']);
 
 /** The same-origin path for a provider URL, or null (not one of ours / not listed). */
@@ -81,6 +88,15 @@ export function esLiveTarget(href, feeds) {
   try {
     url = new URL(String(href));
   } catch {
+    // A relative request (upstream's air-quality route is same-origin) has no
+    // origin of its own; match its path alone.
+    try {
+      url = new URL(String(href), 'http://gev.invalid');
+    } catch {
+      return null;
+    }
+    if (feeds.has('aqhi') && url.pathname === AIR_QUALITY_PATH)
+      return `/api/es-live/air-quality${url.search}`;
     return null;
   }
   if (url.protocol !== 'https:') return null;
@@ -90,6 +106,11 @@ export function esLiveTarget(href, feeds) {
     url.pathname === USGS_PATH
   )
     return '/api/es-live/earthquakes';
+  // Upstream's layer asks its own server, not ECCC: the page's request for the
+  // provider route is the one the copy answers, query (`view`, `mode`,
+  // `parameter`, `at`) and all.
+  if (feeds.has('aqhi') && url.pathname === AIR_QUALITY_PATH)
+    return `/api/es-live/air-quality${url.search}`;
   if (feeds.has('aqhi') && url.hostname === ECCC_HOST) {
     if (url.pathname === AQHI_STATIONS_PATH)
       return '/api/es-live/aqhi-stations';

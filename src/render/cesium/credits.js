@@ -110,10 +110,14 @@ export function createCesiumCredits({ display, scene, report, requestRender }) {
   /** Cesium credit id → its text, link and logo. */
   const readings = new Map();
   // No logo on the map (the display drops it at its next frame); CesiumJS
-  // is listed instead.
+  // is listed instead. Only a display that keeps static credits (Cesium's
+  // own holds them in _staticCredits, which this port reads) can list it: a
+  // viewer stand-in without that store shows no static credit at all, so
+  // none is added to it.
   Cesium.CreditDisplay.cesiumCredit = undefined;
   const cesiumListed = new Cesium.Credit(CESIUM_CREDIT_HTML, false);
-  if (displayLive()) display.addStaticCredit(cesiumListed);
+  const listsStatics = Array.isArray(display?._staticCredits);
+  if (displayLive() && listsStatics) display.addStaticCredit(cesiumListed);
 
   const reading = (credit) => {
     let read = readings.get(credit.id);

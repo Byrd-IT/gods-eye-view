@@ -56,6 +56,28 @@ export function createAirQualitySnapshotSource({
           throw failure('unavailable');
         }
         if (!response.ok) {
+          // A server answering from OUR Elasticsearch copy names itself in
+          // X-Feed-Source and answers its own outages with a JSON
+          // `es_live_unavailable` error. Such a failure says nothing about the
+          // upstream network, so it is reported as a copy (server-feed)
+          // failure, never as the provider being unavailable or refusing a key.
+          const serverFeed =
+            response.headers?.get?.('X-Feed-Source') === 'elasticsearch';
+          if (serverFeed) {
+            const retry = Number(response.headers?.get?.('Retry-After'));
+            await response.body?.cancel().catch(() => {});
+            requestSignal.throwIfAborted();
+            throw Object.assign(
+              new Error(msg('Our air quality copy is unavailable')),
+              {
+                code: 'server_feed',
+                serverFeed: true,
+                retryAt: Number.isFinite(retry)
+                  ? now() + retry * 1000
+                  : now() + 30_000,
+              },
+            );
+          }
           if (response.status === 429) {
             const body = await readResponseJsonCapped(
               response,
@@ -122,6 +144,19 @@ export function createAirQualitySnapshotSource({
           throw Object.assign(new Error('Air quality provider not enabled'), {
             code: 'not_configured',
           });
+        // The copy's own freshness says so in a header (X-Data-Stale) and in
+        // the body; a copy standing in for a failing read is stale, and its
+        // Retry-After is when the copy will be asked again.
+        if (response.headers?.get?.('X-Data-Stale') === 'true') {
+          const retry = Number(response.headers?.get?.('Retry-After'));
+          payload = {
+            ...payload,
+            stale: true,
+            ...(Number.isFinite(retry) && !Number.isFinite(payload.retryAt)
+              ? { retryAt: now() + retry * 1000 }
+              : {}),
+          };
+        }
         // A viewport answer carries counts in place of its station catalogue.
         if (
           payload?.schemaVersion !== 1 ||

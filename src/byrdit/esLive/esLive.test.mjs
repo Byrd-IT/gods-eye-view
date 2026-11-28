@@ -19,7 +19,7 @@ import { normalizeEarthquakeSnapshot } from '../../layers/earthquakes/records.js
 import {
   normalizeAqhiObservations,
   normalizeAqhiStations,
-} from '../../layers/airQuality/model.js';
+} from '../aqhi/records.js';
 
 const NOW = Date.parse('2026-11-09T06:00:00Z');
 const QUAKES = JSON.parse(
@@ -546,4 +546,56 @@ test('the cell expansion is the time-travel adapter expansion, row for row', () 
   assert.deepEqual(expandGnssCells(cells), historyExpand(cells));
   assert.deepEqual(expandGnssCells(cells, 4), historyExpand(cells, 4));
   assert.deepEqual(expandGnssCells(null), []);
+});
+
+test('air-quality: upstream\'s provider route is answered from the copy, in its snapshot shape', async (t) => {
+  closeNetwork(t);
+  const service = fakeService();
+  const mw = make(service, ['aqhi']);
+  // the layer's own request: /api/air-quality/openaq?view=..&mode=aqi (redirected)
+  const r = await call(
+    mw,
+    '/api/es-live/air-quality?view=-60,45,-50,50&mode=aqi',
+  );
+  assert.equal(r.status, 200);
+  assert.equal(r.headers['x-feed-source'], 'elasticsearch');
+  const body = json(r);
+  // the shape providers.js validates, not the ECCC collections
+  assert.equal(body.schemaVersion, 1);
+  assert.ok(Array.isArray(body.readings));
+  assert.equal(body.stations.length, 1);
+  assert.equal(body.readings.length, 1);
+  const [row] = body.readings;
+  assert.equal(row.stationId, 'AADCE');
+  assert.equal(row.parameter, 'aqhi');
+  assert.equal(row.scale, 'AQHI');
+  assert.equal(row.value, 2);
+  assert.equal(row.band, 'low');
+  assert.equal(body.at, null);
+  // a viewport that holds no station reads as nothing, not as a failure
+  const none = json(await call(mw, '/api/es-live/air-quality?view=0,0,1,1'));
+  assert.deepEqual(none.readings, []);
+  assert.equal(none.schemaVersion, 1);
+});
+
+test('air-quality: a past at= holds only what was recorded by then', async (t) => {
+  closeNetwork(t);
+  const mw = make(fakeService(), ['aqhi']);
+  const before = json(
+    await call(mw, `/api/es-live/air-quality?at=${NOW - 60 * 60_000}`),
+  );
+  assert.deepEqual(before.readings, []);
+  const after = json(await call(mw, `/api/es-live/air-quality?at=${NOW}`));
+  assert.equal(after.readings.length, 1);
+  assert.equal(after.at, NOW);
+});
+
+test('air-quality: a failing copy names itself and never blames the network', async (t) => {
+  closeNetwork(t);
+  const mw = make(fakeService({ fail: true }), ['aqhi']);
+  const r = await call(mw, '/api/es-live/air-quality?mode=aqi');
+  assert.equal(r.status, 503);
+  assert.deepEqual(json(r), { error: 'es_live_unavailable' });
+  assert.equal(r.headers['x-feed-source'], 'elasticsearch');
+  assert.equal(r.headers['retry-after'], '30');
 });

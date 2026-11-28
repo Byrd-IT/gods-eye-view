@@ -32,6 +32,7 @@ import { LiveControls } from './liveControls.js';
 import { LocalSdrControls } from './localSdrControls.js';
 import { LocationNavigation } from './locationNavigation.js';
 import { bindCameraOrientationControls } from './cameraOrientationControls.js';
+import { cesiumViewerFor } from '../byrdit/cesiumViewer.js';
 import { mountNavControl } from '../byrdit/navControl/navControl.js';
 import { createMapSourceControls } from './mapSource.js';
 import { STYLES } from './effects.js';
@@ -89,7 +90,6 @@ import {
 } from '../data/dataCredits.js';
 import { withPlacePacks } from './placePacksLoading.js';
 import { preloadOwnerFlags } from './ownerFlag.js';
-import { flushAllPanelContent } from './rail/panelContent.js';
 
 /**
  * Central UI orchestrator for the God's Eye View application.
@@ -1389,8 +1389,11 @@ export class StyleManager extends ShellFacade {
         ? forceEnabled
         : !document.body.classList.contains('ui-clean-view');
     document.body.classList.toggle('ui-clean-view', shouldEnable);
-    // Leaving clean view shows the panels again: repaint what they owe first.
-    if (!shouldEnable) flushAllPanelContent();
+    // Leaving clean view shows the panels again, but the panels only repaint
+    // once the exit fade has settled: the rail layout hold owns both the
+    // repaint (`flushAllPanelContent`) and the deferred layout pass
+    // (`PanelLayoutController.setLayoutHeld`), so this method stays a
+    // body-class + chrome toggle and never re-lays the hidden rails.
     if (this._cleanViewBtn) {
       this._cleanViewBtn.classList.toggle('active', shouldEnable);
       this._cleanViewBtn.setAttribute('aria-pressed', String(shouldEnable));
@@ -1911,12 +1914,19 @@ export class StyleManager extends ShellFacade {
   /** Mount the bottom-right zoom, rotate and tilt control (byrdit fork). */
   _initNavControl() {
     this._navControl?.destroy();
-    this._navControl = mountNavControl({
-      viewer: this.viewer,
-      runNavigation: (noun, navigate) =>
-        this._navigation.runOrientation(noun, navigate),
-      showToast: (message) => this._showToast(message),
-    });
+    // The control drives a Cesium camera. A scene host with no Cesium viewer
+    // behind it (a fake renderer in tests, a host drawing with another
+    // engine) has none to drive: the control is not mounted for it.
+    const cesiumViewer = cesiumViewerFor(this.viewer);
+    this._navControl =
+      cesiumViewer?.camera && cesiumViewer?.scene
+        ? mountNavControl({
+            viewer: this.viewer,
+            runNavigation: (noun, navigate) =>
+              this._navigation.runOrientation(noun, navigate),
+            showToast: (message) => this._showToast(message),
+          })
+        : null;
     import('../byrdit/skyView/skyView.js')
       .then((sky) => sky.mountSkyViewForShell(this))
       .catch((error) => console.warn('[Sky] view unavailable:', error));

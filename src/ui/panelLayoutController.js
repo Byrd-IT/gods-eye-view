@@ -2,7 +2,10 @@
 import { layoutLeftPanelRail, layoutRightPanelRail } from './panelRails.js';
 import { syncRadioPanelPlacement } from './radioPanelPlacement.js';
 import { isPanelRailMutation } from './panelRailCatalog.js';
-import { flushDisplayedPanelContent } from './rail/panelContent.js';
+import {
+  flushAllPanelContent,
+  flushDisplayedPanelContent,
+} from './rail/panelContent.js';
 const COCKPIT_LAYOUT_SETTLE_MS = 240;
 // Leaving clean view fades the chrome back in (0.4 s HUD/dock transitions).
 // Rails measured mid-fade would size against half-shown obstacles, so the
@@ -214,6 +217,10 @@ export class PanelLayoutController {
     const left = this._leftStackLayoutDeferred;
     const right = this._rightStackLayoutDeferred;
     this._leftStackLayoutDeferred = this._rightStackLayoutDeferred = false;
+    // The mode change that held the rails (clean view) has now ended: repaint
+    // everything the panels owed while they were hidden before anything
+    // measures them, then run the layout that was held, once.
+    flushAllPanelContent();
     if (left) this._scheduleLeftPanelLayout();
     if (right) this._scheduleRightPanelLayout();
   }

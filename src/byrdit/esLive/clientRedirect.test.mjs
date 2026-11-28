@@ -685,3 +685,58 @@ test('a non-idempotent redirected 404 invalidates the cached config for the next
   assert.equal(configCalls, 2);
   undo();
 });
+
+/** Upstream's air-quality provider route, as the layer asks it (same-origin). */
+const AIR_QUALITY =
+  '/api/air-quality/openaq?view=-80,42,-72,47&mode=aqi';
+
+test('air-quality: the layer\'s own provider route is redirected to the copy, query and all', async () => {
+  assert.equal(esLiveTarget(AIR_QUALITY, new Set(['aqhi'])), '/api/es-live/air-quality?view=-80,42,-72,47&mode=aqi');
+  assert.equal(isRedirectable(AIR_QUALITY), true);
+  assert.equal(esLiveTarget(AIR_QUALITY, new Set(['quakes'])), null);
+  // an unrelated same-origin path is not ours
+  assert.equal(esLiveTarget('/api/air-quality/field/manifest', new Set(['aqhi'])), null);
+
+  const seen = [];
+  const target = {
+    location: { href: 'https://gev.example/app' },
+    async fetch(input) {
+      const url = new URL(
+        typeof input === 'string' ? input : input.url,
+        'https://gev.example/',
+      );
+      seen.push(url.pathname + url.search);
+      if (url.pathname === '/api/es-live/config')
+        return new Response(JSON.stringify({ feeds: ['aqhi'] }));
+      return new Response(JSON.stringify({ schemaVersion: 1, readings: [] }));
+    },
+  };
+  const undo = installEsLiveFetch({ target, doc: null });
+  const r = await target.fetch(AIR_QUALITY);
+  assert.equal((await r.json()).schemaVersion, 1, 'the copy\'s answer passes through');
+  assert.deepEqual(seen, [
+    '/api/es-live/config',
+    '/api/es-live/air-quality?view=-80,42,-72,47&mode=aqi',
+  ]);
+  undo();
+
+  // The flag off: the page's own route is left exactly as it was.
+  const off = [];
+  const passthrough = {
+    location: { href: 'https://gev.example/app' },
+    async fetch(input) {
+      const url = new URL(
+        typeof input === 'string' ? input : input.url,
+        'https://gev.example/',
+      );
+      off.push(url.pathname + url.search);
+      if (url.pathname === '/api/es-live/config')
+        return new Response(JSON.stringify({ feeds: [] }));
+      return new Response(JSON.stringify({ schemaVersion: 1, readings: [] }));
+    },
+  };
+  const undoOff = installEsLiveFetch({ target: passthrough, doc: null });
+  await passthrough.fetch(AIR_QUALITY);
+  assert.deepEqual(off, ['/api/es-live/config', AIR_QUALITY]);
+  undoOff();
+});

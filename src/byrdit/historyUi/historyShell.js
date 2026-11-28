@@ -53,6 +53,9 @@ export function mountHistoryForShell(
   shell,
   { window: win = globalThis.window, document: doc } = {},
 ) {
+  // A shell torn down while this module loaded takes no control: mounting one
+  // would start its timers with no shell left to stop them.
+  if (shell?._lifetime?.destroyed) return null;
   const getDataManager = () => shell?._dataManager ?? null;
   let router = null;
   // G1: GhostMaps as published at the slider time (the S4 git archive)
