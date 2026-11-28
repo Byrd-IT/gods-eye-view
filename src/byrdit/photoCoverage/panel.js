@@ -270,7 +270,8 @@ export function attachCoveragePanel({
   }
   /** This panel's own status text for a load the store refused. */
   function loadErrorText(error) {
-    if (error?.code === 'nas-missing') return t('Map data is not on the NAS yet');
+    if (error?.code === 'nas-missing')
+      return t('Map data is not on the NAS yet');
     if (error?.code === 'nas-unreachable')
       return t('Map storage is not reachable');
     return 'Coverage data is unavailable';
