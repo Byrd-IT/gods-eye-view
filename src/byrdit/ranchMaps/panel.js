@@ -304,6 +304,14 @@ export function attachRanchMapsPanel({
   // the splat list or the map list. A successful mount clears both.
   let mapMountFailed = false;
   let splatMountFailed = false;
+  // Why the last load failed, from the coverage panel: 'nas-missing' and
+  // 'nas-unreachable' get their own fixed text, anything else ('draw',
+  // 'terrain', 'unavailable') keeps the generic one.
+  let mapLoadReason = '';
+  let splatLoadReason = '';
+  // Bumped per mount, so a callback from an instance that has been replaced
+  // or released is recognised as stale and ignored.
+  let mountSeq = 0;
 
   // ---- the map root: RANCH MAPS, the COLMAP map builds only --------------
   const mapRoot = doc.createElement('section');
@@ -473,6 +481,8 @@ export function attachRanchMapsPanel({
       mapOn: false,
       camOn: false,
       enabled: false,
+      // The live-mount token (0 = nothing mounted for this row), see activate.
+      mount: 0,
     };
     mapSwitch.addEventListener('change', () => onMapSwitch(entry));
     camSwitch.addEventListener('change', () => onCamSwitch(entry));
@@ -561,6 +571,12 @@ export function attachRanchMapsPanel({
     const model = mapping ? mapping.model : entry.model;
     if (!isModelId(model)) return;
     entry.detail.replaceChildren();
+    // This mount's own token: a callback that arrives after another row took
+    // over (or after release) belongs to an instance that is gone, and the
+    // token no longer matches, so it is dropped.
+    const token = ++mountSeq;
+    entry.mount = token;
+    const live = () => !closed && entry.mount === token;
     let api = null;
     try {
       api =
@@ -573,6 +589,21 @@ export function attachRanchMapsPanel({
           initialModel: model,
           initialLabel: mapping ? mapping.label || entry.label : entry.label,
           cameras,
+          // The map loads after the mount returns, so its failure has to be
+          // reported back here: this card owns the status line the owner reads.
+          onLoadError: (info) => {
+            if (!live()) return;
+            setMountFailure(entry.kind, info?.code);
+            // The row stays on: the owner should see WHICH map failed.
+            entry.rowEl.setAttribute('data-load-error', 'true');
+            renderStatus();
+          },
+          onLoaded: () => {
+            if (!live()) return;
+            clearMountFailure(entry.kind);
+            entry.rowEl.removeAttribute('data-load-error');
+            renderStatus();
+          },
         }) ?? null;
     } catch {
       api = null;
@@ -581,8 +612,15 @@ export function attachRanchMapsPanel({
       // A splat's Map switch is the overlay layer's own state: leave it.
       if (isCoverageRow(entry)) entry.mapOn = false;
       entry.camOn = false;
-      if (entry.kind === 'splat') splatMountFailed = true;
-      else mapMountFailed = true;
+      entry.mount = 0;
+      // Nothing named a reason: the generic text is the honest one.
+      if (entry.kind === 'splat') {
+        splatMountFailed = true;
+        splatLoadReason = '';
+      } else {
+        mapMountFailed = true;
+        mapLoadReason = '';
+      }
       renderStatus();
       paint(entry);
       return;
@@ -597,7 +635,33 @@ export function attachRanchMapsPanel({
     api.open?.();
     mapMountFailed = false;
     splatMountFailed = false;
+    mapLoadReason = '';
+    splatLoadReason = '';
+    entry.rowEl.removeAttribute('data-load-error');
     renderStatus();
+  }
+
+  /** Note that one panel's row could not load its map, and why. */
+  function setMountFailure(kind, code) {
+    const reason = typeof code === 'string' ? code : '';
+    if (kind === 'splat') {
+      splatMountFailed = true;
+      splatLoadReason = reason;
+    } else {
+      mapMountFailed = true;
+      mapLoadReason = reason;
+    }
+  }
+
+  /** Drop one panel's load note (a later load, or the row was turned off). */
+  function clearMountFailure(kind) {
+    if (kind === 'splat') {
+      splatMountFailed = false;
+      splatLoadReason = '';
+    } else {
+      mapMountFailed = false;
+      mapLoadReason = '';
+    }
   }
 
   /** Close and detach the mounted instance, and reset its row's switches. */
@@ -605,6 +669,8 @@ export function attachRanchMapsPanel({
     const prev = active;
     if (!prev) return;
     active = null;
+    // From here on this instance is gone: a late callback from it is stale.
+    prev.entry.mount = 0;
     try {
       prev.api?.close?.();
     } catch {
@@ -617,6 +683,12 @@ export function attachRanchMapsPanel({
     }
     prev.entry.detail.replaceChildren();
     prev.entry.detail.hidden = true;
+    // The row was turned off: its failure note belonged to that attempt.
+    if (prev.entry.rowEl.hasAttribute('data-load-error')) {
+      prev.entry.rowEl.removeAttribute('data-load-error');
+      clearMountFailure(prev.entry.kind);
+      renderStatus();
+    }
     if (isCoverageRow(prev.entry)) {
       prev.entry.mapOn = false;
       prev.entry.camOn = false;
@@ -661,18 +733,27 @@ export function attachRanchMapsPanel({
     );
   }
 
+  /** The status text for a coverage map that could not be loaded or drawn. */
+  function mountText(reason) {
+    if (reason === 'nas-missing')
+      return `${t('Coverage map is unavailable')}: ${t('Map data is not on the NAS yet')}`;
+    if (reason === 'nas-unreachable')
+      return `${t('Coverage map is unavailable')}: ${t('Map storage is not reachable')}`;
+    return t('Coverage map is unavailable');
+  }
+
   function renderStatus() {
     // A failed camera list affects both panels; a failed coverage mount only
     // the panel that owns the row whose mount failed. The list text wins.
     const mapText = listFailed
       ? t('Camera list is unavailable')
       : mapMountFailed
-        ? t('Coverage map is unavailable')
+        ? mountText(mapLoadReason)
         : '';
     const splatText = listFailed
       ? t('Camera list is unavailable')
       : splatMountFailed
-        ? t('Coverage map is unavailable')
+        ? mountText(splatLoadReason)
         : '';
     mapStatus.textContent = mapText;
     mapStatus.hidden = !mapText;

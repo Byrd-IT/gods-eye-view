@@ -62,6 +62,8 @@ export function attachCoveragePanel({
   initialModel = null,
   initialLabel = '',
   cameras = true,
+  onLoadError = null,
+  onLoaded = null,
 }) {
   if (!container || !doc)
     return Object.assign(() => {}, {
@@ -244,6 +246,34 @@ export function attachCoveragePanel({
   container.append(section);
   function report(message) {
     status.textContent = message;
+  }
+  /**
+   * Tell the owning card (RANCH MAPS) that this map could not be loaded or
+   * drawn, and why, in words it can show in its own status line. A callback
+   * that throws is the caller's problem: it never breaks this panel.
+   * @param {{code: string}} info
+   */
+  function notifyLoadError(info) {
+    try {
+      onLoadError?.(info);
+    } catch {
+      // A broken callback must not take the panel down with it.
+    }
+  }
+  /** Tell the owning card the map loaded and drew, so a failure note goes. */
+  function notifyLoaded() {
+    try {
+      onLoaded?.();
+    } catch {
+      // Same: a broken callback stops at the callback.
+    }
+  }
+  /** This panel's own status text for a load the store refused. */
+  function loadErrorText(error) {
+    if (error?.code === 'nas-missing') return t('Map data is not on the NAS yet');
+    if (error?.code === 'nas-unreachable')
+      return t('Map storage is not reachable');
+    return 'Coverage data is unavailable';
   }
   async function refreshSets() {
     const modelId = store.snapshot()?.model;
@@ -541,7 +571,7 @@ export function attachCoveragePanel({
     );
   }
   async function update(s) {
-    if (!s) return;
+    if (!s) return false;
     const shown = visibleNames(s),
       selectable = selectableNames(s);
     multi = multi.filter((n) => shown.has(n) && selectable.has(n));
@@ -588,22 +618,26 @@ export function attachCoveragePanel({
       });
       if (g !== epoch) {
         next.destroy();
-        return;
+        return false;
       }
       layer = next;
       applyPhotoView();
       report(
         `${s.photos.length} photos; ${s.discarded.size} discarded${s.footprintNames.length > 50 ? '; first 50 footprints shown' : ''}`,
       );
+      return true;
     } catch (error) {
       if (g === epoch) {
         photoView?.clear();
+        const terrain = error?.message === 'Terrain height unavailable';
         report(
-          error?.message === 'Terrain height unavailable'
+          terrain
             ? 'Terrain heights unavailable; enable a terrain source and reopen coverage'
             : 'Coverage map is unavailable',
         );
+        notifyLoadError({ code: terrain ? 'terrain' : 'draw' });
       }
+      return false;
     }
   }
   /** Photo drawn away, camera back, modes reset (new model or closed). */
@@ -629,7 +663,9 @@ export function attachCoveragePanel({
     try {
       const s = await store.load(model.value);
       if (g !== epoch || !s) return;
-      await update(s);
+      // A draw failure reports itself ('draw' / 'terrain'), so the card is
+      // told the map loaded only once it actually drew.
+      if (await update(s)) notifyLoaded();
       if (store.snapshot()?.model === s.model) {
         try {
           await refreshSets();
@@ -637,8 +673,10 @@ export function attachCoveragePanel({
           report('Keep sets are unavailable');
         }
       }
-    } catch {
-      if (g === epoch) report('Coverage data is unavailable');
+    } catch (error) {
+      if (g !== epoch) return;
+      report(loadErrorText(error));
+      notifyLoadError({ code: error?.code ?? 'unavailable' });
     }
   }
   /** What clicking "Show photo coverage" does: no-op when already open. */

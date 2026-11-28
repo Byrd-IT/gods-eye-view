@@ -1294,3 +1294,131 @@ test('a card with no rows and nothing open describes nothing', async () => {
   assert.deepEqual(shownBy('ranch-maps'), []);
   h.panel.detach();
 });
+
+// --------------------------------------------- a map that could not load --
+// The coverage panel loads its map AFTER the mount returns, so a NAS failure
+// is reported back through onLoadError / onLoaded. The row stays on: the owner
+// has to see WHICH map failed, in the status line of the list that owns it.
+
+test('a version row whose map is not on the NAS says so in the RANCH MAPS status line', async () => {
+  for (const [code, note] of [
+    ['nas-missing', 'Map data is not on the NAS yet'],
+    [
+      'nas-unreachable',
+      'Map storage is not reachable',
+    ],
+  ]) {
+    const h = build({ maps: mapsWith() });
+    h.panel.update(uiState(SPLAT));
+    await settle();
+    const current = row(h.root, CURRENT);
+    const [map] = switches(current);
+    setSwitch(map, true);
+    const api = h.cov.made.at(-1);
+    assert.equal(api.opts.initialModel, BUILD);
+    assert.equal(typeof api.opts.onLoadError, 'function');
+    assert.equal(typeof api.opts.onLoaded, 'function');
+
+    api.opts.onLoadError({ code });
+    assert.equal(statusIn(h.root).hidden, false);
+    assert.equal(
+      statusIn(h.root).textContent,
+      `Coverage map is unavailable: ${note}`,
+      code,
+    );
+    // The splat list owns no failed row: it says nothing.
+    assert.equal(statusIn(h.splatRoot).hidden, true);
+    assert.equal(statusIn(h.splatRoot).textContent, '');
+    // The row is marked, and it is NOT switched off.
+    assert.equal(current.getAttribute('data-load-error'), 'true');
+    assert.equal(map.checked, true);
+
+    // A map that then loads clears both the note and the row mark.
+    api.opts.onLoaded();
+    assert.equal(current.getAttribute('data-load-error'), null);
+    assert.equal(statusIn(h.root).hidden, true);
+    assert.equal(statusIn(h.root).textContent, '');
+
+    // Turning the row off takes a fresh note with it.
+    api.opts.onLoadError({ code });
+    assert.equal(current.getAttribute('data-load-error'), 'true');
+    setSwitch(map, false);
+    assert.equal(current.getAttribute('data-load-error'), null);
+    assert.equal(statusIn(h.root).hidden, true);
+    h.panel.detach();
+  }
+});
+
+test('any other load failure keeps the generic coverage text', async () => {
+  for (const code of ['draw', 'terrain', 'unavailable', '', undefined]) {
+    const h = build({ maps: mapsWith() });
+    h.panel.update(uiState(SPLAT));
+    await settle();
+    const current = row(h.root, CURRENT);
+    setSwitch(switches(current)[0], true);
+    h.cov.made.at(-1).opts.onLoadError({ code });
+    assert.equal(
+      statusIn(h.root).textContent,
+      'Coverage map is unavailable',
+      String(code),
+    );
+    assert.equal(current.getAttribute('data-load-error'), 'true');
+    h.panel.detach();
+  }
+});
+
+test('a splat whose map storage is down says so in the splat list only', async () => {
+  const h = build({
+    maps: {
+      builds: [],
+      splats: [
+        {
+          layer: SPLAT.id,
+          model: 'box9_t2_w9o00',
+          label: 'Ranch box9',
+          photos: 12,
+        },
+      ],
+    },
+  });
+  h.panel.update(uiState(SPLAT));
+  await settle();
+  const splatRow = row(h.splatRoot, SPLAT.id);
+  const [, cams] = switches(splatRow);
+  setSwitch(cams, true);
+  h.cov.made.at(-1).opts.onLoadError({ code: 'nas-unreachable' });
+  assert.equal(
+    statusIn(h.splatRoot).textContent,
+    'Coverage map is unavailable: Map storage is not reachable',
+  );
+  assert.equal(statusIn(h.splatRoot).hidden, false);
+  assert.equal(statusIn(h.root).hidden, true);
+  assert.equal(statusIn(h.root).textContent, '');
+  assert.equal(splatRow.getAttribute('data-load-error'), 'true');
+  h.panel.detach();
+});
+
+test('a late callback from a released instance is ignored', async () => {
+  const h = build({ maps: mapsWith() });
+  h.panel.update(uiState(SPLAT));
+  await settle();
+  const current = row(h.root, CURRENT);
+  const [map] = switches(current);
+  setSwitch(map, true);
+  const api = h.cov.made.at(-1);
+  // Off: the instance is released, its token is dead.
+  setSwitch(map, false);
+  api.opts.onLoadError({ code: 'nas-missing' });
+  api.opts.onLoaded();
+  assert.equal(statusIn(h.root).hidden, true);
+  assert.equal(current.getAttribute('data-load-error'), null);
+
+  // The same holds when another row takes over the one mounted instance.
+  setSwitch(map, true);
+  const first = h.cov.made.at(-1);
+  setSwitch(switches(row(h.root, 's4_today'))[0], true);
+  first.opts.onLoadError({ code: 'nas-missing' });
+  assert.equal(statusIn(h.root).hidden, true, 'the stale note never landed');
+  assert.equal(current.getAttribute('data-load-error'), null);
+  h.panel.detach();
+});

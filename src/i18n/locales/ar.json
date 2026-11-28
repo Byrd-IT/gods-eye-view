@@ -5718,6 +5718,8 @@
   "No camera data for this map": "لا توجد بيانات كاميرات لهذه الخريطة",
   "Camera list is unavailable": "قائمة الكاميرات غير متاحة",
   "Coverage map is unavailable": "خريطة التغطية غير متاحة",
+  "Map data is not on the NAS yet": "بيانات الخريطة ليست على NAS بعد",
+  "Map storage is not reachable": "لا يمكن الوصول إلى تخزين الخرائط",
   "Ranch maps": "خرائط المزرعة",
   "{count} splats": {
     "zero": "{count} سبلات",

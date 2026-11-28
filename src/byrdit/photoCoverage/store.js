@@ -155,14 +155,50 @@ function cleanRanchMaps(block) {
   if (!claimed) current = null;
   return { current, versions };
 }
+/**
+ * The two NAS failures the owner is told about by name. Every other failure
+ * (another server code, a network error, a body that is not JSON) keeps the
+ * one generic message. The server's own `message` is never displayed: the
+ * browser owns the wording of every message it shows.
+ */
+const NAS_MESSAGES = Object.freeze({
+  'nas-missing': 'Map data is not on the NAS yet',
+  'nas-unreachable': 'Map storage is not reachable',
+});
+/** The fixed error for a NAS code, tagged so the panel can name it. */
+function nasError(code) {
+  const error = new Error(NAS_MESSAGES[code]);
+  error.code = code;
+  return error;
+}
 export function createCoverageStore({ fetchImpl = globalThis.fetch } = {}) {
   let state = null,
     generation = 0;
   async function json(path, options) {
+    let response;
     try {
-      const r = await fetchImpl(`${PREFIX}/${path}`, options);
-      if (!r.ok) throw new Error('request failed');
-      return await r.json();
+      response = await fetchImpl(`${PREFIX}/${path}`, options);
+    } catch {
+      throw new Error('Coverage service unavailable');
+    }
+    if (!response.ok) {
+      // A non-ok answer may name a fixed code. Only the two NAS codes change
+      // the message; the body is parsed best-effort, and anything unusable
+      // (no json(), a body that is not JSON, an unknown code) falls through
+      // to the generic text.
+      let code = null;
+      try {
+        const body = await response.json();
+        code = typeof body?.error === 'string' ? body.error : null;
+      } catch {
+        code = null;
+      }
+      throw code !== null && Object.hasOwn(NAS_MESSAGES, code)
+        ? nasError(code)
+        : new Error('Coverage service unavailable');
+    }
+    try {
+      return await response.json();
     } catch {
       throw new Error('Coverage service unavailable');
     }
