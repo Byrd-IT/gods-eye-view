@@ -250,6 +250,10 @@ export function createNasReader({
    * @returns {Promise<string>} the real folder path
    */
   async function resolveModelDir(id, rel) {
+    // The route table already allow-listed the id; a second check here keeps
+    // a future caller from ever joining an odd id into a path.
+    if (typeof id !== 'string' || !COVERAGE_MODEL_ID.test(id))
+      throw new CoverageError('not-found', 404);
     const cacheKey = `${id}\u0000${typeof rel === 'string' ? rel : ''}`;
     const cached = dirCache.get(cacheKey);
     if (cached && Date.now() - cached.at < DIR_CACHE_MS) return cached.dir;

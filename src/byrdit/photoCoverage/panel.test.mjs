@@ -1057,3 +1057,33 @@ test('a throwing callback never breaks the panel', async () => {
   assert.equal(statusLine(p.root).textContent, 'Map data is not on the NAS yet');
   p.detach();
 });
+
+test('a later redraw that succeeds clears the failure it reported', async () => {
+  const events = [];
+  let attempt = 0;
+  const p = optionsPanel({
+    panel: {
+      createLayer: async () => {
+        attempt += 1;
+        if (attempt === 1) throw new Error('first draw fails');
+        return {
+          destroy() {},
+          heightOf: () => 100,
+          screenPoints: () => [],
+        };
+      },
+      onLoadError: (info) => events.push(info.code),
+      onLoaded: () => events.push('loaded'),
+    },
+  });
+  p.detach.open();
+  await tick();
+  await tick();
+  assert.deepEqual(events, ['draw']);
+  // Any redraw (Undo here) that succeeds tells the card the map is drawn.
+  p.root.find((n) => n.textContent === 'Undo').onclick();
+  await tick();
+  await tick();
+  assert.deepEqual(events, ['draw', 'loaded']);
+  p.detach();
+});

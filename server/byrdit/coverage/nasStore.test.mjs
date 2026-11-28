@@ -557,3 +557,15 @@ test('a stamp that is not a regular file does not publish an overlay', async () 
     (error) => error.code === 'nas-missing',
   );
 });
+
+test('resolveModelDir refuses an id that is not a coverage model id', async () => {
+  const root = await tempRoot();
+  await publish(root, '_coverage/s4_today');
+  const reader = createNasReader({ root, logger: { info() {}, error() {} } });
+  for (const id of ['../s4_today', 'S4_TODAY', '', 'a/b', '.hidden', null])
+    await assert.rejects(
+      reader.resolveModelDir(id, null),
+      (error) => error.code === 'not-found' && error.status === 404,
+      String(id),
+    );
+});

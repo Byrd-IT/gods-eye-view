@@ -626,6 +626,9 @@ export function attachCoveragePanel({
       report(
         `${s.photos.length} photos; ${s.discarded.size} discarded${s.footprintNames.length > 50 ? '; first 50 footprints shown' : ''}`,
       );
+      // Every successful draw (the first one and any later redraw) clears a
+      // failure note the owning card shows, so success and failure stay paired.
+      notifyLoaded();
       return true;
     } catch (error) {
       if (g === epoch) {
@@ -664,9 +667,9 @@ export function attachCoveragePanel({
     try {
       const s = await store.load(model.value);
       if (g !== epoch || !s) return;
-      // A draw failure reports itself ('draw' / 'terrain'), so the card is
-      // told the map loaded only once it actually drew.
-      if (await update(s)) notifyLoaded();
+      // update() tells the card itself: onLoaded after a draw, onLoadError
+      // ('draw' / 'terrain') when the draw failed.
+      await update(s);
       if (store.snapshot()?.model === s.model) {
         try {
           await refreshSets();
