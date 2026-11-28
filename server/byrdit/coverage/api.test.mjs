@@ -8,6 +8,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -66,6 +67,10 @@ async function boot({
   readToken = () => token,
   fetchImpl = async () => jsonResponse({ ok: true }),
   env = {},
+  // A case that points at a NAS root exercises the NAS source; every other
+  // case here is about the S3 proxy. Production defaults to `nas`, which the
+  // NAS cases assert through a handler built from the environment alone.
+  source = env?.GEV_COVERAGE_NAS_ROOT ? 'nas' : 'proxy',
   ...rest
 } = {}) {
   const calls = [];
@@ -77,6 +82,7 @@ async function boot({
       ...env,
     },
     readToken,
+    source,
     fetchImpl: async (url, init) => {
       calls.push({ url, init });
       return fetchImpl(url, init);
@@ -1750,6 +1756,31 @@ function nasSet(dir, file, doc) {
     `${(doc.discard ?? []).join('\n')}\n`,
   );
 }
+
+test('the handler source defaults to nas from the environment alone', async () => {
+  const root = nasRoot();
+  nasOverlay(root, '_coverage/s4_today');
+  const handler = createCoverageHandler({
+    env: {
+      GEV_TRUSTED_PROXIES: '127.0.0.1',
+      GEV_COVERAGE_NAS_ROOT: root,
+      GEV_COVERAGE_BUILDS_FILE: path.join(tmpdir(), 'no-such-coverage-builds.json'),
+    },
+    readToken: () => {
+      throw new Error('the credential is not read in nas mode');
+    },
+    fetchImpl: async () => {
+      throw new Error('nothing is fetched in nas mode');
+    },
+    logger: { error: () => {} },
+  });
+  const answer = await direct(
+    handler,
+    '/api/byrdit/coverage/s4_today/model.json',
+  );
+  assert.equal(answer.status, 200);
+  assert.equal(answer.text, '{"label":"nas"}');
+});
 
 test('nas mode serves every kind off the mount, with no credential and no fetch', async () => {
   const root = nasRoot();
