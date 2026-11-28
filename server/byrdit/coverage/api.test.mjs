@@ -4,7 +4,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
@@ -36,6 +43,7 @@ import {
   matchCoverageRoute,
   parseCoverageTarget,
 } from './api.js';
+import { createNasReader } from './nasStore.js';
 
 const TOKEN = 'synthetic-coverage-token-0123456789abcdef';
 const UPSTREAM = `${COVERAGE_ORIGIN}/${TOKEN}/cov`;
@@ -1697,6 +1705,467 @@ test('a ranch maps path or version never appears in failures or logs', async () 
     assert.ok(!listing.text.includes(file));
     assert.ok(!JSON.stringify(s.logs).includes(file));
     assert.ok(!JSON.stringify(s.logs).includes('RANCH-SECRET-VERSION'));
+  } finally {
+    await s.close();
+  }
+});
+
+// ---- NAS source: GEV_COVERAGE_SOURCE = nas (default) ----
+const NAS_PHOTOS = {
+  photos: [
+    { name: 'a.jpg', placed: true },
+    { name: 'b.jpg', placed: true },
+    { name: 'c.jpg', placed: false },
+  ],
+};
+
+function nasRoot() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'cov-nas-root-'));
+  tmpDirs.push(dir);
+  return dir;
+}
+
+/** An overlay folder: data files, thumbs/, keepsets/ and the publish stamp. */
+function nasOverlay(root, rel, { stamp = true, model = '{"label":"nas"}' } = {}) {
+  const dir = path.join(root, ...rel.split('/'));
+  mkdirSync(path.join(dir, 'thumbs'), { recursive: true });
+  mkdirSync(path.join(dir, 'keepsets'), { recursive: true });
+  writeFileSync(path.join(dir, 'model.json'), model);
+  writeFileSync(path.join(dir, 'photos.json'), JSON.stringify(NAS_PHOTOS));
+  writeFileSync(path.join(dir, 'cells.json'), '{"cells":[]}');
+  writeFileSync(path.join(dir, 'points.bin'), Buffer.from([0, 1, 2, 3]));
+  writeFileSync(path.join(dir, 'thumbs', 'a.jpg'), Buffer.from('nasjpeg'));
+  if (stamp)
+    writeFileSync(
+      path.join(dir, 'cov-publish.json'),
+      JSON.stringify({ schema: 'gev-cov-publish/1' }),
+    );
+  return dir;
+}
+
+function nasSet(dir, file, doc) {
+  writeFileSync(path.join(dir, 'keepsets', `${file}.json`), JSON.stringify(doc));
+  writeFileSync(
+    path.join(dir, 'keepsets', `${file}.train_exclude.txt`),
+    `${(doc.discard ?? []).join('\n')}\n`,
+  );
+}
+
+test('nas mode serves every kind off the mount, with no credential and no fetch', async () => {
+  const root = nasRoot();
+  const dir = nasOverlay(root, '_coverage/s4_today');
+  nasSet(dir, 'k1', {
+    name: 'Keep one',
+    file: 'k1',
+    saved_at: '2026-11-20T10:00:00-0600',
+    discard: ['a.jpg'],
+    kept: 1,
+    note: '',
+  });
+  let reads = 0;
+  const s = await boot({
+    env: { GEV_COVERAGE_NAS_ROOT: root },
+    readToken: () => {
+      reads += 1;
+      return TOKEN;
+    },
+  });
+  try {
+    const cases = [
+      ['/s4_today/model.json', 'application/json; charset=utf-8', '{"label":"nas"}'],
+      [
+        '/s4_today/photos.json',
+        'application/json; charset=utf-8',
+        JSON.stringify(NAS_PHOTOS),
+      ],
+      ['/s4_today/cells.json', 'application/json; charset=utf-8', '{"cells":[]}'],
+      ['/s4_today/keepsets/k1.json', 'application/json; charset=utf-8', null],
+      [
+        '/s4_today/keepsets/k1.train_exclude.txt',
+        'text/plain; charset=utf-8',
+        'a.jpg\n',
+      ],
+      ['/s4_today/thumbs/a.jpg', 'image/jpeg', 'nasjpeg'],
+    ];
+    for (const [suffix, type, text] of cases) {
+      const r = await s.call('GET', suffix);
+      assert.equal(r.status, 200, suffix);
+      assert.equal(r.headers['content-type'], type, suffix);
+      assert.equal(r.headers['x-content-type-options'], 'nosniff', suffix);
+      assert.equal(r.headers['cache-control'], 'private, no-store', suffix);
+      assert.equal(r.headers.location, undefined, suffix);
+      if (text !== null) assert.equal(r.text, text, suffix);
+      assert.ok(!r.text.includes(TOKEN), suffix);
+    }
+    const bin = await s.call('GET', '/s4_today/points.bin');
+    assert.equal(bin.status, 200);
+    assert.equal(bin.headers['content-type'], 'application/octet-stream');
+    assert.deepEqual([...bin.buffer], [0, 1, 2, 3]);
+
+    const list = await s.call('GET', '/s4_today/keepsets.json');
+    assert.equal(list.status, 200);
+    assert.equal(list.headers['content-type'], 'application/json; charset=utf-8');
+    assert.deepEqual(list.json, [
+      {
+        file: 'k1',
+        name: 'Keep one',
+        saved_at: '2026-11-20T10:00:00-0600',
+        discarded: 1,
+        kept: 1,
+        note: '',
+      },
+    ]);
+
+    assert.equal(reads, 0, 'the credential file is never read on the NAS path');
+    assert.equal(s.calls.length, 0, 'nothing leaves the host');
+    assert.ok(
+      s.logs.every((args) => args.every((arg) => !String(arg).includes(TOKEN))),
+    );
+    assert.ok(
+      s.logs.some((args) =>
+        args.some(
+          (arg) => String(arg) === 'coverage nas: s4_today from _coverage/s4_today',
+        ),
+      ),
+      JSON.stringify(s.logs),
+    );
+    assert.ok(!JSON.stringify(s.logs).includes(root), 'no absolute path is logged');
+  } finally {
+    await s.close();
+  }
+});
+
+test('a builds row nas value picks the ranch folder; an invalid one falls back', async () => {
+  const root = nasRoot();
+  const rel = `byrd_ranch/ranch-grow-1127-235038-a04b91/cov/${GOOD.id}`;
+  nasOverlay(root, rel, { model: '{"label":"ranch"}' });
+  nasOverlay(root, `_coverage/${GOOD.id}`, { model: '{"label":"flat"}' });
+  const s = await boot({
+    env: { GEV_COVERAGE_NAS_ROOT: root },
+    readBuilds: () => [{ ...GOOD, nas: rel }],
+  });
+  const invalid = await boot({
+    env: { GEV_COVERAGE_NAS_ROOT: root },
+    // Names another overlay: refused, so the fixed _coverage folder serves.
+    readBuilds: () => [{ ...GOOD, nas: '_coverage/cm_s5_ffffffffff' }],
+  });
+  try {
+    const r = await s.call('GET', `/${GOOD.id}/model.json`);
+    assert.equal(r.status, 200);
+    assert.equal(r.text, '{"label":"ranch"}');
+    const flat = await invalid.call('GET', `/${GOOD.id}/model.json`);
+    assert.equal(flat.status, 200);
+    assert.equal(flat.text, '{"label":"flat"}');
+
+    // The nas value is never listed to the browser.
+    const listed = await s.call('GET', '/models');
+    assert.equal(listed.json.builds[0].id, GOOD.id);
+    assert.equal('nas' in listed.json.builds[0], false);
+    assert.ok(!listed.text.includes('byrd_ranch'));
+    assert.equal(s.calls.length + invalid.calls.length, 0);
+  } finally {
+    await s.close();
+    await invalid.close();
+  }
+});
+
+test('an overlay without the publish stamp is nas-missing, not half a model', async () => {
+  const root = nasRoot();
+  nasOverlay(root, '_coverage/s6_shop800', { stamp: false });
+  const s = await boot({ env: { GEV_COVERAGE_NAS_ROOT: root } });
+  try {
+    const r = await s.call('GET', '/s6_shop800/model.json');
+    assert.equal(r.status, 404);
+    assert.deepEqual(r.json, {
+      error: 'nas-missing',
+      message: 'Map data is not on the NAS yet',
+    });
+    assert.equal(s.calls.length, 0, 'nas mode never falls back to the proxy');
+  } finally {
+    await s.close();
+  }
+});
+
+test('a missing NAS root is nas-unreachable 503 and is logged as a nas code', async () => {
+  const root = path.join(nasRoot(), 'no-such-root');
+  const s = await boot({ env: { GEV_COVERAGE_NAS_ROOT: root } });
+  try {
+    const r = await s.call('GET', '/s4_today/model.json');
+    assert.equal(r.status, 503);
+    assert.deepEqual(r.json, {
+      error: 'nas-unreachable',
+      message: 'Map storage is not reachable',
+    });
+    assert.equal(s.calls.length, 0);
+    assert.ok(!r.text.includes(root));
+    assert.ok(
+      s.logs.some((args) => args.includes('coverage nas: nas-unreachable')),
+      JSON.stringify(s.logs),
+    );
+    assert.ok(!JSON.stringify(s.logs).includes(root));
+  } finally {
+    await s.close();
+  }
+});
+
+test('a hung NAS mount is 503 within the deadline and never fetches', async () => {
+  const reader = createNasReader({
+    root: '/mnt/never',
+    timeoutMs: 20,
+    fsImpl: { realpath: () => new Promise(() => {}) },
+    logger: { info() {}, error() {} },
+  });
+  const s = await boot({
+    env: { GEV_COVERAGE_NAS_ROOT: '/mnt/never' },
+    nasReader: reader,
+  });
+  try {
+    const started = Date.now();
+    const r = await s.call('GET', '/s4_today/model.json');
+    assert.equal(r.status, 503);
+    assert.equal(r.json.error, 'nas-unreachable');
+    assert.ok(Date.now() - started < 5000, 'the request is bounded, not hung');
+    assert.equal(s.calls.length, 0);
+  } finally {
+    await s.close();
+  }
+});
+
+test('a symlink out of the overlay is not an asset', async () => {
+  const root = nasRoot();
+  const dir = nasOverlay(root, '_coverage/s4_today');
+  const secret = path.join(root, 'outside-secret.txt');
+  writeFileSync(secret, 'SECRET-OUTSIDE-CONTENT');
+  symlinkSync(secret, path.join(dir, 'thumbs', 'escape.jpg'));
+  const s = await boot({ env: { GEV_COVERAGE_NAS_ROOT: root } });
+  try {
+    const r = await s.call('GET', '/s4_today/thumbs/escape.jpg');
+    assert.equal(r.status, 404);
+    assert.equal(r.json.error, 'not-found');
+    assert.ok(!r.text.includes('SECRET-OUTSIDE-CONTENT'));
+  } finally {
+    await s.close();
+  }
+});
+
+test('an overlay file over its cap is nas-too-large 502', async () => {
+  const root = nasRoot();
+  nasOverlay(root, '_coverage/s4_today');
+  const s = await boot({
+    env: { GEV_COVERAGE_NAS_ROOT: root },
+    limits: { 'model.json': 4 },
+  });
+  try {
+    const r = await s.call('GET', '/s4_today/model.json');
+    assert.equal(r.status, 502);
+    assert.deepEqual(r.json, {
+      error: 'nas-too-large',
+      message: 'The map data file is too large',
+    });
+    assert.ok(
+      s.logs.some((args) => args.includes('coverage nas: nas-too-large')),
+      JSON.stringify(s.logs),
+    );
+  } finally {
+    await s.close();
+  }
+});
+
+test('keep set POST: the owner saves 201, a repeat takes -2, others are refused', async () => {
+  const root = nasRoot();
+  const dir = nasOverlay(root, '_coverage/s4_today');
+  const s = await boot({ env: { GEV_COVERAGE_NAS_ROOT: root } });
+  const owner = { headers: { 'x-requested-with': 'gev' }, user: 'byrdit' };
+  try {
+    const first = await s.call('POST', '/s4_today/keepsets', {
+      ...owner,
+      body: { name: 'Keep Set', discard: ['b.jpg'], note: 'note' },
+    });
+    assert.equal(first.status, 201);
+    assert.deepEqual(first.json, {
+      ok: true,
+      file: 'Keep-Set',
+      kept: 1,
+      discarded: 1,
+    });
+    const saved = JSON.parse(
+      readFileSync(path.join(dir, 'keepsets', 'Keep-Set.json'), 'utf8'),
+    );
+    assert.equal(saved.name, 'Keep Set');
+    assert.equal(saved.model, 's4_today');
+    assert.equal(saved.photos, 2);
+    assert.equal(saved.kept, 1);
+    assert.deepEqual(saved.discard, ['b.jpg']);
+    assert.equal(saved.note, 'note');
+    assert.equal(
+      readFileSync(
+        path.join(dir, 'keepsets', 'Keep-Set.train_exclude.txt'),
+        'utf8',
+      ),
+      'b.jpg\n',
+    );
+
+    const twice = await s.call('POST', '/s4_today/keepsets', {
+      ...owner,
+      body: { name: 'Keep Set', discard: [] },
+    });
+    assert.equal(twice.status, 201);
+    assert.equal(twice.json.file, 'Keep-Set-2');
+    assert.equal(existsSync(path.join(dir, 'keepsets', 'Keep-Set-2.json')), true);
+    assert.equal(
+      readFileSync(path.join(dir, 'keepsets', 'Keep-Set.json'), 'utf8'),
+      JSON.stringify(saved, null, 1),
+      'the first set is untouched',
+    );
+
+    // Someone other than the owner, and bodies the server cannot accept.
+    const foreign = await s.call('POST', '/s4_today/keepsets', {
+      body: { name: 'Nope', discard: [] },
+      headers: { 'x-requested-with': 'gev' },
+    });
+    assert.equal(foreign.status, 403);
+    assert.deepEqual(foreign.json, {
+      error: 'owner-only',
+      message: 'Only the owner can save keep sets',
+    });
+    assert.equal(existsSync(path.join(dir, 'keepsets', 'Nope.json')), false);
+
+    for (const body of [
+      { name: 'Keep', discard: ['missing.jpg'] },
+      { name: 'x!', discard: [] },
+      { name: 'Keep', discard: 'a.jpg' },
+      { note: 'no name' },
+    ]) {
+      const bad = await s.call('POST', '/s4_today/keepsets', { ...owner, body });
+      assert.equal(bad.status, 400, JSON.stringify(body));
+      assert.deepEqual(bad.json, {
+        error: 'bad-keepset',
+        message: 'The keep set is invalid',
+      });
+    }
+    assert.equal(s.calls.length, 0, 'the NAS path never fetches');
+  } finally {
+    await s.close();
+  }
+});
+
+test('the keepsets list is newest first and skips the sets it cannot read', async () => {
+  const root = nasRoot();
+  const dir = nasOverlay(root, '_coverage/s4_today');
+  nasSet(dir, 'old', {
+    name: 'Old',
+    file: 'old',
+    saved_at: '2026-11-01T10:00:00-0600',
+    discard: [],
+    kept: 2,
+    note: '',
+  });
+  nasSet(dir, 'new', {
+    name: 'New',
+    file: 'new',
+    saved_at: '2026-11-28T10:00:00-0600',
+    discard: ['a.jpg'],
+    kept: 1,
+    note: 'n',
+  });
+  writeFileSync(path.join(dir, 'keepsets', 'broken.json'), '{nope');
+  const s = await boot({ env: { GEV_COVERAGE_NAS_ROOT: root } });
+  try {
+    const r = await s.call('GET', '/s4_today/keepsets.json');
+    assert.equal(r.status, 200);
+    assert.deepEqual(
+      r.json.map((row) => row.file),
+      ['new', 'old'],
+    );
+    assert.equal(r.json[0].discarded, 1);
+    assert.equal(r.json[1].note, '');
+  } finally {
+    await s.close();
+  }
+});
+
+test('an unlisted model id is still 404 and touches neither the NAS nor the proxy', async () => {
+  const root = nasRoot();
+  nasOverlay(root, '_coverage/not_listed');
+  const s = await boot({ env: { GEV_COVERAGE_NAS_ROOT: root } });
+  try {
+    for (const suffix of [
+      '/not_listed/model.json',
+      '/cm_s5_aaaaaaaaaa/model.json',
+      '/evil/model.json',
+    ]) {
+      const r = await s.call('GET', suffix);
+      assert.equal(r.status, 404, suffix);
+      assert.equal(r.json.error, 'not-found', suffix);
+    }
+    assert.equal(s.calls.length, 0);
+  } finally {
+    await s.close();
+  }
+});
+
+test('nas-then-proxy falls back once per request and serves the proxy body', async () => {
+  const root = nasRoot();
+  nasOverlay(root, '_coverage/s6_shop800', { stamp: false });
+  const s = await boot({
+    env: { GEV_COVERAGE_NAS_ROOT: root },
+    source: 'nas-then-proxy',
+    fetchImpl: async () => jsonResponse({ from: 'proxy' }),
+  });
+  try {
+    const r = await s.call('GET', '/s4_today/model.json');
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json, { from: 'proxy' });
+    assert.equal(s.calls.length, 1);
+    assert.equal(s.calls[0].url, `${UPSTREAM}/s4_today/model.json`);
+    const fallbacks = () =>
+      s.logs.filter((args) =>
+        args.some((arg) =>
+          String(arg).startsWith('coverage nas: nas-missing, proxy fallback'),
+        ),
+      );
+    assert.equal(fallbacks().length, 1, JSON.stringify(s.logs));
+    // An unpublished overlay is a fallback too: one line each, never two.
+    const second = await s.call('GET', '/s6_shop800/model.json');
+    assert.equal(second.status, 200);
+    assert.equal(fallbacks().length, 2);
+    assert.equal(s.calls.length, 2);
+  } finally {
+    await s.close();
+  }
+  // A reachable NAS that has the overlay is used and the proxy is not asked.
+  const full = nasRoot();
+  nasOverlay(full, '_coverage/s4_today');
+  const direct = await boot({
+    env: { GEV_COVERAGE_NAS_ROOT: full },
+    source: 'nas-then-proxy',
+    fetchImpl: async () => jsonResponse({ from: 'proxy' }),
+  });
+  try {
+    const r = await direct.call('GET', '/s4_today/model.json');
+    assert.equal(r.status, 200);
+    assert.equal(r.text, '{"label":"nas"}');
+    assert.equal(direct.calls.length, 0);
+    assert.ok(!JSON.stringify(direct.logs).includes('proxy fallback'));
+  } finally {
+    await direct.close();
+  }
+});
+
+test('proxy mode ignores the NAS even when the overlay is there', async () => {
+  const root = nasRoot();
+  nasOverlay(root, '_coverage/s4_today');
+  const s = await boot({
+    env: { GEV_COVERAGE_NAS_ROOT: root },
+    source: 'proxy',
+    fetchImpl: async () => jsonResponse({ from: 'proxy' }),
+  });
+  try {
+    const r = await s.call('GET', '/s4_today/model.json');
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json, { from: 'proxy' });
+    assert.equal(s.calls.length, 1);
+    assert.ok(!JSON.stringify(s.logs).includes('coverage nas:'));
   } finally {
     await s.close();
   }

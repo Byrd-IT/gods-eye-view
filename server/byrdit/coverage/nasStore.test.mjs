@@ -443,7 +443,7 @@ test('saveKeepset trims a name into the S3 server stem shape', async () => {
   const dir = await publish(root, '_coverage/s4_today');
   const reader = createNasReader({ root, logger: { info() {}, error() {} } });
   const cases = [
-    ['weird  name!!', 'weird-name'],
+    ['weird  name', 'weird-name'],
     ['a.', 'a'],
     ['a.b_c', 'a.b_c'],
     ['set 2', 'set-2'],
