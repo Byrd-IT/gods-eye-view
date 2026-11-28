@@ -14,6 +14,7 @@
  * (src/i18n); styles live in viewCapture.css.
  */
 import { t } from '../../i18n/index.js';
+import { uiButton } from '../../ui/kit/domControls.js';
 import {
   regionFromBox as defaultRegionFromBox,
   regionFromPath as defaultRegionFromPath,
@@ -135,11 +136,10 @@ export function selectRegion({
   /** A toolbar button; `name` is its contract class suffix, `label` is
    *  already translated (literal t() calls keep the i18n scan complete). */
   function toolbarButton(name, label) {
-    const button = page.createElement('button');
-    button.type = 'button';
-    button.className = `${OVERLAY_CLASS}-button ${OVERLAY_CLASS}-${name}`;
-    button.textContent = label;
-    return button;
+    return uiButton(page, {
+      className: `${OVERLAY_CLASS}-button ${OVERLAY_CLASS}-${name}`,
+      text: label,
+    });
   }
 
   function modeButton(name, label) {

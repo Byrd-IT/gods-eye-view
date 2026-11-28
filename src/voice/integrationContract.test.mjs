@@ -751,7 +751,21 @@ test('the Realtime prompt stays within its size budget', () => {
   // The live slider's raised-gaze limit changes 79 to 179 (+1 character).
   // The control_nav tilt descriptions follow the slider (0 to 179, +2), so
   // the measured ceilings are 76,884 by default and 77,639 with Overpass.
-  const MAX_REALTIME_PROMPT_CHARS = { default: 76_884, overpass: 77_639 };
+  //
+  // 2026-11-28 upstream merge: both sizes grew by exactly 355 characters, all
+  // of it upstream's own newer text — no fork bloat, nothing to trim.
+  //   +252 instructions (server/providers/openai/instructions.js:28-29):
+  //        upstream rewrote the ANALYTICAL rule (+142, with worked examples)
+  //        and the WORLD QUERIES rule (+110).
+  //   +103 tool schema: analyst_query's filters description grew +118 for
+  //        upstream's new air-quality fields (units, parameter,
+  //        averagingMinutes, kind, note, pm25..co) and fire-perimeters'
+  //        lastGrowthTime, and set_panel_open shrank -15 (its enum lost
+  //        location-bar and control-panel in the dock rebuild).
+  // There is no verbatim duplicated sentence to cut (0 duplicate sentences in
+  // the 222-sentence instruction text), so the ceiling is raised by exactly the
+  // growth: 76,884 + 355 = 77,239 default, 77,639 + 355 = 77,994 with Overpass.
+  const MAX_REALTIME_PROMPT_CHARS = { default: 77_239, overpass: 77_994 };
   const size = (overpass) =>
     realtimeInstructions(undefined, { overpass }).length +
     JSON.stringify(realtimeTools({ overpass })).length;

@@ -342,13 +342,29 @@ test('an overlay with NO class to watch still disarms the launcher', () => {
   // is full-screen ABOVE the card and announces itself with nothing. The card
   // keeps its box, so getClientRects() alone called it visible, ESC dismissed a
   // buried launcher and wrote the session flag while the lightbox stayed open.
+  //
+  // Re-pinned to upstream's value after the merge: upstream's credits rework
+  // (166a27ebd, "every other credit in Data attribution, which opens over
+  // everything") raised the Cesium lightbox from 200 to 9000 in the same change
+  // that put the fork's .gev-credits-panel at 9000 — upstream/main and the
+  // pre-merge fork main both still said 200 (foundation.css:430 on each). The
+  // guard's requirement is unchanged, so what is pinned is the RELATIONSHIP:
+  // the lightbox must outrank the card, or the hit test below would call a
+  // covered card exposed.
   const overlay = css.slice(css.indexOf('.cesium-credit-lightbox-overlay {'));
   assert.match(
     overlay.slice(0, overlay.indexOf('}')),
-    /z-index: 200 !important/,
+    /z-index: 9000 !important/,
   );
   const launcher = css.slice(css.indexOf('#first-run-launcher {'));
   assert.match(launcher.slice(0, launcher.indexOf('}')), /z-index: 175/);
+  const zIndex = (block) => Number(block.match(/z-index: (\d+)/)[1]);
+  const lightboxZ = zIndex(overlay.slice(0, overlay.indexOf('}')));
+  const launcherZ = zIndex(launcher.slice(0, launcher.indexOf('}')));
+  assert.ok(
+    lightboxZ > launcherZ,
+    `the attribution lightbox (z-index ${lightboxZ}) must stack above the launcher (${launcherZ})`,
+  );
 
   // Answered generically — a hit test at the card's own centre, NOT one more
   // class to keep in step with one more overlay.
@@ -774,12 +790,25 @@ test('markup, startup ordering and accessibility remain pinned', async () => {
   );
 
   assert.match(startup, /styleManager\.initialRestorePromise/);
-  assert.ok(
-    startup.indexOf("loadingScreen.classList.add('hidden')") <
-      startup.indexOf(
-        "loadingScreen.addEventListener('transitionend', revealFirstRun",
-      ),
+  // The reveal waits for the cover's fade, and the fade listener is armed
+  // BEFORE the cover starts hiding so a fast transition cannot slip past it.
+  // Upstream's startup rework (the merge's upstream parent 781f022af, lines 38
+  // and 94) moved the registration into revealAfterCover() ahead of the hide;
+  // the fork's older order this pin used to encode (hide at 32, listen at 33 in
+  // the pre-merge main c8deed215) was the race, so the pin follows upstream
+  // instead of restoring it. The 900 ms fallback is still what reveals when no
+  // transition ends (reduced motion, a cover that never fades).
+  const revealListener = startup.indexOf(
+    "loadingScreen.addEventListener('transitionend', revealFirstRun",
   );
+  const hideCover = startup.indexOf("loadingScreen.classList.add('hidden')");
+  assert.ok(revealListener >= 0, 'revealFirstRun must attach to the cover fade');
+  assert.ok(hideCover >= 0, 'the cover must actually be hidden');
+  assert.ok(
+    revealListener < hideCover,
+    'the fade listener must be armed before the cover is hidden',
+  );
+  assert.match(startup, /revealTimer = setTimeout\(revealFirstRun, 900\);/);
   assert.match(
     startup,
     /initializeWelcome\?\.\(\{ styleManager, dataManager \}\)/,
@@ -918,9 +947,17 @@ test('the Stories announcement waits behind the welcome card', () => {
   );
   // Hidden, not consumed: the popup keeps its unseen state and appears once
   // the card is dismissed.
+  //
+  // Re-pinned after the merge: upstream (#1911, 1f105a68a) replaced the
+  // `body:has(#first-run-launcher)` selector with the page-root class the
+  // Welcome view holds, as `body:is(.launcher-shown *, <old condition>)`, and
+  // gave its reason in that commit — Chrome re-checks a body `:has()` after
+  // every node added or removed and restyles the page, a class changes only
+  // with its state. `.launcher-shown` follows #first-run-launcher everywhere
+  // (src/ui/views/WelcomeView.vue:20), so the rule means exactly what it did.
   assert.match(
     css,
-    /body:has\(#first-run-launcher\) #gev-stories #hPop,\s*body\.first-run-opening-stories #gev-stories #hPop \{\s*visibility: hidden;\s*pointer-events: none;\s*\}/,
+    /body:is\(\.launcher-shown \*, #first-run-launcher\) #gev-stories #hPop,\s*body\.first-run-opening-stories #gev-stories #hPop \{\s*visibility: hidden;\s*pointer-events: none;\s*\}/,
   );
   // The selector only works while Stories still renders the popup as #hPop
   // inside #gev-stories.

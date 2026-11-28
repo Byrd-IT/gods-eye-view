@@ -252,74 +252,6 @@
   gap: 8px;
   min-width: 0;
 }
-/* Phone-size touch targets: 44 px. */
-@media (max-width: 720px), (pointer: coarse) {
-  .gev-ov-search-input,
-  .gev-ov-group-head,
-  .gev-ov-aerial {
-    min-height: 44px;
-  }
-  .gev-ov-moves .data-toggle-chip {
-    min-width: 44px;
-    min-height: 44px;
-  }
-  .gev-ov-name {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 44px;
-  }
-  .gev-ov-name input[type='checkbox'] {
-    width: 24px;
-    height: 24px;
-  }
-}
-
-/* 3D builds (OpenDroneMap): canopy cut chips and load note */
-.gev-ov-cut {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 4px;
-}
-
-.gev-ov-3d-note {
-  display: block;
-  font-size: 0.8em;
-  opacity: 0.8;
-}
-
-.gev-ov-3d-note:empty {
-  display: none;
-}
-
-/* Photo coverage: the selected photo's view tools (Overlay / Look through,
-   Previous / Next camera, order, position). Buttons are finger-sized because
-   the card is also used on phones. */
-.gev-photo-nav {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin: 6px 0;
-}
-
-.gev-photo-nav button,
-.gev-photo-nav select {
-  min-height: 36px;
-  touch-action: manipulation;
-}
-
-.gev-photo-nav .gev-photo-look[aria-pressed='true'] {
-  outline: 2px solid #00ffff;
-}
-
-.gev-photo-position {
-  flex-basis: 100%;
-  font-size: 0.85em;
-  overflow-wrap: anywhere;
-}
-
 /* Splat build areas: draw, name and keep the places a splat should be built
    from. Finger-sized buttons (the card is used on phones too). */
 .gev-splat-areas {
@@ -420,6 +352,74 @@
 
 .gev-splat-areas-confirm .danger {
   color: #ff5555;
+}
+
+/* Phone-size touch targets: 44 px. */
+@media (max-width: 720px), (pointer: coarse) {
+  .gev-ov-search-input,
+  .gev-ov-group-head,
+  .gev-ov-aerial {
+    min-height: 44px;
+  }
+  .gev-ov-moves .data-toggle-chip {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .gev-ov-name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+  }
+  .gev-ov-name input[type='checkbox'] {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+/* 3D builds (OpenDroneMap): canopy cut chips and load note */
+.gev-ov-cut {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.gev-ov-3d-note {
+  display: block;
+  font-size: 0.8em;
+  opacity: 0.8;
+}
+
+.gev-ov-3d-note:empty {
+  display: none;
+}
+
+/* Photo coverage: the selected photo's view tools (Overlay / Look through,
+   Previous / Next camera, order, position). Buttons are finger-sized because
+   the card is also used on phones. */
+.gev-photo-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.gev-photo-nav button,
+.gev-photo-nav select {
+  min-height: 36px;
+  touch-action: manipulation;
+}
+
+.gev-photo-nav .gev-photo-look[aria-pressed='true'] {
+  outline: 2px solid #00ffff;
+}
+
+.gev-photo-position {
+  flex-basis: 100%;
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
 }
 
 /* Photo coverage: the camera-only tools sit in one wrapper so RANCH MAPS can

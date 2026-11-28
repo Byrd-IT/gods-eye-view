@@ -32,8 +32,10 @@ import { LiveControls } from './liveControls.js';
 import { LocalSdrControls } from './localSdrControls.js';
 import { LocationNavigation } from './locationNavigation.js';
 import { bindCameraOrientationControls } from './cameraOrientationControls.js';
-import { cesiumViewerFor } from '../byrdit/cesiumViewer.js';
-import { mountNavControl } from '../byrdit/navControl/navControl.js';
+import {
+  canDriveCamera,
+  mountNavControl,
+} from '../byrdit/navControl/navControl.js';
 import { createMapSourceControls } from './mapSource.js';
 import { STYLES } from './effects.js';
 import { isHudLayout, isLegacySonarHudLayout } from '../hudLayouts.js';
@@ -1917,16 +1919,14 @@ export class StyleManager extends ShellFacade {
     // The control drives a Cesium camera. A scene host with no Cesium viewer
     // behind it (a fake renderer in tests, a host drawing with another
     // engine) has none to drive: the control is not mounted for it.
-    const cesiumViewer = cesiumViewerFor(this.viewer);
-    this._navControl =
-      cesiumViewer?.camera && cesiumViewer?.scene
-        ? mountNavControl({
-            viewer: this.viewer,
-            runNavigation: (noun, navigate) =>
-              this._navigation.runOrientation(noun, navigate),
-            showToast: (message) => this._showToast(message),
-          })
-        : null;
+    this._navControl = canDriveCamera(this.viewer)
+      ? mountNavControl({
+          viewer: this.viewer,
+          runNavigation: (noun, navigate) =>
+            this._navigation.runOrientation(noun, navigate),
+          showToast: (message) => this._showToast(message),
+        })
+      : null;
     import('../byrdit/skyView/skyView.js')
       .then((sky) => sky.mountSkyViewForShell(this))
       .catch((error) => console.warn('[Sky] view unavailable:', error));

@@ -360,7 +360,12 @@ test('deixis prompt lint: one short rule, and every sentinel it names exists in 
   // schema repair (exclusiveMinimum: 0 -> minimum: 0) brings it to 77,476.
   // The live slider's raised-gaze limit changes 79 to 179 (+1 character), and
   // the control_nav tilt descriptions follow the slider (0 to 179, +2).
-  assert.ok(size <= 77_479, `prompt size ${size}`);
+  // 2026-11-28 upstream merge: the same +355 as the other budget test — +252 in
+  // upstream's rewritten ANALYTICAL and WORLD QUERIES rules, +103 in the tool
+  // schema (analyst_query's new air-quality/fire fields, less set_panel_open's
+  // two dropped panels). No duplicated sentence to trim, so the ceiling is the
+  // measured size: 77,479 + 355 = 77,834.
+  assert.ok(size <= 77_834, `prompt size ${size}`);
 });
 
 test('after-tool speech allows returned items to answer requested lists and rankings', () => {

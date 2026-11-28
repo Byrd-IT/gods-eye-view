@@ -204,7 +204,8 @@ function world({
         creditDisplay: {
           addStaticCredit: (c) => {
             creditOps.add += 1;
-            credits.add(c);
+            // The renderer's own CesiumJS credit aside.
+            if (!c.html.includes('CesiumJS')) credits.add(c);
           },
           removeStaticCredit: (c) => {
             creditOps.remove += 1;

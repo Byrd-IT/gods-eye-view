@@ -256,12 +256,19 @@ test('perimeters: live keys; parsed like live; the unrecorded fields stay null a
     [answer({ fetchedAt: T, rows }, { 'X-History-Rows': String(rows.length) })],
     { t: T, nowMs: NOW },
   );
-  const fromHistory = await createWfigsPerimeterSource({
-    fetchImpl: fetchOf(adapted),
-  }).getSnapshot();
-  const fromLive = await createWfigsPerimeterSource({
-    fetchImpl: liveFetch({ fetchedAt: T, rows }),
-  }).getSnapshot();
+  // Upstream #1910 made getSnapshot() answer {at, fetchedAt, stale, revision,
+  // note, fires, pieces} (getSnapshotDetail is gone); fires is the row list
+  // the card is built from.
+  const fromHistory = (
+    await createWfigsPerimeterSource({
+      fetchImpl: fetchOf(adapted),
+    }).getSnapshot()
+  ).fires;
+  const fromLive = (
+    await createWfigsPerimeterSource({
+      fetchImpl: liveFetch({ fetchedAt: T, rows }),
+    }).getSnapshot()
+  ).fires;
   assert.deepEqual(
     fromHistory.map(({ historyUnknown, ...r }) => r),
     fromLive,
@@ -283,12 +290,38 @@ test('perimeters: live keys; parsed like live; the unrecorded fields stay null a
       row.historyUnknown,
       `${PERIMETER_UNKNOWN_PREFIX}category, discovery time, cause, behavior, personnel, cost, complexity, complex`,
     );
+    // The recording keeps the agency's last polygon edit time but no
+    // poly_PolygonDateTime, so growth age falls back to that edit time — a
+    // real age, never 0.
+    assert.ok(
+      Number.isFinite(row.lastGrowthTime) && row.lastGrowthTime > 0,
+      'growth age from the recorded edit time, never 0',
+    );
     const card = buildIncidentCard(row, NOW);
     const text = card.details.join('\n');
     assert.ok(text.includes(row.historyUnknown), 'unknown fields are named');
     assert.doesNotMatch(text, /\b0 personnel|\$0|discovered|cause ·|part of /);
     assert.match(text, /updated \d+[mhd] ago/, 'the recorded update time');
   }
+  // Upstream's polygonTime is used when it is there, and a fire with neither
+  // a polygon time nor an edit time reads as unknown — never 0.
+  const mappedAt = T - 3_600_000;
+  const snapOf = (row) =>
+    createWfigsPerimeterSource({
+      fetchImpl: liveFetch({ fetchedAt: T, rows: [row] }),
+    }).getSnapshot();
+  assert.equal(
+    (await snapOf({ ...rows[0], polygonTime: mappedAt })).fires[0]
+      .lastGrowthTime,
+    mappedAt,
+    "upstream's polygonTime is not dropped",
+  );
+  assert.equal(
+    (await snapOf({ ...rows[0], polygonTime: null, updatedTime: null }))
+      .fires[0].lastGrowthTime,
+    null,
+    'no polygon time and no edit time -> unknown, never 0',
+  );
   // a live row with every field gives no unknown line
   assert.equal(
     perimeterUnknownLine(livePerimeters.rows[0]),
@@ -311,12 +344,12 @@ test('perimeters: gap -> nothing', async () => {
     [answer({ fetchedAt: T, rows: [] })],
     { t: T, nowMs: NOW },
   );
-  assert.deepEqual(
-    await createWfigsPerimeterSource({
-      fetchImpl: fetchOf(adapted),
-    }).getSnapshot(),
-    [],
-  );
+  const snapshot = await createWfigsPerimeterSource({
+    fetchImpl: fetchOf(adapted),
+  }).getSnapshot();
+  assert.deepEqual(snapshot.fires, [], 'a gap draws no fires');
+  assert.deepEqual(snapshot.pieces, [], 'a gap draws no pieces');
+  assert.equal(snapshot.revision, '', 'nothing to redraw');
   assert.equal(adapted.headers['X-History-Gap'], '1');
 });
 

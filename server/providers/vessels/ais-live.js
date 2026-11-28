@@ -359,6 +359,10 @@ function aisStreamStatusSnapshot() {
 function startAisStreamWatchdogTick() {
   if (_aisStreamTickTimer) return;
   _aisStreamTickTimer = setInterval(() => {
+    // The store's expiry runs on every tick, before any demand check, so a
+    // silent feed still frees its vessels when nobody is watching and no
+    // socket is open (no key, or the idle release already fired).
+    pruneAisStreamCache();
     try {
       // Byrd-IT visibility: keep the upstream socket only while a viewer
       // asked for vessels recently; never connect at startup for nobody.
@@ -376,8 +380,6 @@ function startAisStreamWatchdogTick() {
     } catch (error) {
       console.warn('[AISStream] watchdog tick failed', error?.message || '');
     }
-    // The store's expiry runs here, so a silent feed still frees its vessels.
-    pruneAisStreamCache();
   }, AISSTREAM_TICK_MS);
   _aisStreamTickTimer.unref?.();
 }

@@ -199,7 +199,8 @@ function world({
       },
       frameState: {
         creditDisplay: {
-          addStaticCredit: (c) => credits.add(c),
+          // The renderer's own CesiumJS credit aside.
+          addStaticCredit: (c) => c.html.includes('CesiumJS') || credits.add(c),
           removeStaticCredit: (c) => credits.delete(c),
         },
       },

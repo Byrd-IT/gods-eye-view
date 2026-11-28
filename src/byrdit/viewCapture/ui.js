@@ -26,6 +26,7 @@
  * built without innerHTML so no captured value is ever parsed as markup.
  */
 import { t } from '../../i18n/index.js';
+import { uiButton, uiTextInput } from '../../ui/kit/domControls.js';
 import { createCaptureClient } from './client.js';
 import { captureFrame } from './frame.js';
 import { cropToRegion, describeRegion } from './region.js';
@@ -196,17 +197,13 @@ export function createCaptureControl({
   let observerCtor = null;
 
   // ── Elements ────────────────────────────────
-  const button = doc.createElement('button');
-  button.id = BUTTON_ID;
-  button.type = 'button';
-  button.className = BUTTON_CLASS;
-  button.setAttribute('aria-haspopup', 'dialog');
-  button.setAttribute('aria-expanded', 'false');
-  button.setAttribute(
-    'aria-label',
-    t('Capture this view and send it to Hermes'),
-  );
-  button.setAttribute('title', t('Capture this view and send it to Hermes'));
+  const button = uiButton(doc, {
+    id: BUTTON_ID,
+    className: BUTTON_CLASS,
+    label: t('Capture this view and send it to Hermes'),
+    title: t('Capture this view and send it to Hermes'),
+    attrs: { 'aria-haspopup': 'dialog', 'aria-expanded': 'false' },
+  });
   const label = doc.createElement('span');
   label.className = LABEL_CLASS;
   label.textContent = t('CAPTURE');
@@ -332,38 +329,32 @@ export function createCaptureControl({
     regionLine.className = REGION_CLASS;
     regionLine.hidden = true;
 
-    note = doc.createElement('input');
-    note.type = 'text';
-    note.className = NOTE_CLASS;
-    note.maxLength = NOTE_MAX_LENGTH;
-    note.setAttribute('placeholder', t('What are you pointing at? (optional)'));
-    note.setAttribute('aria-label', t('What are you pointing at? (optional)'));
+    note = uiTextInput(doc, {
+      className: NOTE_CLASS,
+      maxLength: NOTE_MAX_LENGTH,
+      placeholder: t('What are you pointing at? (optional)'),
+      label: t('What are you pointing at? (optional)'),
+    });
 
     const actions = doc.createElement('div');
     actions.className = 'gev-capture-actions';
-    send = doc.createElement('button');
-    send.type = 'button';
-    send.className = SEND_CLASS;
-    send.textContent = t('Send');
-    reselect = doc.createElement('button');
-    reselect.type = 'button';
-    reselect.className = RESELECT_CLASS;
-    reselect.hidden = true;
-    reselect.textContent = t('Select area again');
-    whole = doc.createElement('button');
-    whole.type = 'button';
-    whole.className = WHOLE_CLASS;
-    whole.hidden = true;
-    whole.textContent = t('Whole view');
-    retry = doc.createElement('button');
-    retry.type = 'button';
-    retry.className = RETRY_CLASS;
-    retry.hidden = true;
-    retry.textContent = t('Retry');
-    cancel = doc.createElement('button');
-    cancel.type = 'button';
-    cancel.className = CANCEL_CLASS;
-    cancel.textContent = t('Cancel');
+    send = uiButton(doc, { className: SEND_CLASS, text: t('Send') });
+    reselect = uiButton(doc, {
+      className: RESELECT_CLASS,
+      text: t('Select area again'),
+      hidden: true,
+    });
+    whole = uiButton(doc, {
+      className: WHOLE_CLASS,
+      text: t('Whole view'),
+      hidden: true,
+    });
+    retry = uiButton(doc, {
+      className: RETRY_CLASS,
+      text: t('Retry'),
+      hidden: true,
+    });
+    cancel = uiButton(doc, { className: CANCEL_CLASS, text: t('Cancel') });
     actions.append(send, reselect, whole, retry, cancel);
 
     warning = doc.createElement('p');

@@ -546,6 +546,19 @@ function build(doc) {
 }
 
 /**
+ * Whether the host has a Cesium viewer behind it whose camera and scene the
+ * control can drive. A scene host with no Cesium viewer behind it (a fake
+ * renderer in tests, a host drawing with another engine) has none.
+ * @param {Object|null|undefined} sceneViewer Viewer, or the scene host
+ *   holding one.
+ * @returns {boolean}
+ */
+export function canDriveCamera(sceneViewer) {
+  const viewer = cesiumViewerFor(sceneViewer);
+  return Boolean(viewer?.camera && viewer?.scene);
+}
+
+/**
  * Mount the control once per viewer.
  * @param {Object} options
  * @param {Cesium.Viewer} options.viewer Live viewer.
@@ -569,7 +582,7 @@ export function mountNavControl({
   hookWindow = globalThis.window,
 } = {}) {
   const viewer = cesiumViewerFor(sceneViewer);
-  if (!viewer?.camera || !viewer?.scene)
+  if (!canDriveCamera(viewer))
     throw new TypeError('A viewer with a camera and scene is required');
   const existing = mounted.get(viewer);
   if (existing && !existing.destroyed) return existing;

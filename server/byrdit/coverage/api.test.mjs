@@ -78,7 +78,12 @@ async function boot({
   const handler = createCoverageHandler({
     env: {
       GEV_TRUSTED_PROXIES: trusted,
+      // The two manifests a case does not name must not be the machine's own:
+      // this checkout's host has live files at the default paths, and a case
+      // that asserts the static body (or the absence of a listing) would read
+      // them. A case that wants one points its env var at its own file.
       GEV_COVERAGE_BUILDS_FILE: path.join(tmpdir(), 'no-such-coverage-builds.json'),
+      GEV_SPLAT_CAMERAS_FILE: path.join(tmpdir(), 'no-such-splat-cameras.json'),
       ...env,
     },
     readToken,

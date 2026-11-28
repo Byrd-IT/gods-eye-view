@@ -154,11 +154,15 @@ test('root config retains existing named exports and standalone provider order',
   assert.equal(names[5], 'byrdit-surfaces');
   // The authenticated photo-coverage proxy follows the other Byrd-IT APIs.
   assert.equal(names[6], 'byrdit-coverage');
+  // The splat build-area store and the view-capture relay follow it, in the
+  // order the fork added them, still before any provider.
+  assert.equal(names[7], 'byrdit-splat-areas');
+  assert.equal(names[8], 'byrdit-view-capture');
   // Shared runtime config for the GEV_BASEMAP / GEV_BYRDIT_WAYBACK flag metas
   // (preview-only html middleware; nothing registers when this test env runs).
-  assert.equal(names[7], 'byrdit-feature-flags');
+  assert.equal(names[9], 'byrdit-feature-flags');
   const standaloneProviders = config.plugins
-    .slice(8, -8)
+    .slice(10, -8)
     .map((plugin) => plugin.name);
   assert.equal(
     standaloneProviders.filter((name) => name === 'gemini-live-proxy').length,
