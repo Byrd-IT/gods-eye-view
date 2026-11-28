@@ -643,13 +643,16 @@ export function createCaptureControl({
 
   /**
    * The post body's context: the view metadata the app built, plus ONE entry
-   * naming this selection. The stored object is never mutated, so a second
-   * Send adds one entry again rather than accumulating them.
+   * naming this selection. The entry goes FIRST: the server keeps only the
+   * first 20 `shown` entries and the relay trims from the end when the text
+   * runs long, so the selection line must never be the one dropped. The
+   * stored object is never mutated, so a second Send adds one entry again
+   * rather than accumulating them.
    */
   function contextForSend() {
     const base = context && typeof context === 'object' ? context : {};
     const shown = Array.isArray(base.shown) ? base.shown : [];
-    return { ...base, shown: [...shown, describeRegion(region, shotView)] };
+    return { ...base, shown: [describeRegion(region, shotView), ...shown] };
   }
 
   async function submit() {
@@ -947,6 +950,9 @@ export function createCaptureControl({
   };
 
   const onDocumentKey = (event) => {
+    // While the select overlay is up, Escape belongs to it (it cancels the
+    // selection); the popover behind it must stay as it was.
+    if (phase === 'selecting' || phase === 'cropping') return;
     if (event?.key === 'Escape' && popoverOpen()) {
       event.preventDefault?.();
       closePopover();

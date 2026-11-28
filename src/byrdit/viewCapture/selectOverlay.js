@@ -132,12 +132,13 @@ export function selectRegion({
   hint.setAttribute('role', 'status');
   hint.setAttribute('aria-live', 'polite');
 
-  /** A toolbar button; `name` is its contract class suffix. */
+  /** A toolbar button; `name` is its contract class suffix, `label` is
+   *  already translated (literal t() calls keep the i18n scan complete). */
   function toolbarButton(name, label) {
     const button = page.createElement('button');
     button.type = 'button';
     button.className = `${OVERLAY_CLASS}-button ${OVERLAY_CLASS}-${name}`;
-    button.textContent = t(label);
+    button.textContent = label;
     return button;
   }
 
@@ -148,10 +149,10 @@ export function selectRegion({
     return button;
   }
 
-  const boxButton = modeButton('box', 'Box');
-  const freeButton = modeButton('free', 'Free draw');
-  const wholeButton = toolbarButton('whole', 'Whole view');
-  const cancelButton = toolbarButton('cancel', 'Cancel');
+  const boxButton = modeButton('box', t('Box'));
+  const freeButton = modeButton('free', t('Free draw'));
+  const wholeButton = toolbarButton('whole', t('Whole view'));
+  const cancelButton = toolbarButton('cancel', t('Cancel'));
   toolbar.append(boxButton, freeButton, wholeButton, cancelButton, hint);
 
   // ── Draft drawing ───────────────────────────────────────────────────────

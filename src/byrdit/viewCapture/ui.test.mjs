@@ -669,7 +669,7 @@ test('whole view in the overlay opens the popover with the full frame', async ()
   assert.equal(body.image, DATA_URL, 'the whole frame is sent');
   const shown = body.context.shown;
   assert.equal(shown.length, 1);
-  assert.equal(shown.at(-1).source, 'capture-region');
+  assert.equal(shown[0].source, 'capture-region');
 });
 
 test('a box selection cuts that area out and sends the cut image', async () => {
@@ -690,7 +690,7 @@ test('a box selection cuts that area out and sends the cut image', async () => {
   const body = JSON.parse(posts(h)[0].init.body);
   assert.equal(body.image, CUT_URL, 'only the cut area is sent');
   assert.equal(body.context.shown.length, 1);
-  assert.equal(body.context.shown.at(-1).source, 'capture-region');
+  assert.equal(body.context.shown[0].source, 'capture-region');
 });
 
 test('a free-draw selection says so in the selection line', async () => {
@@ -851,9 +851,57 @@ test('the stored context is never mutated: one more entry per send', async () =>
   for (const index of [0, 1]) {
     const shown = postedContext(h, index).shown;
     assert.equal(shown.length, 2, `post ${index + 1} adds exactly one entry`);
-    assert.equal(shown[0].source, 'app');
-    assert.equal(shown.at(-1).source, 'capture-region');
+    assert.equal(shown[0].source, 'capture-region', 'the selection goes first');
+    assert.equal(shown[1].source, 'app');
   }
+});
+
+test('the selection entry survives a full shown list (the server keeps 20)', async () => {
+  const many = Array.from({ length: 20 }, (_, index) => ({
+    source: 'app',
+    title: `Layer ${index}`,
+    text: 'on',
+  }));
+  const h = harness({
+    buildContext: () => ({ schema: 'gev-capture/1', shown: many }),
+    select: selectFake({ kind: 'region', region: boxRegion() }),
+  });
+  await h.control.ready;
+  await flush();
+  await capture(h);
+  await send(h);
+  const shown = postedContext(h).shown;
+  assert.equal(shown.length, 21);
+  assert.equal(
+    shown.slice(0, 20).filter((entry) => entry.source === 'capture-region')
+      .length,
+    1,
+    'the selection is inside the first 20 the server keeps',
+  );
+});
+
+test('Escape while Select area again is open leaves the popover as it was', async () => {
+  let release;
+  const pending = new Promise((resolve) => {
+    release = resolve;
+  });
+  const select = selectFake({ kind: 'region', region: boxRegion() }, pending);
+  const h = harness({ select });
+  await h.control.ready;
+  await flush();
+  await capture(h);
+  const src = buttonOf(h.doc, '.gev-capture-thumb').src;
+  buttonOf(h.doc, '.gev-capture-reselect').click();
+  await flush();
+  assert.equal(select.calls.length, 2);
+  h.doc.dispatchEvent(
+    new h.dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+  );
+  release({ kind: 'cancel' });
+  await flush();
+  assert.equal(popoverOf(h.doc).hidden, false, 'the popover stayed open');
+  assert.equal(buttonOf(h.doc, '.gev-capture-thumb').src, src);
+  assert.equal(buttonOf(h.doc, '.gev-capture-send').disabled, false);
 });
 
 test('nothing is posted without a click on Send', async () => {
