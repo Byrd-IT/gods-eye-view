@@ -1072,7 +1072,10 @@ async function route(req, res, rest, options, identity) {
       });
     } catch (error) {
       const code = error instanceof CoverageError ? error.code : '';
+      // A keep set save never falls back: its body may already be consumed,
+      // and the S3 origin refuses saves from this host anyway.
       if (
+        write ||
         options.source !== 'nas-then-proxy' ||
         (code !== 'nas-missing' && code !== 'nas-unreachable')
       )

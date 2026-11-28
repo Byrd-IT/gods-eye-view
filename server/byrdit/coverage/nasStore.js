@@ -569,18 +569,16 @@ export function createNasReader({
       const jsonTmp = path.join(realFolder, `.${jsonName}.${PROCESS_TAG}.tmp`);
       try {
         await fsCall('writeFile', excludeTmp, excludeText, { mode: 0o664 });
-        await fsCall('rename', excludeTmp, path.join(realFolder, excludeName));
         await fsCall('writeFile', jsonTmp, JSON.stringify(doc, null, 1), {
           mode: 0o664,
         });
-        // link() is the atomic "create only if absent" step: the set is listed
-        // only once it is complete, and a racing save takes the next stem.
-        try {
-          await fsCall('link', jsonTmp, path.join(realFolder, jsonName));
-        } catch (error) {
-          if (error instanceof CoverageError) throw error;
-          if (errnoOf(error) !== 'EEXIST')
-            throw new CoverageError('nas-unwritable', 500);
+        // link() is the atomic "create only if absent" step, used for BOTH
+        // files so a save never replaces anything already there: the exclude
+        // list first, then the json (a set is listed only once its json
+        // exists, so it is listed only when complete). Either name taken ->
+        // the next stem; only a file this save created is ever removed.
+        if (!(await linkNew(excludeTmp, realFolder, excludeName))) continue;
+        if (!(await linkNew(jsonTmp, realFolder, jsonName))) {
           await unlinkQuiet(realFolder, excludeName);
           continue;
         }
@@ -594,6 +592,21 @@ export function createNasReader({
       }
     }
     throw new CoverageError('nas-unwritable', 500);
+  }
+
+  /**
+   * Create folder/name as a hard link to tmp, never replacing an existing
+   * file. -> true when created, false when the name is already taken.
+   */
+  async function linkNew(tmp, folder, name) {
+    try {
+      await fsCall('link', tmp, path.join(folder, name));
+      return true;
+    } catch (error) {
+      if (error instanceof CoverageError) throw error;
+      if (errnoOf(error) === 'EEXIST') return false;
+      throw new CoverageError('nas-unwritable', 500);
+    }
   }
 
   async function unlinkQuiet(folder, name) {

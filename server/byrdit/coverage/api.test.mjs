@@ -2249,3 +2249,27 @@ test('nas-then-proxy falls back only for nas-missing and nas-unreachable', async
     await big.close();
   }
 });
+
+test('nas-then-proxy never falls back for a keep set save', async () => {
+  const root = nasRoot();
+  // The overlay is not on the NAS (no stamp): a GET would fall back, a POST
+  // must not (its body may already be read, and S3 refuses saves from S4).
+  nasOverlay(root, '_coverage/s4_today', { stamp: false });
+  const s = await boot({
+    env: { GEV_COVERAGE_NAS_ROOT: root },
+    source: 'nas-then-proxy',
+    fetchImpl: async () => jsonResponse({ ok: true }, 201),
+  });
+  try {
+    const r = await s.call('POST', '/s4_today/keepsets', {
+      headers: { 'x-requested-with': 'gev' },
+      user: 'byrdit',
+      body: { name: 'Keep', discard: [] },
+    });
+    assert.equal(r.status, 404);
+    assert.equal(r.json.error, 'nas-missing');
+    assert.equal(s.calls.length, 0, 'a save is never proxied');
+  } finally {
+    await s.close();
+  }
+});

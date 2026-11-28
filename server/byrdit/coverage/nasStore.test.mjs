@@ -438,6 +438,36 @@ test('saveKeepset writes both files, never overwrites and validates input', asyn
   assert.equal((await nodeFs.readdir(path.join(dir, 'keepsets'))).length, 6);
 });
 
+test('saveKeepset never replaces an orphan exclude list; it takes the next stem', async () => {
+  const root = await tempRoot();
+  const dir = await publish(root, '_coverage/s4_today');
+  const reader = createNasReader({ root, logger: { info() {}, error() {} } });
+  // A left-over exclude list with no json (an interrupted save) owns its stem.
+  await nodeFs.writeFile(path.join(dir, 'keepsets', 'Orphan.train_exclude.txt'), 'old\n');
+  const saved = await reader.saveKeepset(
+    dir,
+    's4_today',
+    Buffer.from(JSON.stringify({ name: 'Orphan', discard: ['a.jpg'] }), 'utf8'),
+    1024 * 1024,
+  );
+  assert.equal(saved.file, 'Orphan-2');
+  assert.equal(
+    await readFile(path.join(dir, 'keepsets', 'Orphan.train_exclude.txt'), 'utf8'),
+    'old\n',
+    'the orphan is untouched',
+  );
+  assert.equal(
+    await readFile(path.join(dir, 'keepsets', 'Orphan-2.train_exclude.txt'), 'utf8'),
+    'a.jpg\n',
+  );
+  const left = (await nodeFs.readdir(path.join(dir, 'keepsets'))).sort();
+  assert.deepEqual(left, [
+    'Orphan-2.json',
+    'Orphan-2.train_exclude.txt',
+    'Orphan.train_exclude.txt',
+  ]);
+});
+
 test('saveKeepset trims a name into the S3 server stem shape', async () => {
   const root = await tempRoot();
   const dir = await publish(root, '_coverage/s4_today');
