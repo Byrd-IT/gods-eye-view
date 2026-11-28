@@ -123,10 +123,22 @@ test('the module exports exactly the constants and functions the contract names'
 test('a drag normalises to the same box whichever way it was dragged', () => {
   const expected = { x: 100, y: 50, w: 200, h: 100 };
   const corners = [
-    [{ x: 100, y: 50 }, { x: 300, y: 150 }],
-    [{ x: 300, y: 150 }, { x: 100, y: 50 }],
-    [{ x: 300, y: 50 }, { x: 100, y: 150 }],
-    [{ x: 100, y: 150 }, { x: 300, y: 50 }],
+    [
+      { x: 100, y: 50 },
+      { x: 300, y: 150 },
+    ],
+    [
+      { x: 300, y: 150 },
+      { x: 100, y: 50 },
+    ],
+    [
+      { x: 300, y: 50 },
+      { x: 100, y: 150 },
+    ],
+    [
+      { x: 100, y: 150 },
+      { x: 300, y: 50 },
+    ],
   ];
   corners.forEach(([a, b]) => {
     assert.deepEqual(normalizeBox(a, b, VIEW), expected);
@@ -163,8 +175,14 @@ test('a box of 12 px on both sides is a region, and the view comes back', () => 
 });
 
 test('a box under 12 px on either side is refused', () => {
-  assert.equal(regionFromBox({ x: 100, y: 100 }, { x: 111, y: 200 }, VIEW), null);
-  assert.equal(regionFromBox({ x: 100, y: 100 }, { x: 200, y: 111 }, VIEW), null);
+  assert.equal(
+    regionFromBox({ x: 100, y: 100 }, { x: 111, y: 200 }, VIEW),
+    null,
+  );
+  assert.equal(
+    regionFromBox({ x: 100, y: 100 }, { x: 200, y: 111 }, VIEW),
+    null,
+  );
   assert.notEqual(
     regionFromBox({ x: 100, y: 100 }, { x: 112, y: 112 }, VIEW),
     null,
@@ -247,7 +265,13 @@ test('simplifyPath drops points closer than the step to the last kept', () => {
   assert.equal(simplifyPath(points, 20).length, 1, 'a coarse step keeps one');
   assert.equal(simplifyPath([], 3).length, 0);
   assert.equal(
-    simplifyPath([{ x: NaN, y: 1 }, { x: 5, y: 5 }], 3).length,
+    simplifyPath(
+      [
+        { x: NaN, y: 1 },
+        { x: 5, y: 5 },
+      ],
+      3,
+    ).length,
     1,
     'a broken point is dropped',
   );
@@ -333,11 +357,7 @@ test('describeRegion rounds a selection to integers', () => {
 });
 
 test('a box crop scales the source rect by image over view', async () => {
-  const region = regionFromBox(
-    { x: 100, y: 50 },
-    { x: 300, y: 150 },
-    VIEW,
-  );
+  const region = regionFromBox({ x: 100, y: 50 }, { x: 300, y: 150 }, VIEW);
   const fake = harness();
   const cut = await cropToRegion({
     dataUrl: FRAME,
@@ -382,10 +402,7 @@ test('a whole-view box copies the whole image', async () => {
   });
   assert.deepEqual(cut, { dataUrl: DATA_URL, width: 1280, height: 800 });
   const [draw] = opsOf(fake.log, 'drawImage');
-  assert.deepEqual(
-    draw.args.slice(1),
-    [0, 0, 1280, 800, 0, 0, 1280, 800],
-  );
+  assert.deepEqual(draw.args.slice(1), [0, 0, 1280, 800, 0, 0, 1280, 800]);
 });
 
 test('a crop is never smaller than one pixel', async () => {
@@ -467,7 +484,11 @@ test('the crop asks for a JPEG at the quality it was given', async () => {
     makeCanvas: fake.makeCanvas,
   });
   const [encode] = opsOf(fake.log, 'toDataURL');
-  assert.deepEqual(encode, { op: 'toDataURL', type: 'image/jpeg', quality: 0.5 });
+  assert.deepEqual(encode, {
+    op: 'toDataURL',
+    type: 'image/jpeg',
+    quality: 0.5,
+  });
 });
 
 test('nothing to cut is refused before any image is loaded', async () => {

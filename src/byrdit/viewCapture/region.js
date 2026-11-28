@@ -15,10 +15,7 @@
  * No Cesium and no DOM globals at import time: the image and canvas defaults
  * read `globalThis` only when a crop actually runs, and both are injectable.
  */
-import {
-  normalizeRing,
-  signedArea,
-} from '../dronePlan/polygon.js';
+import { normalizeRing, signedArea } from '../dronePlan/polygon.js';
 import { MAX_IMAGE_BYTES } from './frame.js';
 
 /** The smallest selection worth sending, in CSS px on either side. */
@@ -301,19 +298,9 @@ export async function cropToRegion({
   const ctx = canvas?.getContext?.('2d');
   if (!ctx) throw new Error('could not encode the image');
 
-  ctx.drawImage(
-    image,
-    sourceX,
-    sourceY,
-    sourceW,
-    sourceH,
-    0,
-    0,
-    width,
-    height,
-  );
+  ctx.drawImage(image, sourceX, sourceY, sourceW, sourceH, 0, 0, width, height);
 
-  const ring = region.mode === 'free' ? region.ring ?? [] : [];
+  const ring = region.mode === 'free' ? (region.ring ?? []) : [];
   if (ring.length >= 3) {
     ctx.fillStyle = `rgba(0, 0, 0, ${DIM_ALPHA})`;
     ctx.beginPath();
