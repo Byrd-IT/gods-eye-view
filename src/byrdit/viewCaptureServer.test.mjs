@@ -1261,6 +1261,16 @@ test('region sanitizer: a missed corner keeps only its reason, and no sizes stan
   assert.equal(partial.width_ft, null);
   assert.equal(partial.area_acres, null);
 
+  const lying = sanitizeCaptureRegion({
+    ...REGION,
+    status: 'partial',
+    bounds: { west: -1, east: 1, south: -1, north: 1 },
+  });
+  assert.equal(lying.status, 'ok', 'four real corners and sizes: ok');
+  assert.deepEqual(lying.bounds, REGION.bounds, 'bounds from the corners, not the body');
+  const noSizes = sanitizeCaptureRegion({ ...REGION, width_ft: null });
+  assert.equal(noSizes.status, 'partial');
+
   const badLat = sanitizeCaptureRegion({
     ...REGION,
     corners: { ...REGION.corners, top_right: corner(Number.NaN, -95.1, 0, 0) },

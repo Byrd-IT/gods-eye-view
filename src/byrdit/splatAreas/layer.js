@@ -5,6 +5,7 @@
  * Everything goes through the renderer's draw and camera ports; the layer
  * owns the two draw sets it makes and `destroy()` gives them back.
  */
+import { hideDrawSets } from '../viewCapture/cleanView.js';
 import { fromDegrees } from '../../geo/ellipsoid.js';
 import { cameraOf, drawOf } from '../../render/rendererOf.js';
 import { ringBounds } from './geometry.js';
@@ -127,6 +128,10 @@ export function createSplatAreasLayer({ viewer, draw = null, camera = null }) {
         return false;
       }
       return true;
+    },
+    /** Hide both sets for a capture's clean copy; answers the undo. */
+    hideForCapture() {
+      return destroyed ? null : hideDrawSets([fills, lines]);
     },
     destroy() {
       if (destroyed) return;

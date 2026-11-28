@@ -66,7 +66,10 @@ function scene({
   };
   const canvas = {
     get clientWidth() {
-      return VIEW.width;
+      return state.cssWidth ?? VIEW.width;
+    },
+    get clientHeight() {
+      return VIEW.height;
     },
     get width() {
       return VIEW.width * state.applied;
@@ -213,6 +216,30 @@ test('the view moving during the grab discards the grabs and the corners', async
   assert.equal(state.ratio, 0, 'pixel ratio back');
 });
 
+test('a resized view refuses the grab: the box no longer sits on those pixels', async () => {
+  const { state, deps } = scene();
+  state.cssWidth = 1900;
+  const out = await enhanceCapture({ viewer: {}, region: BOX, view: VIEW, pose: POSE, ...deps });
+  assert.equal(out.image, null);
+  assert.equal(state.captures.length, 0);
+  assert.match(out.geo.reason, /resized/);
+});
+
+test('no pose (the camera was moving at capture time): no grab, said so', async () => {
+  const { state, deps } = scene();
+  const out = await enhanceCapture({ viewer: {}, region: BOX, view: VIEW, pose: null, ...deps });
+  assert.equal(out.image, null);
+  assert.equal(state.captures.length, 0);
+  assert.match(out.geo.reason, /moving during the capture/);
+});
+
+test('a roll is a move too', () => {
+  const a = { ...structuredClone(POSE), up: { x: 0, y: 0, z: 1 } };
+  const b = { ...structuredClone(POSE), up: { x: 0, y: 0.01, z: 1 } };
+  assert.equal(samePose(a, b), false);
+  assert.equal(samePose(a, structuredClone(a)), true);
+});
+
 test('a grab that throws still puts the overlays and the pixel ratio back', async () => {
   const { state, overlay, deps } = scene({ captureFails: (n) => n === 2, pixelRatio: 1.5 });
   const out = await enhanceCapture({ viewer: {}, region: BOX, view: VIEW, pose: POSE, ...deps });
@@ -229,7 +256,7 @@ test('a renderer that refuses the pixel ratio grabs at today’s resolution', as
   const out = await enhanceCapture({ viewer: {}, region: BOX, view: VIEW, pose: POSE, ...deps });
   assert.equal(state.captures[0].scale, 1);
   assert.equal(out.image.width, 593);
-  assert.equal(out.geo.images.scale, 1);
+  assert.equal(out.geo.images.scale, 1, 'the scale really used is reported');
 });
 
 test('no renderer: the frozen frame stays, and the region says why', async () => {

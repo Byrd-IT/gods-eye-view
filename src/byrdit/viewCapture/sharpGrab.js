@@ -5,9 +5,11 @@
  * still exactly the one he captured:
  *
  *   1. the scene is drawn at a higher pixel ratio (the renderer's quality
- *      port), so the box itself has at least its native on-screen pixels and,
- *      where the view allows, a long side of TARGET_LONG_SIDE_PX; what came
- *      into view at that detail is waited for (bounded);
+ *      port), so the box itself has at least its native on-screen pixels and
+ *      a long side of TARGET_LONG_SIDE_PX where the caps allow it (the
+ *      renderer's 4x ratio: a box of at least 400 CSS px; the drawing
+ *      buffer's size); what came into view at that detail is waited for
+ *      (bounded);
  *   2. the box is read at that resolution: the image that is sent;
  *   3. every registered overlay is hidden (`cleanView.js`), one frame drawn,
  *      the four corners picked on the scene under them (`geoRegion.js`), and
@@ -15,8 +17,9 @@
  *   4. the overlays and the pixel ratio go back to exactly what they were,
  *      whatever happened above (finally blocks).
  *
- * If the camera moved since the capture, nothing is grabbed or picked: the
- * frozen frame stays the image and the region says why it has no corners.
+ * If the camera moved (or the view was resized) since the capture, nothing
+ * is grabbed or picked: the frozen frame stays the image and the region says
+ * why it has no corners.
  * Any other failure falls back the same way, step by step, with a reason.
  * Never throws.
  */
@@ -30,6 +33,7 @@ import { bytesToBase64, renderFreshFrame } from './frame.js';
 import { buildRegionGeo, pickRegionCorners } from './geoRegion.js';
 import { hideForCleanCapture } from './cleanView.js';
 import { cropToRegion } from './region.js';
+import { samePose, snapshotPose } from './poseMatch.js';
 
 /** The long side the selected area is grabbed at, where the view allows. */
 export const TARGET_LONG_SIDE_PX = 1600;
@@ -83,26 +87,7 @@ export function grabScale(box, view, { dpr = 1, maxBufferSide = 0 } = {}) {
   return Math.max(Math.min(up, down), Math.min(native, down), 1);
 }
 
-/** The eye has not moved: same position (1 cm) and direction (1e-7). */
-export function samePose(a, b) {
-  const p = a?.position;
-  const q = b?.position;
-  const d = a?.direction;
-  const e = b?.direction;
-  if (!p || !q || !d || !e) return false;
-  const near = (u, v, tolerance) =>
-    Math.abs(u.x - v.x) <= tolerance &&
-    Math.abs(u.y - v.y) <= tolerance &&
-    Math.abs(u.z - v.z) <= tolerance;
-  return near(p, q, 0.01) && near(d, e, 1e-7);
-}
-
-/** A copy of what pose() said, kept past the frame (ports may reuse arrays). */
-export function snapshotPose(pose) {
-  if (!pose?.position || !pose?.direction) return null;
-  const copy = (v) => ({ x: Number(v.x), y: Number(v.y), z: Number(v.z) });
-  return { position: copy(pose.position), direction: copy(pose.direction) };
-}
+export { samePose, snapshotPose };
 
 function readPose(camera) {
   try {
@@ -241,7 +226,32 @@ export async function enhanceCapture({
   if (!pose || !samePose(readPose(camera), pose)) {
     return out({
       corners: null,
-      reason: 'the view moved after the capture; corners not picked',
+      reason: pose
+        ? 'the view moved after the capture; corners not picked'
+        : 'the view was moving during the capture; corners not picked',
+    });
+  }
+  // A resized window moved every pixel the box was drawn on.
+  const sizeNow = (() => {
+    try {
+      const canvas = canvasFor(viewer);
+      return {
+        width: Number(canvas?.clientWidth) || 0,
+        height: Number(canvas?.clientHeight) || 0,
+      };
+    } catch {
+      return null;
+    }
+  })();
+  if (
+    sizeNow &&
+    sizeNow.width > 0 &&
+    (Math.abs(sizeNow.width - size.width) > 0.5 ||
+      Math.abs(sizeNow.height - size.height) > 0.5)
+  ) {
+    return out({
+      corners: null,
+      reason: 'the view was resized after the capture; corners not picked',
     });
   }
 
@@ -262,6 +272,7 @@ export async function enhanceCapture({
   });
   let raised = false;
   let scale = current;
+  let readScale = current;
   let settled = null;
   let image = null;
   let clean = null;
@@ -292,7 +303,7 @@ export async function enhanceCapture({
     const cssW = Number(canvas?.clientWidth) || size.width;
     const bufferW = Number(canvas?.width) || cssW * scale;
     const real = cssW > 0 ? bufferW / cssW : scale;
-    const readScale = real > 0 ? Math.min(real, scale) : scale;
+    readScale = real > 0 ? Math.min(real, scale) : scale;
 
     if (!samePose(readPose(camera), pose)) throw new Error('the view moved');
     try {
@@ -365,7 +376,7 @@ export async function enhanceCapture({
   }
 
   const images = {
-    scale: round2(scale),
+    scale: round2(readScale),
     settled,
     ...(imageReason ? { sharp: imageReason } : {}),
     ...(cleanReason ? { clean: cleanReason } : {}),

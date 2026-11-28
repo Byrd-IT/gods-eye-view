@@ -352,7 +352,6 @@ function cleanShown(raw) {
  * every coordinate range-checked. A corner that missed keeps only its reason.
  */
 const REGION_CORNERS = ['top_left', 'top_right', 'bottom_right', 'bottom_left'];
-const REGION_STATUS = new Set(['ok', 'partial', 'unavailable']);
 const REGION_MODES = new Set(['box', 'free', 'whole']);
 const PICK_METHODS = new Set(['depth', 'globe', 'mixed']);
 const MAX_REGION_TEXT = 200;
@@ -383,17 +382,6 @@ function cleanCorner(raw) {
     x,
     y,
   };
-}
-
-function cleanBounds(raw) {
-  if (!isPlainObject(raw)) return null;
-  const bounds = {
-    west: cleanNumber(raw.west, -180, 180),
-    east: cleanNumber(raw.east, -180, 180),
-    south: cleanNumber(raw.south, -90, 90),
-    north: cleanNumber(raw.north, -90, 90),
-  };
-  return Object.values(bounds).every((v) => v !== null) ? bounds : null;
 }
 
 function cleanRegionImages(raw) {
@@ -434,12 +422,29 @@ export function sanitizeCaptureRegion(raw) {
   }
   const allHit =
     corners !== null && REGION_CORNERS.every((key) => corners[key].hit);
-  let status = REGION_STATUS.has(raw.status) ? raw.status : 'unavailable';
-  // The numbers only stand when every corner was really picked.
+  // The numbers only stand when every corner was really picked, and the
+  // bounds are the corners' own (never the browser's word for them).
+  const bounds = allHit
+    ? {
+        west: Math.min(...REGION_CORNERS.map((key) => corners[key].lon)),
+        east: Math.max(...REGION_CORNERS.map((key) => corners[key].lon)),
+        south: Math.min(...REGION_CORNERS.map((key) => corners[key].lat)),
+        north: Math.max(...REGION_CORNERS.map((key) => corners[key].lat)),
+      }
+    : null;
+  const sizes = allHit
+    ? {
+        width_ft: cleanNumber(raw.width_ft, 0, MAX_FEET),
+        height_ft: cleanNumber(raw.height_ft, 0, MAX_FEET),
+        area_acres: cleanNumber(raw.area_acres, 0, MAX_ACRES),
+      }
+    : { width_ft: null, height_ft: null, area_acres: null };
+  let status;
   if (!corners) status = 'unavailable';
   else if (!allHit) status = 'partial';
-  else if (status !== 'ok') status = 'ok';
-  const measured = status === 'ok';
+  else if (Object.values(sizes).some((value) => value === null))
+    status = 'partial';
+  else status = 'ok';
   return {
     schema: REGION_SCHEMA,
     mode: REGION_MODES.has(raw.mode) ? raw.mode : 'whole',
@@ -449,10 +454,8 @@ export function sanitizeCaptureRegion(raw) {
     reason: cleanText(raw.reason, MAX_REGION_TEXT),
     pick_method: PICK_METHODS.has(raw.pick_method) ? raw.pick_method : null,
     corners,
-    bounds: measured ? cleanBounds(raw.bounds) : null,
-    width_ft: measured ? cleanNumber(raw.width_ft, 0, MAX_FEET) : null,
-    height_ft: measured ? cleanNumber(raw.height_ft, 0, MAX_FEET) : null,
-    area_acres: measured ? cleanNumber(raw.area_acres, 0, MAX_ACRES) : null,
+    bounds,
+    ...sizes,
     images: cleanRegionImages(raw.images),
   };
 }

@@ -1087,3 +1087,21 @@ test('whole view runs the sharp grab with no region; Whole view in the popover a
   assert.equal(body.image_clean, CLEAN_URL);
   assert.equal(body.context.region.mode, 'whole');
 });
+
+test('a camera moving across the frame capture hands no pose to the sharp grab', async () => {
+  let n = 0;
+  const enhance = enhanceFake({ image: null, clean: null, geo: null });
+  const h = harness({
+    select: selectFake({ kind: 'region', region: boxRegion('box') }),
+    enhance,
+    readPose: () => {
+      n += 1;
+      return { position: { x: n, y: 0, z: 0 }, direction: { x: 0, y: 0, z: -1 } };
+    },
+  });
+  await h.control.ready;
+  await flush();
+  await capture(h);
+  assert.equal(n, 2, 'read before and after the frame');
+  assert.equal(enhance.calls[0].pose, null);
+});

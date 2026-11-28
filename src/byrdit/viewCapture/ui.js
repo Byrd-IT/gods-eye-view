@@ -29,6 +29,7 @@ import { t } from '../../i18n/index.js';
 import { createCaptureClient } from './client.js';
 import { captureFrame } from './frame.js';
 import { cornerLine } from './geoRegion.js';
+import { samePose } from './poseMatch.js';
 import { cropToRegion, describeRegion } from './region.js';
 import { selectRegion } from './selectOverlay.js';
 
@@ -938,6 +939,15 @@ export function createCaptureControl({
     await applyAreaAnswer({ kind: 'whole' });
   }
 
+  /** readPose(), or null when it throws or answers nothing. */
+  function safePose() {
+    try {
+      return readPose() ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   async function startCapture() {
     if (destroyed) return;
     if (busyNow()) return;
@@ -966,15 +976,19 @@ export function createCaptureControl({
     if (warning) warning.hidden = true;
     setStatus(t('Capturing…'), 'info');
     try {
+      // The pose is read before and after the frame: a camera still moving
+      // (a coasting drag) has no one pose for the frame, so the sharp grab is
+      // then refused rather than grabbing a different view.
+      const poseBefore = safePose();
       const shot = await capture({ viewer });
       if (destroyed) return;
       if (!shot?.dataUrl) throw new Error('empty image');
       fullDataUrl = shot.dataUrl;
-      try {
-        capturePose = readPose() ?? null;
-      } catch {
-        capturePose = null;
-      }
+      const poseAfter = safePose();
+      capturePose =
+        poseBefore && poseAfter && samePose(poseBefore, poseAfter)
+          ? poseAfter
+          : null;
       shotView = captureView(shot);
       shotRect = captureRect(shot, shotView);
       let built = null;
