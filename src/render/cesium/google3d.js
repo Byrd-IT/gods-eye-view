@@ -7,6 +7,45 @@ export { selectMapStartupRoute } from '../../maps/startupRoute.js';
 
 const clean = (value) => String(value || '').trim();
 
+const MIB = 1024 * 1024;
+
+/**
+ * The photorealistic tileset's memory budget for a device. Desktops keep
+ * the cache Cesium's Google helper sets (1536 MiB, 1024 MiB over it while
+ * tiles in view need it). Phones and tablets (touch only: a coarse pointer
+ * and no fine one) and devices reporting 4 GB of memory or less get 384 MiB
+ * and 128 MiB over: iOS Safari closes a tab at around 0.5 to 1.5 GB, and
+ * the desktop cache grows past that as the view moves from city to city,
+ * while a street-level view still draws at full detail within the smaller
+ * one.
+ *
+ * @param {{touchOnly?: boolean, deviceMemory?: number}} [device]
+ *   `deviceMemory` is `navigator.deviceMemory` in GB, where the browser
+ *   reports it.
+ * @returns {{cacheBytes: number, maximumCacheOverflowBytes: number}}
+ */
+export function photorealCacheBudget({ touchOnly = false, deviceMemory } = {}) {
+  const lowMemory = Number.isFinite(deviceMemory) && deviceMemory <= 4;
+  return touchOnly || lowMemory
+    ? { cacheBytes: 384 * MIB, maximumCacheOverflowBytes: 128 * MIB }
+    : { cacheBytes: 1536 * MIB, maximumCacheOverflowBytes: 1024 * MIB };
+}
+
+/**
+ * What `photorealCacheBudget` reads of this browser: touch only as the
+ * quality port's probe takes it, and the memory the browser reports.
+ * @returns {{touchOnly: boolean, deviceMemory?: number}}
+ */
+export function browserMemoryClass() {
+  const media = (query) => globalThis.matchMedia?.(query).matches === true;
+  return {
+    touchOnly: media('(pointer: coarse)') && !media('(any-pointer: fine)'),
+    deviceMemory: globalThis.navigator?.deviceMemory,
+  };
+}
+
+const browserBudget = () => photorealCacheBudget(browserMemoryClass());
+
 /**
  * Load Google Photorealistic 3D Tiles directly from Google, with the app's
  * Google key (delivered at runtime, see byrdit/serverKeys.js) or, for
@@ -15,13 +54,18 @@ const clean = (value) => String(value || '').trim();
  * caller gets `{tileset: null, route: 'osm', errors}` and shows the non-Google
  * globe with a visible status.
  *
+ * Every route caches tiles within `photorealCacheBudget` for this device.
+ *
  * @param {object} Cesium
  * @param {{googleApiKey?: string, googleTokens?: {token: Function}|null}} credentials
+ * @param {{budget?: {cacheBytes: number, maximumCacheOverflowBytes: number}}} [options]
+ *   `budget` defaults to this browser's; tests pass their own.
  * @returns {Promise<{tileset: object|null, route: 'google-direct'|'google-token'|'osm', errors: Error[]}>}
  */
 export async function loadPhotorealisticTileset(
   Cesium,
   { googleApiKey = '', googleTokens = null } = {},
+  { budget = browserBudget() } = {},
 ) {
   const googleKey = clean(googleApiKey);
   const errors = [];
@@ -30,12 +74,12 @@ export async function loadPhotorealisticTileset(
   if (googleKey)
     attempts.push({
       route: 'google-direct',
-      create: () => createGoogleDirectTileset(Cesium, googleKey),
+      create: () => createGoogleDirectTileset(Cesium, googleKey, { budget }),
     });
   else if (googleTokens)
     attempts.push({
       route: 'google-token',
-      create: () => createGoogleTokenTileset(Cesium, googleTokens),
+      create: () => createGoogleTokenTileset(Cesium, googleTokens, { budget }),
     });
 
   for (const attempt of attempts) {
@@ -51,14 +95,18 @@ export async function loadPhotorealisticTileset(
 }
 
 /** Pass credentials to the source instead of changing SDK-wide defaults. */
-export function createGoogleDirectTileset(Cesium, key) {
+export function createGoogleDirectTileset(
+  Cesium,
+  key,
+  { budget = browserBudget() } = {},
+) {
   key = clean(key);
   if (!key) throw new Error('Google 3D requires an explicit browser key');
   // Tiles keep drawing their own texture while draped weather loads, and
   // clamped marks land on them, as on the token routes' tiles.
   return Cesium.createGooglePhotorealistic3DTileset(
     { key, onlyUsingWithGoogleGeocoder: true },
-    { asynchronouslyLoadImagery: true, enableCollision: true },
+    { ...budget, asynchronouslyLoadImagery: true, enableCollision: true },
   );
 }
 
@@ -67,7 +115,11 @@ export function createGoogleDirectTileset(Cesium, key) {
  * carries the token as a header; a tile refused for an expired token gets
  * the renewed one and is tried once more.
  */
-export async function createGoogleTokenTileset(Cesium, tokens) {
+export async function createGoogleTokenTileset(
+  Cesium,
+  tokens,
+  { budget = browserBudget() } = {},
+) {
   const token = await tokens.token();
   if (!token) throw new Error('Google 3D tokens are not offered');
   const credit = Cesium.GoogleMaps.getDefaultCredit?.();
@@ -85,10 +137,9 @@ export async function createGoogleTokenTileset(Cesium, tokens) {
       return true;
     },
   });
-  // The settings Cesium's Google helper applies to the key route.
+  // The settings the key route gives Cesium's Google helper.
   return Cesium.Cesium3DTileset.fromUrl(resource, {
-    cacheBytes: 1536 * 1024 * 1024,
-    maximumCacheOverflowBytes: 1024 * 1024 * 1024,
+    ...budget,
     enableCollision: true,
     // Tiles keep drawing their own texture while draped weather loads.
     asynchronouslyLoadImagery: true,

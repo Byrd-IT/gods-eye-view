@@ -343,6 +343,11 @@ test('coverage of a dateline box uses the short arc, not the long way', () => {
     'a pair split at ±180',
   );
   assert.equal(
+    coverageFor(withRings(ring(178.9, 180), ring(-180, -178.9)), box),
+    'full',
+    'a pair split exactly at ±180',
+  );
+  assert.equal(
     coverageFor(withRings(ring(179, 180)), box),
     'partial',
     'one side does not cover the other',
@@ -528,7 +533,11 @@ test('boxFromPin returns the short-arc box for a pin near the dateline', () => {
         (lon > 0 || lon === -180 ? Math.abs(lon) : 360 + lon) - half,
       ),
     );
-    assert.equal(nonCrossingBoxes(box).length, 2, 'splits for tiling and CMR');
+    assert.equal(
+      nonCrossingBoxes(box).length,
+      2,
+      'splits for tiling, CMR and Worldview',
+    );
     assert.ok(
       Math.abs(
         Math.abs(boxCentre(box).lon) - Math.abs(lon === -180 ? 180 : lon),

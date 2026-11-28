@@ -153,7 +153,9 @@ test('the complete Realtime tool payload pins the manifest-generated layer relea
     // (the list's own length bounds it), and the ring description reworded.
     // Re-pinned for the photoSpacingM schema repair: exclusiveMinimum: 0 (which
     // this subset cannot check) becomes minimum: 0 (-9 characters).
-    'c4586a6433472d9b63d9da986bd6a5f2f0a6fa2216a282326246e1b2b1e68f58',
+    // Re-pinned at the 2026-11-28 upstream merge (7a09f7a36): drift is
+    // upstream's air-quality/prompt changes plus the fork's own tools.
+    '961e3023351abd652c6a544957a4de6c6456dbd022a8ad71cfb8289420aa8118',
   );
 });
 
@@ -358,7 +360,11 @@ test('all legacy action arguments are byte-identical after removing the delibera
   // Derived by applying the same removals to the 4b56d0e9 actionSchemas.
   assert.equal(
     createHash('sha256').update(JSON.stringify(legacy)).digest('hex'),
-    '01f14fdb1523eebfcbff8b115e48e6ab99e36fa06f55a3bb13c65e198f79d758',
+    // Re-pinned at the 2026-11-28 upstream merge (7a09f7a36): drift is
+    // upstream's air-quality/prompt changes plus the fork's own tools; here
+    // it is upstream retiring set_panel_open's location-bar and control-panel,
+    // which this transform does not splice back.
+    'aebd6e22ff110e091074c6003761dc5627ebce9f4f507d0480c51436eb2ae2a1',
   );
 });
 
@@ -509,7 +515,9 @@ test('the complete current Realtime tool inventory is pinned', () => {
     // Re-pinned for the merged navigation voice: control_nav tilt's maximum is
     // the live tilt slider's span (TILT_SPAN_DEG, 179 = straight up) instead of
     // the pre-merge 79, so voice can ask for the raised gaze the slider reaches.
-    'b70fcc800b884f2cfa3dd1f8b2a17183c19b942315fb92323ad50a353ad06b4d',
+    // Re-pinned at the 2026-11-28 upstream merge (7a09f7a36): drift is
+    // upstream's air-quality/prompt changes plus the fork's own tools.
+    'bcd6e10cf86d0e64fe7666759dfbcd969c3fbcc653a38493a756ad45da2871ad',
   );
 });
 

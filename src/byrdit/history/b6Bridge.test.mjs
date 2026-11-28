@@ -71,8 +71,19 @@ test('contract: GEV firmsProxy payload from the fixture CSVs == collector /v1/la
 test('contract: GEV perimeters normalisation == collector /v1/latest/fire-perimeters bytes', () => {
   const raw = JSON.parse(fx('b6-wfigs-sample.geojson'));
   const rows = normalizeFirePerimeterSnapshot({ features: raw.features });
+  // Upstream #1910 adds `polygonTime` (when the polygon itself was drawn, so
+  // the map can colour by last growth) to every row; the collector
+  // (gev-history repo) renders its rows without it. A row without
+  // `polygonTime` reads as "age unknown", so the contract is what the map
+  // sees: assert the added field, strip it, and keep every other byte strict.
+  for (const row of rows) assert.equal(row.polygonTime, null);
+  const bare = rows.map((row) => {
+    const copy = { ...row };
+    delete copy.polygonTime;
+    return copy;
+  });
   assert.equal(
-    JSON.stringify({ fetchedAt: T, rows }),
+    JSON.stringify({ fetchedAt: T, rows: bare }),
     fx('b6-collector-fire-perimeters.body').toString('utf8'),
   );
   assert.equal(rows.length, 8);

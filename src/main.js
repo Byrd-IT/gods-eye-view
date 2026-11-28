@@ -1,4 +1,5 @@
 import { createStandaloneApplication } from './standalone/application.js';
+import { startPageLocale } from './i18n/page.js';
 import { describeError } from './standalone/errors.js';
 import { fetchGoogleKey, fetchIonCredential } from './byrdit/serverKeys.js';
 import { t } from './i18n/index.js';
@@ -15,30 +16,35 @@ installEsLiveFetch();
 // at runtime from a same-origin endpoint in obfuscated form and decoded in
 // memory (Google 3D Tiles are requested by the browser itself). No top-level
 // await: the production build targets es2020, which rejects it.
-
-const application = Promise.all([fetchIonCredential(), fetchGoogleKey()]).then(
-  ([cesiumToken, googleApiKey]) => {
-    const app = createStandaloneApplication({
-      googleApiKey,
-      cesiumToken,
-      geospatial:
-        photonSetting === undefined
-          ? {}
-          : { endpoints: { photon: photonSetting } },
-      allowQaRegistration: import.meta.env.DEV,
+//
+// Upstream loads the page's language before any view renders; that gate runs
+// beside the two credential fetches, so the catalog is in place before the
+// application is created.
+const application = Promise.all([
+  startPageLocale(document),
+  fetchIonCredential(),
+  fetchGoogleKey(),
+]).then(([, cesiumToken, googleApiKey]) => {
+  const app = createStandaloneApplication({
+    googleApiKey,
+    cesiumToken,
+    geospatial:
+      photonSetting === undefined
+        ? {}
+        : { endpoints: { photon: photonSetting } },
+    allowQaRegistration: import.meta.env.DEV,
+  });
+  app.start().catch((error) => {
+    console.error("God's Eye View initialization failed:", error);
+    const loaderStatus = document.querySelector(
+      '#loading-screen .loader-status',
+    );
+    loaderStatus.textContent = t('Error: {message}', {
+      message: describeError(error),
     });
-    app.start().catch((error) => {
-      console.error("God's Eye View initialization failed:", error);
-      const loaderStatus = document.querySelector(
-        '#loading-screen .loader-status',
-      );
-      loaderStatus.textContent = t('Error: {message}', {
-        message: describeError(error),
-      });
-      loaderStatus.style.color = '#ff4444';
-    });
-    return app;
-  },
-);
+    loaderStatus.style.color = '#ff4444';
+  });
+  return app;
+});
 
 export { application };

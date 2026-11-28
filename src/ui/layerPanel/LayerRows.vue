@@ -17,6 +17,7 @@ defineProps({
   items: { type: Array, required: true },
   // Byrd-IT fork: the layer-opacity model behind each row's Opacity slider.
   opacityModel: { type: Object, default: null },
+  filtered: Set,
   onToggle: { type: Function, default: () => {} },
   onChip: { type: Function, default: () => {} },
   onListItem: { type: Function, default: () => {} },
@@ -30,6 +31,7 @@ defineProps({
     ><h3
       v-if="item.heading"
       class="data-layer-group-heading"
+      v-class-toggle="{ 'is-filtered': filtered?.has(item.key) }"
       :data-group="item.key"
       >{{ item.heading }}</h3
     ><div
@@ -38,6 +40,7 @@ defineProps({
       v-class-toggle="{
         'data-toggle-row--count-line': item.count?.countLine,
         'data-toggle-row--combined': !!item.combined,
+        'is-filtered': filtered?.has(item.key),
       }"
       :data-layer-id="item.combined ? undefined : item.id"
       :data-combined-row="item.combined ? item.id : undefined"

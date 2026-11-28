@@ -50,6 +50,13 @@ export const getRecentImagery = defineTool({
       east: area.east,
       north: area.north,
     };
+    // Worldview Snapshots rejects a west > east BBOX, so a dateline area can
+    // never produce the image this tool returns: refuse before searching.
+    if (box.west > box.east)
+      throw new ToolError(
+        'invalid_arguments',
+        'The area must not cross the antimeridian',
+      );
     let latest;
     try {
       latest = await services.imagery.latest({ box, signal });

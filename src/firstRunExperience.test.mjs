@@ -1170,10 +1170,14 @@ test('the voice TOOL SCHEMA matches the pinned contract — the mission mapping 
   // Re-pinned for the photoSpacingM schema repair (46767 -> 46758, -9): the
   // unsupported `exclusiveMinimum: 0` becomes `minimum: 0`, which the tool
   // schema subset and the voice bench both check. Same tools, same ordering.
-  assert.equal(block.length, 46758, 'serialized tool schema length drifted');
+  // Re-pinned at the 2026-11-28 upstream merge (7a09f7a36): drift is
+  // upstream's air-quality/prompt changes plus the fork's own tools.
+  assert.equal(block.length, 46861, 'serialized tool schema length drifted');
   assert.equal(
     crypto.createHash('sha256').update(block).digest('hex'),
-    'c90146dc47d86ad70f04494d41553624b71a7e5a08a122dc87abba9d009dd0fe',
+    // Re-pinned at the 2026-11-28 upstream merge (7a09f7a36): drift is
+    // upstream's air-quality/prompt changes plus the fork's own tools.
+    '51750ddd42822e6f69de7da82e1ac76ba33cabc81f5792d584e93899e4cbf21b',
     'serialized legacy-filtered tool schema drifted',
   );
   const instructions = fs.readFileSync(

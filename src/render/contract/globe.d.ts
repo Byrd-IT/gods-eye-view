@@ -44,6 +44,19 @@ export type TerrainSpec = (
       kind: 'quantizedMesh';
       url: string;
       requestVertexNormals?: boolean;
+      /**
+       * Fetches a tile in place of the renderer, as imagery's `fetchTile`
+       * does, with the tile's URL as the renderer resolved it (`layer.json`
+       * is still read from `url`). `tile` is in the terrain's tiling scheme,
+       * rows counted from the north; `bytes` are the tile uncompressed.
+       * `missing` draws the parent tile's terrain there; `defer` asks
+       * again shortly. `signal` aborts when the tile is no longer wanted.
+       */
+      fetchTile?: (request: {
+        tile: TileRequest;
+        url: string;
+        signal: AbortSignal;
+      }) => Promise<TileFetch>;
       /** Draw the tiles' water mask (default off). */
       requestWaterMask?: boolean;
     }
@@ -74,13 +87,29 @@ export interface ImagerySpec {
   /**
    * `world`: the renderer's global imagery through
    * `CreateOptions.worldDataToken` (for the default renderer, Cesium ion's
-   * world imagery), in `worldStyle`. `canvas`: `imageHooks`.
+   * world imagery), in `worldStyle`. `canvas`: `imageHooks`. `vector`
+   * (`vectorBase`): a MapLibre style's vector map at `styleUrl`, draped as
+   * any imagery layer, its labels drawn as text.
    */
-  kind: 'xyz' | 'world' | 'single-image' | 'canvas';
+  kind: 'xyz' | 'world' | 'single-image' | 'canvas' | 'vector';
+  /** `vector`: the MapLibre style document drawn. */
+  styleUrl?: string;
+  /**
+   * `vector`: over other imagery, the style's lines and labels alone (roads,
+   * rail, borders, names), without its background and area fills, so what
+   * is under it shows.
+   */
+  overlay?: boolean;
   /** `world`: aerial (the default), or aerial with labels. */
   worldStyle?: 'aerial' | 'aerialLabels';
   /** URL or URL template (`{x}`, `{y}`, `{z}`, `{s}`, `{time}`). */
   url?: string;
+  /**
+   * `single-image`: the picture itself, in place of `url` (one or the
+   * other). Its pixels must stay unchanged while the layer uses it. A spec
+   * with both, or with `image` on another kind, throws a `TypeError`.
+   */
+  image?: HTMLCanvasElement;
   /** `'canvas'` (`imageHooks`): draws one tile. */
   drawTile?: (tile: TileRequest, canvas: HTMLCanvasElement) => void;
   subdomains?: string[];

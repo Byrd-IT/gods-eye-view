@@ -5,9 +5,11 @@ import assert from 'node:assert/strict';
 import { assertSameNode } from '../testSupport/domAssert.mjs';
 import { readFileSync } from 'node:fs';
 import { createRecentImageryPanel } from './recentImagery.js';
+import { nonCrossingBoxes } from '../layers/recentImagery/model.js';
 import { createRecentImageryLayer } from '../layers/recentImagery/index.js';
 import {
   BOX,
+  FIJI_BOX,
   fakeCatalog,
   fakeController,
   fakeRenderer,
@@ -133,7 +135,10 @@ function fixture({ fetchImpl, controller = fakeController() } = {}) {
   };
   const globe = fakeGlobePort();
   bindFakeCesiumCamera(viewer, { globe });
-  layer.init(viewer);
+  // The layer panel updates the readout on the frame after the layer
+  // invalidates it; here it updates at once.
+  let readout = null;
+  layer.init(viewer, { panel: { invalidate: () => readout?.update() } });
   layer.attachMapStackController(controller);
   let active = false;
   const tool = {
@@ -153,7 +158,7 @@ function fixture({ fetchImpl, controller = fakeController() } = {}) {
   const splits = [];
   const fetches = [];
   const urls = { created: [], revoked: [] };
-  const readout = createRecentImageryPanel({
+  readout = createRecentImageryPanel({
     container: dom.body,
     layer,
     viewer,
@@ -982,11 +987,20 @@ test('opacity drives both images; EXPORT downloads the pin or the preview and EX
   f.layer.setBox({ west: 179, south: 0, east: -179, north: 1 });
   f.catalog.resolveLast();
   await settle();
+  // The fork's notice fires on draw; upstream's EXPORT gate and title stay.
   assert.equal(
     f.byId('ri-notice-text').textContent,
     'A snapshot cannot cross the dateline',
   );
+  const crossingExport = f.byAction('export-a');
+  assert.equal(crossingExport.disabled, true, 'EXPORT is off up front');
+  assert.equal(crossingExport.title, 'Select one side of the dateline');
   assert.equal(await f.readout.exportImage('a'), false);
+  assert.equal(
+    f.byId('ri-notice-text').textContent,
+    'A snapshot cannot cross the dateline',
+    'a refused export keeps the dateline notice, not an HTTP failure',
+  );
   assert.equal(
     f.fetches.length,
     before,
@@ -1053,6 +1067,31 @@ test('DETAILS is a collapsed rail card holding every note, and the empty-days to
   assert.equal(toggle.textContent, 'HIDE EMPTY DAYS');
   header.click();
   assert.equal(article.dataset.open, 'false');
+});
+
+test('DETAILS shows partial coverage for a dateline day with one side empty, unknown when a side did not answer', async () => {
+  const f = fixture();
+  f.layer.enable();
+  f.layer.setBox(FIJI_BOX);
+  f.catalog.resolveLast();
+  await settle();
+  assert.match(f.byId('ri-details').textContent, /Coverage full/);
+  const get = f.thumbnails.get;
+  const [west, east] = nonCrossingBoxes(FIJI_BOX);
+  f.thumbnails.get = (key) => ({
+    ...get(key),
+    availableBoxes: [west],
+    emptyBoxes: [east],
+  });
+  f.thumbnails.probe(f.snap().focus.key, 'present');
+  assert.match(f.byId('ri-details').textContent, /Coverage partial/);
+  f.thumbnails.get = (key) => ({
+    ...get(key),
+    availableBoxes: [west],
+    emptyBoxes: [],
+  });
+  f.thumbnails.probe(f.snap().focus.key, 'present');
+  assert.match(f.byId('ri-details').textContent, /Coverage unknown/);
 });
 
 test('the body scroll position survives renders even when DOM mutations reset it', async () => {

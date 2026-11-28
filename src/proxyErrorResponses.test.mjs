@@ -8,6 +8,7 @@ import {
   readResponseTextCapped,
   coalesceProxyRequest,
 } from './sources/httpBody.js';
+import { parseTleText, tleCatalogNumber } from './sources/tle.js';
 import {
   makeRateLimiter,
   clientKey,
@@ -56,6 +57,8 @@ function fixture(
     readResponseTextCapped,
     coalesceProxyRequest,
     providerCooldownMs,
+    parseTleText,
+    tleCatalogNumber,
     // The rate-limited proxies reach for these; give them the real ones so a
     // fixture request is throttled exactly as production would be.
     makeRateLimiter,
@@ -74,6 +77,7 @@ function fixture(
       },
       mkdir: async () => {},
       writeFile: async () => {},
+      rename: async () => {},
     },
     fetch: async () => {
       throw new Error(detail);

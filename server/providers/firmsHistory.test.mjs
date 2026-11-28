@@ -97,7 +97,8 @@ test('the response is byte-identical with recording on or off, and survives a re
   };
   const broken = await install(firmsProxy({ recorder: throwing }))();
   assert.equal(broken.status, 200);
-  assert.equal(broken.body, off.body);
+  // Same BYTES: the body is a reused Buffer, so compare contents, not identity.
+  assert.deepEqual(broken.body, off.body);
 });
 
 test('a refresh that fails everywhere is recorded as a failed poll, not as an empty one', async (t) => {

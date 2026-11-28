@@ -1,4 +1,7 @@
 import path from 'node:path';
+
+import { openAqProxy } from './openAq.js';
+import { airQualityFieldProxy } from './airQualityField.js';
 import { openSkyProxy } from './aircraft/opensky.js';
 import { celestrakProxy, rocketLaunchesProxy } from './space.js';
 import { issTelemetryProxy } from './space/issTelemetry.js';
@@ -45,6 +48,7 @@ import { cycloneProxy } from './cyclones.js';
 import { windProxy } from './wind.js';
 import { keyIsolationProxy } from '../byrdit/keyIsolation/plugin.js';
 import { libraryProxy } from './library.js';
+import { layerCountsEndpoint } from './common/layerCounts.js';
 
 /**
  * Construct the local provider plugins in their established order.
@@ -63,14 +67,20 @@ function localProviderPlugins({
     !path.isAbsolute(nominatimStorageDir)
   )
     throw new TypeError('nominatimStorageDir must be an absolute directory');
+  const countReaders = {};
+  function withCount(layerId, provider) {
+    countReaders[layerId] = provider.api.readLayerCount;
+    return provider;
+  }
   return [
     // First, so it sees every answer the providers below send.
     historyResponseTee(),
-    openSkyProxy(),
-    celestrakProxy(),
+    withCount('flights', openSkyProxy()),
+    withCount('satellites', celestrakProxy()),
     issTelemetryProxy(),
     tomtomProxy(),
-    firmsProxy({ recorder: getHistoryRecorder() }),
+    // Byrd-IT history tee: same request, the recorder is passed in.
+    withCount('local-firms', firmsProxy({ recorder: getHistoryRecorder() })),
     historyRecorderLifecycle(),
     rocketLaunchesProxy(),
     terrainHeightsProxy(),
@@ -80,14 +90,14 @@ function localProviderPlugins({
     regionalBriefProxy(),
     geocodeProxy({ storageDir: nominatimStorageDir }),
     weatherEffectsProxy(),
-    cctvProxy({ sourceRoot: defaultSourceRoot }),
+    withCount('cctv', cctvProxy({ sourceRoot: defaultSourceRoot })),
     radioBrowserProxy(),
     gbfsProxy(),
     localReceiversProxy(),
     transitProxy(),
     railProxy(),
     adsbLolProxy(),
-    aisLiveProxy(),
+    withCount('ais-live-vessels', aisLiveProxy()),
     trackBackfillProxies(),
     openAiRealtimeProxy({ realtime }),
     ...(gemini ? [geminiLiveProxy({ realtime: gemini })] : []),
@@ -95,6 +105,8 @@ function localProviderPlugins({
     windProxy(),
     weatherProxy(),
     cycloneProxy(),
+    openAqProxy(),
+    airQualityFieldProxy(),
     mapillaryProxy(),
     keyIsolationProxy(),
     firePerimetersProxy(),
@@ -107,6 +119,7 @@ function localProviderPlugins({
     newsProxy(),
     inaturalistProxy(),
     acartiaProxy(),
+    layerCountsEndpoint(countReaders),
     keySetupEndpoint(),
   ];
 }

@@ -19,3 +19,4 @@
 *.wav binary
 *.pbf binary
 *.kmz binary
+*.u16 binary

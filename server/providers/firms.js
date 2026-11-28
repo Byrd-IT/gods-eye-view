@@ -3,8 +3,13 @@ import https from 'node:https';
 import { promises as fsp } from 'node:fs';
 import { Readable } from 'node:stream';
 
-import { filterTrailing24h, parseFirmsCsv } from '../../src/data/firmsCsv.js';
-import { readResponseTextCapped } from './common/http.js';
+import {
+  filterTrailing24h,
+  parseFirmsCsv,
+  trailing24hWindow,
+} from '../../src/data/firmsCsv.js';
+import { acceptsGzip, encodedBody, gzipBody } from './common/compress.js';
+import { readResponseTextCapped, writeJsonAtomic } from './common/http.js';
 
 // --- Byrd-IT p16: upstream failure log helpers (STANDARD R3, KB SeY7S6EBs9sMHq_KSKLr).
 // The same block is copied into every p16 provider file (there is no shared
@@ -472,8 +477,10 @@ export function firmsProxy({ recorder = NO_RECORDER } = {}) {
   const FIRMS_MAX_RESPONSE_BYTES = 64 * 1024 * 1024;
   const CACHE_DIR = path.join(process.cwd(), '.gev-cache');
   const CACHE_PATH = path.join(CACHE_DIR, 'firms.json');
-
-  /** @type {?{at: number, sources: Array<object>, fires: Array<object>}} */
+  // Per-minute detection counts ({at, minutes}) beside the cache, so the
+  // layer count can be read without parsing the whole cache.
+  const COUNT_PATH = path.join(CACHE_DIR, 'firms-count.json');
+  /** @type {?{at: number, sources: Array<object>, fires: Array<object>, minutes: Array<object>}} */
   let mem = null;
   let diskChecked = false;
   /** @type {?Promise<?{at: number, sources: Array<object>, fires: Array<object>}>} single-flight refresh */
@@ -482,6 +489,8 @@ export function firmsProxy({ recorder = NO_RECORDER } = {}) {
   let statusCache = null;
   /** @type {?Promise<?{used: number, limit: number}>} */
   let statusInflight = null;
+  /** @type {?{entry: object, stale: boolean, from: number, until: number, body: Buffer, gzip: ?Promise<?Buffer>}} */
+  let served = null;
 
   /** The refresh already handed to the recorder, so waiters sharing it do not repeat it. */
   let recordedRefresh = null;
@@ -496,22 +505,68 @@ export function firmsProxy({ recorder = NO_RECORDER } = {}) {
       if (
         Number.isFinite(parsed?.at) &&
         Array.isArray(parsed?.sources) &&
-        Array.isArray(parsed?.fires)
+        Array.isArray(parsed?.fires) &&
+        (!mem || parsed.at > mem.at)
       ) {
-        mem = parsed;
+        mem = { ...parsed, minutes: minuteCounts(parsed.fires) };
       }
     } catch {
       /* no disk cache yet */
     }
   }
 
-  async function writeDisk(entry) {
+  // A stale feed can cross the 24-hour cutoff between successive reads.
+  // Aggregate by acquisition minute so the count and the layer use the same window.
+  function minuteCounts(fires) {
+    const minutes = new Map();
+    for (const { acqDate, acqTime } of fires) {
+      const key = `${acqDate}:${acqTime}`;
+      const bucket = minutes.get(key);
+      if (bucket) bucket.count++;
+      else minutes.set(key, { acqDate, acqTime, count: 1 });
+    }
+    return [...minutes.values()];
+  }
+
+  async function readCountDisk() {
+    try {
+      const summary = JSON.parse(await fsp.readFile(COUNT_PATH, 'utf8'));
+      if (
+        Number.isFinite(summary?.at) &&
+        Array.isArray(summary.minutes) &&
+        summary.minutes.every(
+          (minute) => Number.isSafeInteger(minute?.count) && minute.count > 0,
+        )
+      )
+        return summary;
+    } catch {
+      /* No complete count summary. */
+    }
+    return null;
+  }
+
+  async function replaceJson(file, value) {
+    try {
+      await writeJsonAtomic(file, value);
+      return true;
+    } catch (err) {
+      console.warn(
+        `[firms-proxy] ${path.basename(file)} write failed:`,
+        err?.message || err,
+      );
+      return false;
+    }
+  }
+
+  async function writeDisk(entry, minutes) {
     try {
       await fsp.mkdir(CACHE_DIR, { recursive: true });
-      await fsp.writeFile(CACHE_PATH, JSON.stringify(entry), 'utf8');
     } catch (err) {
       console.warn('[firms-proxy] cache write failed:', err?.message || err);
+      return;
     }
+    if (await replaceJson(CACHE_PATH, entry))
+      await replaceJson(COUNT_PATH, { at: entry.at, minutes });
   }
 
   /**
@@ -600,19 +655,41 @@ export function firmsProxy({ recorder = NO_RECORDER } = {}) {
   }
 
   /**
-   * Cache entry → response payload. Fires are RE-filtered to the trailing
-   * 24 h at serve time so a stale cache never serves >24h-old detections.
+   * The payload body, kept because serialising tens of MB per request is
+   * slow. Fires are re-filtered to the trailing 24 h so a stale cache never
+   * serves older detections; the body is reused only while the same entry,
+   * freshness and filter span would produce it again.
+   *
+   * Byrd-IT: `stale` is derived from `entry.at` HERE, at send time, so a slow
+   * refresh reports the same freshness as /status (age from the poll's start).
+   * The parsed `payload` rides along for the history tee, so recording never
+   * re-parses or re-serialises the body the client got.
    */
-  function buildPayload(entry) {
-    const fires = filterTrailing24h(entry.fires, Date.now());
-    return {
+  function payloadBody(entry) {
+    const now = Date.now();
+    const stale = now - entry.at >= TTL_MS;
+    if (
+      served?.entry === entry &&
+      served.stale === stale &&
+      now >= served.from &&
+      now <= served.until
+    ) {
+      return served;
+    }
+    const { kept, from, until } = trailing24hWindow(entry.fires, now);
+    const payload = {
       fetchedAt: entry.at,
-      stale: Date.now() - entry.at >= TTL_MS,
+      stale,
       ttlMs: TTL_MS,
       sources: entry.sources,
-      count: fires.length,
-      fires,
+      count: kept.length,
+      fires: kept,
     };
+    // Upstream keeps the bytes: one serialisation, reused for identity and
+    // gzip alike.
+    const body = Buffer.from(JSON.stringify(payload));
+    served = { entry, stale, from, until, payload, body, gzip: null };
+    return served;
   }
 
   /** mapkey_status transactions, cached 5 min, best-effort (null on failure). */
@@ -701,15 +778,42 @@ export function firmsProxy({ recorder = NO_RECORDER } = {}) {
     return statusInflight;
   }
 
+  // With a key, count the live cache's acquisition minutes or read the
+  // compact disk summary. This reader neither loads the raw cache nor fetches.
+  async function readLayerCount() {
+    if (!mapKey()) return null;
+    const saved = mem ? null : await readCountDisk();
+    // The feed may have warmed during the sidecar read.
+    const summary = mem ?? saved;
+    if (!summary) return null;
+    const current = filterTrailing24h(summary.minutes, Date.now());
+    const count = current.reduce((total, minute) => total + minute.count, 0);
+    return Number.isSafeInteger(count) && count > 0
+      ? { count, at: summary.at }
+      : null;
+  }
+
   const installMiddleware = (server) => {
     server.middlewares.use('/api/firms', async (req, res) => {
-      const sendJson = (status, obj) => {
+      const send = (status, body, headers = {}) => {
         if (res.headersSent) return;
         res.writeHead(status, {
           'Content-Type': 'application/json',
           'Cache-Control': 'no-store',
+          ...headers,
         });
-        res.end(JSON.stringify(obj));
+        res.end(body);
+      };
+      const sendJson = (status, obj) => send(status, JSON.stringify(obj));
+      const sendPayload = async (entry) => {
+        const kept = payloadBody(entry);
+        // Lazy, so an identity response never waits for gzip.
+        const gzip = acceptsGzip(req)
+          ? await (kept.gzip ??= gzipBody(kept.body).catch(() => null))
+          : null;
+        const encoded = encodedBody(req, kept.body, gzip);
+        send(200, encoded.body, encoded.headers);
+        return kept;
       };
       try {
         const subPath = String(req.url || '').split('?')[0];
@@ -747,7 +851,7 @@ export function firmsProxy({ recorder = NO_RECORDER } = {}) {
 
         const entry = mem;
         if (entry && Date.now() - entry.at < TTL_MS) {
-          sendJson(200, buildPayload(entry));
+          await sendPayload(entry);
           return;
         }
         // Stale or missing → refresh, single-flight (concurrent requests
@@ -756,9 +860,11 @@ export function firmsProxy({ recorder = NO_RECORDER } = {}) {
         if (!inflight) {
           inflight = refreshUpstream(key)
             .then(async (fresh) => {
-              mem = fresh;
-              await writeDisk(fresh);
-              return fresh;
+              // Serve the kept entry, so later requests reuse its body.
+              const kept = { ...fresh, minutes: minuteCounts(fresh.fires) };
+              mem = kept;
+              await writeDisk(fresh, kept.minutes);
+              return kept;
             })
             .catch((err) => {
               console.warn(
@@ -784,11 +890,12 @@ export function firmsProxy({ recorder = NO_RECORDER } = {}) {
           }
         };
         if (fresh) {
-          const payload = buildPayload(fresh);
-          sendJson(200, payload);
-          record(() => recorder.tap('firms', payload, { t: fresh.at }));
+          const sent = await sendPayload(fresh);
+          // Byrd-IT: tee the same payload the client just got, once per
+          // refresh, with no extra upstream request.
+          record(() => recorder.tap('firms', sent.payload, { t: fresh.at }));
         } else if (entry) {
-          sendJson(200, buildPayload(entry)); // upstream down — stale beats empty
+          await sendPayload(entry); // upstream down — stale beats empty
           record(() => recorder.tapFailure('firms', { t: Date.now() }));
         } else {
           sendJson(502, {
@@ -804,6 +911,7 @@ export function firmsProxy({ recorder = NO_RECORDER } = {}) {
   };
   return {
     name: 'firms-proxy',
+    api: { readLayerCount },
     configureServer: installMiddleware,
     configurePreviewServer: installMiddleware,
   };
