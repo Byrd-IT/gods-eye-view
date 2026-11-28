@@ -49,6 +49,24 @@
 // the published ranch map versions with `current` naming one of them. It is
 // listed as `ranchMaps: {current, versions}` only when a valid block exists,
 // and its `build` links never widen the proxy allowlist.
+//
+// NAS source (default). The overlays are published to the NAS by a separate
+// publisher, so the assets are read off the mount instead of proxied:
+//
+//   GEV_COVERAGE_NAS_ROOT  /mnt/byrd_it_public_share/map_builds by default
+//   GEV_COVERAGE_SOURCE    `nas` (default, and any unknown value),
+//                          `nas-then-proxy` (NAS first, old proxy when the
+//                          overlay is not on the NAS or the NAS is down),
+//                          `proxy` (the old behaviour only)
+//
+// An overlay folder is
+// `<root>/byrd_ranch/<version>/cov/<model>` or `<root>/_coverage/<model>`.
+// The first shape comes from the validated `nas` value a builds manifest row
+// may carry (never from a request); `_coverage/<model>` is the fixed fallback
+// for every other model. A folder is served only when it holds the
+// publisher's `cov-publish.json` stamp, so a half-copied overlay is missing,
+// not broken. In NAS mode the credential file is never read and no request
+// leaves the host. The browser body is unchanged: `nas` is never listed.
 
 import { readFileSync, statSync } from 'node:fs';
 import os from 'node:os';
@@ -56,6 +74,13 @@ import path from 'node:path';
 import { readResponseBytesCapped } from '../../providers/common/http.js';
 import { admitsStateChange } from '../planLibrary/api.js';
 import { libraryIdentity } from '../planLibrary/identity.js';
+import {
+  COVERAGE_NAS_ROOT_ENV,
+  DEFAULT_COVERAGE_NAS_ROOT,
+  coverageSource,
+  createNasReader,
+  isCoverageNasRel,
+} from './nasStore.js';
 
 export const COVERAGE_API_PREFIX = '/api/byrdit/coverage';
 /** The one private origin this proxy may reach. Never configurable. */
@@ -100,6 +125,10 @@ function validBuild(b) {
   for (const k of ['finished', 'built_at'])
     if (typeof b[k] !== 'string' || !BUILD_TIME.test(b[k])) return null;
   if (!int(b.parts, 1, 64)) return null;
+  // The NAS overlay path is optional: a row without one (or with a value that
+  // is not exactly this id's published shape) is still listed and simply falls
+  // to `_coverage/<id>`. It never reaches the browser.
+  const nas = isCoverageNasRel(b.nas, b.id) ? b.nas : null;
   return {
     id: b.id,
     label: b.label,
@@ -109,6 +138,9 @@ function validBuild(b) {
     finished: b.finished,
     built_at: b.built_at,
     parts: b.parts,
+    // Omitted when there is none, so the shape of a pre-NAS row — and every
+    // caller that compares rows — is unchanged.
+    ...(nas ? { nas } : {}),
   };
 }
 
@@ -464,6 +496,12 @@ const MESSAGES = Object.freeze({
   'upstream-too-large': 'The coverage origin response is too large',
   'upstream-leak': 'The coverage origin response was refused',
   'upstream-error': 'The coverage origin failed',
+  'nas-missing': 'Map data is not on the NAS yet',
+  'nas-unreachable': 'Map storage is not reachable',
+  'nas-too-large': 'The map data file is too large',
+  'nas-unwritable': 'The keep set folder is not writable',
+  'bad-keepset': 'The keep set is invalid',
+  'owner-only': 'Only the owner can save keep sets',
   internal: 'Internal error',
 });
 
@@ -476,6 +514,17 @@ const LOGGABLE = new Set([
   'upstream-timeout',
   'upstream-too-large',
   'upstream-refused',
+  'nas-unreachable',
+  'nas-too-large',
+  'nas-unwritable',
+]);
+
+/** NAS codes are logged as `coverage nas: …`, proxy codes as before. */
+const NAS_CODES = new Set([
+  'nas-missing',
+  'nas-unreachable',
+  'nas-too-large',
+  'nas-unwritable',
 ]);
 
 export class CoverageError extends Error {
@@ -884,7 +933,63 @@ function readRanchMapsBlock(read) {
   }
 }
 
-async function route(req, res, rest, options) {
+/**
+ * Serve one matched route from the NAS overlay folder.
+ *
+ * The only files it can name are the ones matchCoverageRoute() already
+ * allowed, joined from its fixed `upstream` segments, so a browser still
+ * cannot choose a path. The response caps are the same as the proxy's.
+ */
+async function serveFromNas({ req, res, matched, write, identity, builds, options }) {
+  // Saving is the owner's alone. Refused before any filesystem work, so a
+  // non-owner learns nothing about the NAS.
+  if (write && identity?.admin !== true)
+    throw new CoverageError('owner-only', 403);
+
+  const row = builds.find((build) => build?.id === matched.model);
+  const dir = await options.nasReader.resolveModelDir(
+    matched.model,
+    row?.nas ?? null,
+  );
+
+  if (write) {
+    const body = await readRequestBody(req, options.postBodyLimit);
+    const saved = await options.nasReader.saveKeepset(
+      dir,
+      matched.model,
+      body,
+      limitFor('photos.json', options.limits),
+    );
+    return sendBytes(
+      res,
+      201,
+      Buffer.from(JSON.stringify(saved), 'utf8'),
+      'application/json; charset=utf-8',
+    );
+  }
+
+  if (matched.kind === 'keepsets') {
+    const list = await options.nasReader.listKeepsets(dir, matched.maxBytes);
+    return sendBytes(
+      res,
+      200,
+      Buffer.from(JSON.stringify(list), 'utf8'),
+      'application/json; charset=utf-8',
+    );
+  }
+
+  const relFile = matched.upstream.slice(2).join('/');
+  const bytes = await options.nasReader.readAsset(dir, relFile, matched.maxBytes);
+  if (matched.kind === 'json' || matched.kind === 'keepset')
+    return sendBytes(res, 200, bytes, 'application/json; charset=utf-8');
+  if (matched.kind === 'text')
+    return sendBytes(res, 200, bytes, 'text/plain; charset=utf-8');
+  if (matched.kind === 'binary')
+    return sendBytes(res, 200, bytes, 'application/octet-stream');
+  return sendBytes(res, 200, bytes, thumbContentType(matched, null));
+}
+
+async function route(req, res, rest, options, identity) {
   const builds = readList(options.readBuilds);
   const splats = readList(options.readSplats);
   const ranchMaps = readRanchMapsBlock(options.readRanchMaps);
@@ -948,6 +1053,37 @@ async function route(req, res, rest, options) {
     const declared = Number(req.headers['content-length']);
     if (Number.isFinite(declared) && declared > options.postBodyLimit)
       throw new CoverageError('too-large', 413);
+  }
+
+  // NAS mode: the overlays are on the mount, so no credential is read and no
+  // request leaves the host. `nas-then-proxy` falls back to the unchanged
+  // proxy path below only when the overlay is not on the NAS yet or the NAS
+  // itself is unreachable; every other failure is returned as it is.
+  if (options.source !== 'proxy') {
+    try {
+      return await serveFromNas({
+        req,
+        res,
+        matched,
+        write,
+        identity,
+        builds,
+        options,
+      });
+    } catch (error) {
+      const code = error instanceof CoverageError ? error.code : '';
+      if (
+        options.source !== 'nas-then-proxy' ||
+        (code !== 'nas-missing' && code !== 'nas-unreachable')
+      )
+        throw error;
+      try {
+        // One line per request: the code and the decision, nothing else.
+        options.logger.error(`coverage nas: ${code}, proxy fallback`);
+      } catch {
+        // Logging must never change the answer.
+      }
+    }
   }
 
   let token;
@@ -1020,6 +1156,8 @@ async function route(req, res, rest, options) {
  *   readBuilds?: () => object[],
  *   readSplats?: () => object[],
  *   readRanchMaps?: () => ({current: string|null, versions: object[]} | null),
+ *   source?: 'nas'|'nas-then-proxy'|'proxy',
+ *   nasReader?: ReturnType<typeof createNasReader>,
  * }} [options]
  * @returns {(req, res, next?) => void}
  */
@@ -1034,6 +1172,11 @@ export function createCoverageHandler({
   readBuilds = cachedBuildsReader(env),
   readSplats = cachedSplatsReader(env),
   readRanchMaps = cachedRanchMapsReader(env),
+  source = coverageSource(env),
+  nasReader = createNasReader({
+    root: env?.[COVERAGE_NAS_ROOT_ENV] || DEFAULT_COVERAGE_NAS_ROOT,
+    logger,
+  }),
 } = {}) {
   const options = {
     readBuilds,
@@ -1042,6 +1185,11 @@ export function createCoverageHandler({
     env,
     fetchImpl,
     readToken,
+    logger,
+    // An unknown mode is `nas`, the production path.
+    source:
+      source === 'nas-then-proxy' || source === 'proxy' ? source : 'nas',
+    nasReader,
     // An invalid override must not turn a limit off.
     timeoutMs:
       Number.isFinite(timeoutMs) && timeoutMs > 0
@@ -1064,18 +1212,20 @@ export function createCoverageHandler({
         error: 'bad-target',
         message: MESSAGES['bad-target'],
       });
-    if (!libraryIdentity(req, env))
-      return sendJson(res, 401, { error: 'no-identity' });
+    const identity = libraryIdentity(req, env);
+    if (!identity) return sendJson(res, 401, { error: 'no-identity' });
 
-    route(req, res, target.rest, options).catch((error) => {
+    route(req, res, target.rest, options, identity).catch((error) => {
       const safe =
         error instanceof CoverageError
           ? error
           : new CoverageError('internal', 500);
       if (LOGGABLE.has(safe.code)) {
         try {
-          // A fixed code only: never an upstream message, URL or credential.
-          logger.error(`coverage proxy: ${safe.code}`);
+          // A fixed code only: never an upstream message, URL, path or
+          // credential. NAS codes name their own source.
+          const source = NAS_CODES.has(safe.code) ? 'nas' : 'proxy';
+          logger.error(`coverage ${source}: ${safe.code}`);
         } catch {
           // Logging must never change the answer.
         }
