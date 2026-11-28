@@ -5138,6 +5138,8 @@
   "No camera data for this map": "このマップのカメラデータはありません",
   "Camera list is unavailable": "カメラ一覧を取得できません",
   "Coverage map is unavailable": "カバレッジマップを表示できません",
+  "Map data is not on the NAS yet": "マップデータはまだ NAS にありません",
+  "Map storage is not reachable": "マップストレージに接続できません",
   "Ranch maps": "牧場マップ",
   "{count} splats": {
     "other": "{count} 件のスプラット"

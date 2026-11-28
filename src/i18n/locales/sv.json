@@ -5254,6 +5254,8 @@
   "No camera data for this map": "Inga kameradata för den här kartan",
   "Camera list is unavailable": "Kameralistan är inte tillgänglig",
   "Coverage map is unavailable": "Täckningskartan är inte tillgänglig",
+  "Map data is not on the NAS yet": "Kartdata finns ännu inte på NAS:en",
+  "Map storage is not reachable": "Kartlagringen går inte att nå",
   "Ranch maps": "Ranchkartor",
   "{count} splats": {
     "one": "{count} splat",

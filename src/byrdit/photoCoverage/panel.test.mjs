@@ -947,3 +947,113 @@ test('the capture describer names the selection and its model', async () => {
   q.detach();
   assert.deepEqual(shownCoverage(), []);
 });
+
+// ------------------------------------------------- NAS load failures ------
+/** A service that refuses the map itself, naming a server code. */
+const refusedLoad = (code) => async (url) => {
+  if (url.endsWith('/models')) return ok({ builds: [] });
+  return {
+    ok: false,
+    status: 404,
+    json: async () => ({ error: code, message: 'server says /mnt/secret is gone' }),
+  };
+};
+const statusLine = (root) => root.find((n) => n.getAttribute('role') === 'status');
+
+test('a NAS-missing map says so in the panel and tells the owning card', async () => {
+  for (const [code, text] of [
+    ['nas-missing', 'Map data is not on the NAS yet'],
+    ['nas-unreachable', 'Map storage is not reachable'],
+  ]) {
+    const errors = [];
+    let loaded = 0;
+    const p = optionsPanel({
+      panel: {
+        fetchImpl: refusedLoad(code),
+        onLoadError: (info) => errors.push(info),
+        onLoaded: () => (loaded += 1),
+      },
+    });
+    p.detach.open();
+    await tick();
+    await tick();
+    assert.equal(statusLine(p.root).textContent, text, code);
+    assert.deepEqual(errors, [{ code }]);
+    assert.equal(loaded, 0);
+    // The server's own text (a path) is never shown.
+    assert(!p.root.textContent.includes('/mnt/'));
+    p.detach();
+  }
+});
+
+test('any other load failure keeps the panel text and reports unavailable', async () => {
+  const errors = [];
+  const p = optionsPanel({
+    panel: {
+      fetchImpl: async (url) => {
+        if (url.endsWith('/models')) return ok({ builds: [] });
+        return { ok: false, status: 500 };
+      },
+      onLoadError: (info) => errors.push(info),
+    },
+  });
+  p.detach.open();
+  await tick();
+  await tick();
+  assert.equal(statusLine(p.root).textContent, 'Coverage data is unavailable');
+  assert.deepEqual(errors, [{ code: 'unavailable' }]);
+  p.detach();
+});
+
+test('a load that drew calls onLoaded; a draw failure calls onLoadError', async () => {
+  const errors = [];
+  let loaded = 0;
+  const good = optionsPanel({
+    panel: {
+      onLoadError: (info) => errors.push(info),
+      onLoaded: () => (loaded += 1),
+    },
+  });
+  good.detach.open();
+  await tick();
+  await tick();
+  assert.equal(loaded, 1);
+  assert.deepEqual(errors, []);
+  good.detach();
+
+  const bad = optionsPanel({
+    panel: {
+      createLayer: async () => {
+        throw new Error('three is unhappy');
+      },
+      onLoadError: (info) => errors.push(info),
+      onLoaded: () => (loaded += 1),
+    },
+  });
+  bad.detach.open();
+  await tick();
+  await tick();
+  assert.equal(statusLine(bad.root).textContent, 'Coverage map is unavailable');
+  assert.deepEqual(errors, [{ code: 'draw' }]);
+  assert.equal(loaded, 1, 'a map that did not draw is not reported as loaded');
+  bad.detach();
+});
+
+test('a throwing callback never breaks the panel', async () => {
+  const p = optionsPanel({
+    panel: {
+      fetchImpl: refusedLoad('nas-missing'),
+      onLoadError: () => {
+        throw new Error('broken card');
+      },
+      onLoaded: () => {
+        throw new Error('broken card');
+      },
+    },
+  });
+  p.detach.open();
+  await tick();
+  await tick();
+  assert.equal(statusLine(p.root).textContent, 'Map data is not on the NAS yet');
+  p.detach();
+});

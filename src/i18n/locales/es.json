@@ -5370,6 +5370,8 @@
   "No camera data for this map": "No hay datos de cámaras para este mapa",
   "Camera list is unavailable": "La lista de cámaras no está disponible",
   "Coverage map is unavailable": "El mapa de cobertura no está disponible",
+  "Map data is not on the NAS yet": "Los datos del mapa aún no están en el NAS",
+  "Map storage is not reachable": "No se puede acceder al almacenamiento de mapas",
   "Ranch maps": "Mapas del rancho",
   "{count} splats": {
     "one": "{count} splat",

@@ -5486,6 +5486,8 @@
   "No camera data for this map": "Нет данных камер для этой карты",
   "Camera list is unavailable": "Список камер недоступен",
   "Coverage map is unavailable": "Карта покрытия недоступна",
+  "Map data is not on the NAS yet": "Данных карты пока нет на NAS",
+  "Map storage is not reachable": "Хранилище карт недоступно",
   "Ranch maps": "Карты ранчо",
   "{count} splats": {
     "one": "{count} сплат",

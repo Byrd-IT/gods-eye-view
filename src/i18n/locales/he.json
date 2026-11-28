@@ -5370,6 +5370,8 @@
   "No camera data for this map": "אין נתוני מצלמות למפה זו",
   "Camera list is unavailable": "רשימת המצלמות אינה זמינה",
   "Coverage map is unavailable": "מפת הכיסוי אינה זמינה",
+  "Map data is not on the NAS yet": "נתוני המפה עדיין לא נמצאים ב‑NAS",
+  "Map storage is not reachable": "אחסון המפות אינו זמין",
   "Ranch maps": "מפות החווה",
   "{count} splats": {
     "one": "{count} ספלאט",

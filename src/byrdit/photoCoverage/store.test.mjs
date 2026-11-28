@@ -371,3 +371,74 @@ test('listMaps keeps only the first current ranch version; a mismatch means null
   });
   assert.deepEqual(await buildsOnly.listBuilds(), []);
 });
+
+// ---- NAS load failures: the browser owns the wording --------------------
+/** A non-ok response naming a server code, with text a browser must not show. */
+const refused = (error, message = 'server says /mnt/secret/path is gone') => ({
+  ok: false,
+  status: 404,
+  json: async () => ({ error, message }),
+});
+
+test('the two NAS codes become their own fixed message and carry the code', async () => {
+  for (const [code, message] of [
+    ['nas-missing', 'Map data is not on the NAS yet'],
+    ['nas-unreachable', 'Map storage is not reachable'],
+  ]) {
+    const store = createCoverageStore({ fetchImpl: async () => refused(code) });
+    await assert.rejects(store.load(model), (error) => {
+      // The server's own text (a path) never reaches the caller.
+      assert.equal(error.message, message);
+      assert.equal(error.code, code);
+      assert(!error.message.includes('/mnt/'));
+      return true;
+    });
+    await assert.rejects(store.listMaps(), (error) => {
+      assert.equal(error.message, message);
+      assert.equal(error.code, code);
+      return true;
+    });
+  }
+});
+
+test('every other failure keeps the one generic message and no code', async () => {
+  const other = [
+    refused('nas-too-large', 'The map data file is too large'),
+    refused('nas-unwritable'),
+    refused('bad-keepset'),
+    // A prototype key is not a code: the table is checked for own keys only.
+    refused('toString'),
+    refused('constructor'),
+    refused(42),
+    { ok: false },
+    { ok: false, status: 500 },
+    {
+      ok: false,
+      json: async () => {
+        throw new Error('body is not JSON');
+      },
+    },
+    { ok: false, json: async () => 'not an object' },
+  ];
+  for (const response of other) {
+    const store = createCoverageStore({ fetchImpl: async () => response });
+    await assert.rejects(store.load(model), (error) => {
+      assert.equal(error.message, 'Coverage service unavailable');
+      assert.equal(error.code, undefined);
+      return true;
+    });
+    await assert.rejects(store.listMaps(), /Coverage service unavailable/);
+  }
+  // A network failure is generic too.
+  const down = createCoverageStore({
+    fetchImpl: async () => {
+      throw new Error('fetch failed');
+    },
+  });
+  await assert.rejects(down.load(model), (error) => {
+    assert.equal(error.message, 'Coverage service unavailable');
+    assert.equal(error.code, undefined);
+    return true;
+  });
+});
+

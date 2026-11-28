@@ -5138,6 +5138,8 @@
   "No camera data for this map": "此地圖沒有相機數據",
   "Camera list is unavailable": "相機列表不可用",
   "Coverage map is unavailable": "覆蓋地圖不可用",
+  "Map data is not on the NAS yet": "地圖數據尚未存放到 NAS 上",
+  "Map storage is not reachable": "無法訪問地圖存儲",
   "Ranch maps": "牧場地圖",
   "{count} splats": {
     "other": "{count} 個 splat"
