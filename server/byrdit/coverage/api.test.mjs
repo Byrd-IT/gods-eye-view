@@ -885,6 +885,9 @@ test('unrelated targets fall through; malformed coverage targets are 400', async
       GEV_TRUSTED_PROXIES: '127.0.0.1',
       GEV_COVERAGE_BUILDS_FILE: path.join(tmpdir(), 'no-such-coverage-builds.json'),
     },
+    // This case is about target parsing, so it stays on the S3 proxy path; the
+    // NAS source has its own cases below.
+    source: 'proxy',
     readToken: () => TOKEN,
     fetchImpl: async (url, init) => {
       calls.push({ url, init });
