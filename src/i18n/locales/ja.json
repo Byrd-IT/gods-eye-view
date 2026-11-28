@@ -5184,5 +5184,18 @@
   "Sending…": "送信中…",
   "Queued - waiting for Hermes…": "待機中 - Hermes を待っています…",
   "Capturing…": "撮影中…",
-  "Failed: could not capture the view ({reason})": "失敗: ビューを撮影できませんでした（{reason}）"
+  "Failed: could not capture the view ({reason})": "失敗: ビューを撮影できませんでした（{reason}）",
+  "Choose what to send": "送信する範囲を選択",
+  "Box": "矩形",
+  "Free draw": "フリーハンド",
+  "Whole view": "全体表示",
+  "Drag a box around what you want to send": "送信したい範囲を矩形で囲んでください",
+  "Draw around what you want to send; let go to close the shape": "送信したい範囲を囲んでください。離すと形が閉じます",
+  "Too small - drag a larger area": "小さすぎます - もっと広い範囲をドラッグしてください",
+  "Select area again": "範囲を選び直す",
+  "Cutting out the selected area…": "選択した範囲を切り出しています…",
+  "Failed: could not cut out the selected area ({reason})": "失敗: 選択した範囲を切り出せませんでした ({reason})",
+  "Selected area: box {width}×{height} px": "選択した範囲: 矩形 {width}×{height} px",
+  "Selected area: free draw {width}×{height} px": "選択した範囲: フリーハンド {width}×{height} px",
+  "Selected area: whole view": "選択した範囲: 全体表示"
 }

@@ -5303,5 +5303,18 @@
   "Sending…": "Skickar…",
   "Queued - waiting for Hermes…": "I kö – väntar på Hermes…",
   "Capturing…": "Fångar…",
-  "Failed: could not capture the view ({reason})": "Misslyckades: vyn kunde inte fångas ({reason})"
+  "Failed: could not capture the view ({reason})": "Misslyckades: vyn kunde inte fångas ({reason})",
+  "Choose what to send": "Välj vad som ska skickas",
+  "Box": "Rektangel",
+  "Free draw": "Frihand",
+  "Whole view": "Hela vyn",
+  "Drag a box around what you want to send": "Dra en rektangel runt det du vill skicka",
+  "Draw around what you want to send; let go to close the shape": "Rita runt det du vill skicka; släpp för att sluta formen",
+  "Too small - drag a larger area": "För litet - dra ett större område",
+  "Select area again": "Välj område igen",
+  "Cutting out the selected area…": "Klipper ut det valda området…",
+  "Failed: could not cut out the selected area ({reason})": "Misslyckades: kunde inte klippa ut det valda området ({reason})",
+  "Selected area: box {width}×{height} px": "Valt område: rektangel {width}×{height} px",
+  "Selected area: free draw {width}×{height} px": "Valt område: frihand {width}×{height} px",
+  "Selected area: whole view": "Valt område: hela vyn"
 }

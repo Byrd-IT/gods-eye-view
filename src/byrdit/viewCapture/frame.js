@@ -99,6 +99,34 @@ export function bytesToBase64(bytes) {
   return out;
 }
 
+/**
+ * Where the canvas sits in the viewport, for the select overlay's stage. A
+ * canvas that cannot measure itself (or answers nonsense) is treated as
+ * filling the viewport from its top-left corner.
+ * @param {object} canvas
+ * @param {number} cssWidth
+ * @param {number} cssHeight
+ * @returns {{left: number, top: number, width: number, height: number}}
+ */
+export function viewportRect(canvas, cssWidth, cssHeight) {
+  const fallback = { left: 0, top: 0, width: cssWidth, height: cssHeight };
+  let raw = null;
+  try {
+    raw = canvas?.getBoundingClientRect?.();
+  } catch {
+    return fallback;
+  }
+  if (!raw || typeof raw !== 'object') return fallback;
+  const rect = {
+    left: Number(raw.left),
+    top: Number(raw.top),
+    width: Number(raw.width),
+    height: Number(raw.height),
+  };
+  const finite = Object.values(rect).every((value) => Number.isFinite(value));
+  return finite ? rect : fallback;
+}
+
 /** The output size a capture at `scale` over the canvas's CSS size asks for. */
 export function outputSize(cssWidth, cssHeight, scale) {
   return {
@@ -189,6 +217,10 @@ export async function captureFrame({
   return {
     dataUrl: shot.dataUrl,
     ...outputSize(cssWidth, cssHeight, shot.scale),
+    // Where the pixels came from: the CSS size the region tools measure in,
+    // and the canvas's place in the viewport for the select overlay.
+    view: { width: cssWidth, height: cssHeight },
+    rect: viewportRect(canvas, cssWidth, cssHeight),
   };
 }
 

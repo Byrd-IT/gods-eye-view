@@ -5184,5 +5184,18 @@
   "Sending…": "正在發送…",
   "Queued - waiting for Hermes…": "已排隊 - 正在等待 Hermes…",
   "Capturing…": "正在截取…",
-  "Failed: could not capture the view ({reason})": "失敗：無法截取視圖（{reason}）"
+  "Failed: could not capture the view ({reason})": "失敗：無法截取視圖（{reason}）",
+  "Choose what to send": "選擇要發送的內容",
+  "Box": "矩形",
+  "Free draw": "自由繪製",
+  "Whole view": "整個視圖",
+  "Drag a box around what you want to send": "拖動一個矩形框選要發送的內容",
+  "Draw around what you want to send; let go to close the shape": "圍繞要發送的內容繪製；鬆開即可閉合圖形",
+  "Too small - drag a larger area": "太小了 - 請拖出更大的區域",
+  "Select area again": "重新選擇區域",
+  "Cutting out the selected area…": "正在裁剪所選區域…",
+  "Failed: could not cut out the selected area ({reason})": "失敗：無法裁剪所選區域 ({reason})",
+  "Selected area: box {width}×{height} px": "所選區域：矩形 {width}×{height} px",
+  "Selected area: free draw {width}×{height} px": "所選區域：自由繪製 {width}×{height} px",
+  "Selected area: whole view": "所選區域：整個視圖"
 }

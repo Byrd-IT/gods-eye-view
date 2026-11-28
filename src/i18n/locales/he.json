@@ -5422,5 +5422,18 @@
   "Sending…": "שולח…",
   "Queued - waiting for Hermes…": "בתור - ממתין ל-Hermes…",
   "Capturing…": "מצלם…",
-  "Failed: could not capture the view ({reason})": "נכשל: לא ניתן היה לצלם את התצוגה ({reason})"
+  "Failed: could not capture the view ({reason})": "נכשל: לא ניתן היה לצלם את התצוגה ({reason})",
+  "Choose what to send": "בחרו מה לשלוח",
+  "Box": "מלבן",
+  "Free draw": "ציור חופשי",
+  "Whole view": "התצוגה כולה",
+  "Drag a box around what you want to send": "גררו מלבן סביב מה שתרצו לשלוח",
+  "Draw around what you want to send; let go to close the shape": "ציירו סביב מה שתרצו לשלוח; שחררו כדי לסגור את הצורה",
+  "Too small - drag a larger area": "קטן מדי - גררו אזור גדול יותר",
+  "Select area again": "בחירת אזור שוב",
+  "Cutting out the selected area…": "חותך את האזור הנבחר…",
+  "Failed: could not cut out the selected area ({reason})": "נכשל: לא ניתן היה לחתוך את האזור הנבחר ({reason})",
+  "Selected area: box {width}×{height} px": "האזור הנבחר: מלבן {width}×{height} px",
+  "Selected area: free draw {width}×{height} px": "האזור הנבחר: ציור חופשי {width}×{height} px",
+  "Selected area: whole view": "האזור הנבחר: התצוגה כולה"
 }

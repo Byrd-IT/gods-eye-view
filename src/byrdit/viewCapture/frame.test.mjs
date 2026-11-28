@@ -237,3 +237,76 @@ test('renderFreshFrame never throws: no frame port, or a port that throws', asyn
   };
   assert.equal(await renderFreshFrame({}, { find: () => broken }), false);
 });
+
+test('a capture says what the canvas measured and where it sits', async () => {
+  const fake = fakeViewer({ cssWidth: 1280, cssHeight: 800 });
+  fake.canvasFor = () => ({
+    clientWidth: 1280,
+    clientHeight: 800,
+    getBoundingClientRect: () => ({
+      left: 12,
+      top: 24,
+      width: 1280,
+      height: 800,
+      right: 1292,
+      bottom: 824,
+    }),
+  });
+  const shot = await captureFrame(optionsOf(fake));
+  assert.deepEqual(shot.view, { width: 1280, height: 800 });
+  assert.deepEqual(shot.rect, {
+    left: 12,
+    top: 24,
+    width: 1280,
+    height: 800,
+  });
+});
+
+test('a canvas that cannot measure itself falls back to its CSS size at 0,0', async () => {
+  const noRect = fakeViewer({ cssWidth: 640, cssHeight: 480 });
+  noRect.canvasFor = () => ({ clientWidth: 640, clientHeight: 480 });
+  const first = await captureFrame(optionsOf(noRect));
+  assert.deepEqual(first.rect, {
+    left: 0,
+    top: 0,
+    width: 640,
+    height: 480,
+  });
+  assert.deepEqual(first.view, { width: 640, height: 480 });
+
+  const nonsense = fakeViewer({ cssWidth: 640, cssHeight: 480 });
+  nonsense.canvasFor = () => ({
+    clientWidth: 640,
+    clientHeight: 480,
+    getBoundingClientRect: () => ({
+      left: Number.NaN,
+      top: 0,
+      width: 640,
+      height: 480,
+    }),
+  });
+  const second = await captureFrame(optionsOf(nonsense));
+  assert.deepEqual(second.rect, {
+    left: 0,
+    top: 0,
+    width: 640,
+    height: 480,
+  });
+  assert.deepEqual(second.view, { width: 640, height: 480 });
+
+  const throwing = fakeViewer({ cssWidth: 640, cssHeight: 480 });
+  throwing.canvasFor = () => ({
+    clientWidth: 640,
+    clientHeight: 480,
+    getBoundingClientRect() {
+      throw new Error('detached');
+    },
+  });
+  const third = await captureFrame(optionsOf(throwing));
+  assert.deepEqual(third.rect, {
+    left: 0,
+    top: 0,
+    width: 640,
+    height: 480,
+  });
+});

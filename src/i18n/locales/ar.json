@@ -5779,5 +5779,18 @@
   "Sending…": "جارٍ الإرسال…",
   "Queued - waiting for Hermes…": "في الانتظار - بانتظار Hermes…",
   "Capturing…": "جارٍ الالتقاط…",
-  "Failed: could not capture the view ({reason})": "فشل: تعذّر التقاط المشهد ({reason})"
+  "Failed: could not capture the view ({reason})": "فشل: تعذّر التقاط المشهد ({reason})",
+  "Choose what to send": "اختر ما تريد إرساله",
+  "Box": "مستطيل",
+  "Free draw": "رسم حر",
+  "Whole view": "العرض الكامل",
+  "Drag a box around what you want to send": "اسحب مستطيلاً حول ما تريد إرساله",
+  "Draw around what you want to send; let go to close the shape": "ارسم حول ما تريد إرساله؛ اترك المؤشر لإغلاق الشكل",
+  "Too small - drag a larger area": "صغير جدًا - اسحب مساحة أكبر",
+  "Select area again": "اختيار المنطقة مرة أخرى",
+  "Cutting out the selected area…": "جارٍ قص المنطقة المحددة…",
+  "Failed: could not cut out the selected area ({reason})": "فشل: تعذر قص المنطقة المحددة ({reason})",
+  "Selected area: box {width}×{height} px": "المنطقة المحددة: مستطيل {width}×{height} بكسل",
+  "Selected area: free draw {width}×{height} px": "المنطقة المحددة: رسم حر {width}×{height} بكسل",
+  "Selected area: whole view": "المنطقة المحددة: العرض الكامل"
 }

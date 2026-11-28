@@ -5422,5 +5422,18 @@
   "Sending…": "Invio…",
   "Queued - waiting for Hermes…": "In coda: in attesa di Hermes…",
   "Capturing…": "Cattura…",
-  "Failed: could not capture the view ({reason})": "Non riuscito: impossibile catturare la vista ({reason})"
+  "Failed: could not capture the view ({reason})": "Non riuscito: impossibile catturare la vista ({reason})",
+  "Choose what to send": "Scegli cosa inviare",
+  "Box": "Rettangolo",
+  "Free draw": "Disegno libero",
+  "Whole view": "Vista intera",
+  "Drag a box around what you want to send": "Trascina un rettangolo attorno a ciò che vuoi inviare",
+  "Draw around what you want to send; let go to close the shape": "Disegna attorno a ciò che vuoi inviare; rilascia per chiudere la forma",
+  "Too small - drag a larger area": "Troppo piccolo - trascina un'area più grande",
+  "Select area again": "Seleziona di nuovo l'area",
+  "Cutting out the selected area…": "Ritaglio dell'area selezionata…",
+  "Failed: could not cut out the selected area ({reason})": "Non riuscito: impossibile ritagliare l'area selezionata ({reason})",
+  "Selected area: box {width}×{height} px": "Area selezionata: rettangolo {width}×{height} px",
+  "Selected area: free draw {width}×{height} px": "Area selezionata: disegno libero {width}×{height} px",
+  "Selected area: whole view": "Area selezionata: vista intera"
 }

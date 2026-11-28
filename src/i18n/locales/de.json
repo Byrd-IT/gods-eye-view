@@ -5303,5 +5303,18 @@
   "Sending…": "Wird gesendet…",
   "Queued - waiting for Hermes…": "In der Warteschlange – warte auf Hermes…",
   "Capturing…": "Aufnahme…",
-  "Failed: could not capture the view ({reason})": "Fehlgeschlagen: die Ansicht konnte nicht aufgenommen werden ({reason})"
+  "Failed: could not capture the view ({reason})": "Fehlgeschlagen: die Ansicht konnte nicht aufgenommen werden ({reason})",
+  "Choose what to send": "Wählen, was gesendet wird",
+  "Box": "Rechteck",
+  "Free draw": "Freihand",
+  "Whole view": "Ganze Ansicht",
+  "Drag a box around what you want to send": "Ziehe ein Rechteck um den Bereich, den du senden willst",
+  "Draw around what you want to send; let go to close the shape": "Zeichne um den Bereich, den du senden willst; loslassen schließt die Form",
+  "Too small - drag a larger area": "Zu klein - ziehe einen größeren Bereich",
+  "Select area again": "Bereich erneut auswählen",
+  "Cutting out the selected area…": "Der ausgewählte Bereich wird ausgeschnitten…",
+  "Failed: could not cut out the selected area ({reason})": "Fehlgeschlagen: der ausgewählte Bereich konnte nicht ausgeschnitten werden ({reason})",
+  "Selected area: box {width}×{height} px": "Ausgewählter Bereich: Rechteck {width}×{height} px",
+  "Selected area: free draw {width}×{height} px": "Ausgewählter Bereich: Freihand {width}×{height} px",
+  "Selected area: whole view": "Ausgewählter Bereich: ganze Ansicht"
 }

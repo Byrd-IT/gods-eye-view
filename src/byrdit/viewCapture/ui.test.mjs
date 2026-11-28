@@ -14,6 +14,7 @@ import { createCaptureControl } from './ui.js';
 
 const ID = '20261126T173000Z-0a1b2c3d';
 const DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+const CUT_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgCUT';
 const START = 1_700_000_000_000;
 const SERVER_MESSAGE =
   'the Hermes relay on S3 has not checked in for 42 s; nothing was sent';
@@ -24,7 +25,49 @@ const respond = ({ status = 200, body = null } = {}) =>
     headers: { 'content-type': 'application/json' },
   });
 
-function harness({ me, post, polls, capture } = {}) {
+/** A region as the overlay would hand it back. */
+const boxRegion = (mode = 'box') => ({
+  mode,
+  box: { x: 100, y: 60, w: 320, h: 180 },
+  ...(mode === 'free' ? { ring: [] } : {}),
+  view: { width: 1280, height: 800 },
+});
+
+/**
+ * A select() fake: one entry per call, answered in order. An answer that is a
+ * promise is settled by the test (entry.handle.close() or the promise), so a
+ * test can hold the overlay open.
+ */
+function selectFake(...answers) {
+  const calls = [];
+  let index = 0;
+  const fn = (options) => {
+    const answer = answers[Math.min(index, answers.length - 1)];
+    index += 1;
+    const entry = { options, closed: 0 };
+    entry.handle = {
+      result:
+        answer instanceof Promise ? answer : Promise.resolve(answer ?? { kind: 'whole' }),
+      close() {
+        entry.closed += 1;
+      },
+    };
+    calls.push(entry);
+    return entry.handle;
+  };
+  fn.calls = calls;
+  return fn;
+}
+
+function harness({
+  me,
+  post,
+  polls,
+  capture,
+  select,
+  crop,
+  buildContext,
+} = {}) {
   const dom = new Window({ url: 'https://gev.example/' });
   const doc = dom.document;
   doc.body.innerHTML =
@@ -57,23 +100,57 @@ function harness({ me, post, polls, capture } = {}) {
     if (next instanceof Error) throw next;
     return respond(next);
   };
+  const selectCalls = [];
+  const cropCalls = [];
   const control = createCaptureControl({
     doc,
     win: dom,
     viewer: { id: 'viewer' },
     client: createCaptureClient({ fetchImpl }),
-    buildContext: () => ({
-      schema: 'gev-capture/1',
-      camera: { lat: 32.595102, lon: -95.095403, height_m: 412.4 },
-    }),
+    buildContext:
+      buildContext ??
+      (() => ({
+        schema: 'gev-capture/1',
+        camera: { lat: 32.595102, lon: -95.095403, height_m: 412.4 },
+      })),
     capture:
       capture ??
-      (async () => ({ dataUrl: DATA_URL, width: 1920, height: 1080 })),
+      (async () => ({
+        dataUrl: DATA_URL,
+        width: 1920,
+        height: 1080,
+        view: { width: 1280, height: 800 },
+        rect: { left: 0, top: 0, width: 1280, height: 800 },
+      })),
+    // The existing tests all mean "the owner took the whole view": an overlay
+    // that answers `whole` is exactly the behaviour they were written for.
+    select: (options) => {
+      selectCalls.push(options);
+      return (select ?? selectFake({ kind: 'whole' }))(options);
+    },
+    crop: (options) => {
+      cropCalls.push(options);
+      return crop
+        ? crop(options)
+        : Promise.resolve({ dataUrl: CUT_URL, width: 640, height: 360 });
+    },
     showToast: (message) => toasts.push(message),
     timers: clock.timers,
     now: clock.now,
   });
-  return { dom, doc, row, picker, clock, calls, server, toasts, control };
+  return {
+    dom,
+    doc,
+    row,
+    picker,
+    clock,
+    calls,
+    server,
+    toasts,
+    selectCalls,
+    cropCalls,
+    control,
+  };
 }
 
 const popoverOf = (doc) => doc.querySelector('.gev-capture-popover');
@@ -81,8 +158,12 @@ const statusOf = (doc) =>
   popoverOf(doc)?.querySelector('.gev-capture-status')?.textContent ?? null;
 const buttonOf = (doc, className) =>
   popoverOf(doc)?.querySelector(className) ?? null;
+const regionLineOf = (doc) =>
+  popoverOf(doc)?.querySelector('.gev-capture-region') ?? null;
 const posts = (h) => h.calls.filter((call) => call.method === 'POST');
 const polls = (h) => h.calls.filter((call) => call.method === 'GET' && /captures\/[0-9]/.test(call.url));
+const postedContext = (h, index = 0) =>
+  JSON.parse(posts(h)[index].init.body).context;
 
 /** Open the popover the way the owner does: one click on the button. */
 async function capture(h) {
@@ -539,4 +620,343 @@ test('destroy removes the button and the popover, and stops every timer', async 
   assert.equal(popoverOf(h.doc), null);
   await h.clock.run(60_000);
   assert.equal(h.calls.length, before, 'no poll fires after destroy');
+});
+
+// ── Region select ───────────────────────────
+// The overlay asks what to send. The capture is the frozen frame; the image
+// is cut from it; the view metadata and the API call are unchanged.
+
+test('cancelling the select overlay goes back to idle: no popover, nothing sent', async () => {
+  const select = selectFake({ kind: 'cancel' }, { kind: 'whole' });
+  const h = harness({ select });
+  await h.control.ready;
+  await flush();
+  await capture(h);
+
+  assert.equal(select.calls.length, 1, 'the overlay was opened');
+  assert.equal(select.calls[0].options.imageUrl, DATA_URL, 'on the captured frame');
+  assert.equal(popoverOf(h.doc).hidden, true, 'no popover after a cancel');
+  assert.equal(buttonOf(h.doc, '.gev-capture-thumb')?.src ?? '', '');
+  assert.equal(posts(h).length, 0, 'nothing was sent');
+  assert.equal(h.control.button.classList.contains('is-busy'), false);
+  assert.equal(h.control.button.getAttribute('aria-busy'), null);
+
+  // and the next click captures afresh
+  await capture(h);
+  assert.equal(select.calls.length, 2);
+  assert.equal(popoverOf(h.doc).hidden, false);
+});
+
+test('whole view in the overlay opens the popover with the full frame', async () => {
+  const h = harness({ select: selectFake({ kind: 'whole' }) });
+  await h.control.ready;
+  await flush();
+  await capture(h);
+
+  assert.equal(popoverOf(h.doc).hidden, false);
+  assert.equal(buttonOf(h.doc, '.gev-capture-thumb').src, DATA_URL);
+  assert.equal(regionLineOf(h.doc).hidden, false);
+  assert.equal(regionLineOf(h.doc).textContent, 'Selected area: whole view');
+  assert.equal(
+    popoverOf(h.doc).querySelector('.gev-capture-summary').nextElementSibling,
+    regionLineOf(h.doc),
+    'the selection line sits under the summary',
+  );
+  assert.equal(buttonOf(h.doc, '.gev-capture-whole').hidden, true, 'nothing to undo');
+
+  await send(h);
+  const body = JSON.parse(posts(h)[0].init.body);
+  assert.equal(body.image, DATA_URL, 'the whole frame is sent');
+  const shown = body.context.shown;
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0].source, 'capture-region');
+});
+
+test('a box selection cuts that area out and sends the cut image', async () => {
+  const region = boxRegion('box');
+  const h = harness({ select: selectFake({ kind: 'region', region }) });
+  await h.control.ready;
+  await flush();
+  await capture(h);
+
+  assert.equal(h.cropCalls.length, 1, 'the crop ran once');
+  assert.equal(h.cropCalls[0].dataUrl, DATA_URL, 'cut from the full frame');
+  assert.deepEqual(h.cropCalls[0].region, region, 'the region as selected');
+  assert.equal(buttonOf(h.doc, '.gev-capture-thumb').src, CUT_URL);
+  assert.equal(regionLineOf(h.doc).textContent, 'Selected area: box 640×360 px');
+  assert.equal(buttonOf(h.doc, '.gev-capture-whole').hidden, false);
+
+  await send(h);
+  const body = JSON.parse(posts(h)[0].init.body);
+  assert.equal(body.image, CUT_URL, 'only the cut area is sent');
+  assert.equal(body.context.shown.length, 1);
+  assert.equal(body.context.shown[0].source, 'capture-region');
+});
+
+test('a free-draw selection says so in the selection line', async () => {
+  const h = harness({
+    select: selectFake({ kind: 'region', region: boxRegion('free') }),
+    crop: async () => ({ dataUrl: CUT_URL, width: 321, height: 123 }),
+  });
+  await h.control.ready;
+  await flush();
+  await capture(h);
+  assert.equal(
+    regionLineOf(h.doc).textContent,
+    'Selected area: free draw 321×123 px',
+  );
+});
+
+test('a cut that fails is surfaced, with Send off and both ways out', async () => {
+  const h = harness({
+    select: selectFake({ kind: 'region', region: boxRegion() }),
+    crop: async () => {
+      throw new Error('image could not be loaded');
+    },
+  });
+  await h.control.ready;
+  await flush();
+  await capture(h);
+
+  const popover = popoverOf(h.doc);
+  assert.equal(popover.hidden, false, 'the popover still opens');
+  assert.equal(
+    statusOf(h.doc),
+    'Failed: could not cut out the selected area (image could not be loaded)',
+  );
+  assert.equal(
+    popover.querySelector('.gev-capture-status').getAttribute('data-tone'),
+    'error',
+  );
+  assert.equal(buttonOf(h.doc, '.gev-capture-send').disabled, true);
+  assert.equal(buttonOf(h.doc, '.gev-capture-reselect').hidden, false);
+  assert.equal(buttonOf(h.doc, '.gev-capture-whole').hidden, false);
+  assert.equal(regionLineOf(h.doc).hidden, true, 'nothing was cut');
+
+  // Neither a click on the dead Send nor Enter in the note sends anything.
+  buttonOf(h.doc, '.gev-capture-send').click();
+  buttonOf(h.doc, '.gev-capture-note').dispatchEvent(
+    new h.dom.KeyboardEvent('keydown', { key: 'Enter' }),
+  );
+  await flush();
+  assert.equal(posts(h).length, 0, 'a failed cut never sends the full frame');
+});
+
+test('whole view in the popover goes back to the full frame, no new capture', async () => {
+  let captures = 0;
+  const h = harness({
+    select: selectFake({ kind: 'region', region: boxRegion() }),
+    capture: async () => {
+      captures += 1;
+      return {
+        dataUrl: DATA_URL,
+        width: 1920,
+        height: 1080,
+        view: { width: 1280, height: 800 },
+        rect: { left: 8, top: 12, width: 1280, height: 800 },
+      };
+    },
+  });
+  await h.control.ready;
+  await flush();
+  await capture(h);
+  assert.equal(buttonOf(h.doc, '.gev-capture-thumb').src, CUT_URL);
+
+  buttonOf(h.doc, '.gev-capture-whole').click();
+  await flush();
+  assert.equal(buttonOf(h.doc, '.gev-capture-thumb').src, DATA_URL);
+  assert.equal(regionLineOf(h.doc).textContent, 'Selected area: whole view');
+  assert.equal(captures, 1, 'the frame was not captured again');
+  assert.equal(h.selectCalls.length, 1, 'nor was the overlay reopened');
+
+  await send(h);
+  assert.equal(JSON.parse(posts(h)[0].init.body).image, DATA_URL);
+});
+
+test('Select area again reopens the overlay on the same frozen frame', async () => {
+  let captures = 0;
+  const select = selectFake({ kind: 'whole' }, { kind: 'cancel' });
+  const h = harness({
+    select,
+    capture: async () => {
+      captures += 1;
+      return {
+        dataUrl: DATA_URL,
+        width: 1920,
+        height: 1080,
+        view: { width: 1280, height: 800 },
+        rect: { left: 0, top: 0, width: 1280, height: 800 },
+      };
+    },
+  });
+  await h.control.ready;
+  await flush();
+  await capture(h);
+  assert.equal(buttonOf(h.doc, '.gev-capture-reselect').hidden, false);
+
+  buttonOf(h.doc, '.gev-capture-reselect').click();
+  await flush();
+  assert.equal(select.calls.length, 2, 'the overlay opened again');
+  assert.equal(select.calls[1].options.imageUrl, DATA_URL);
+  assert.equal(
+    select.calls[1].options.imageUrl,
+    select.calls[0].options.imageUrl,
+  );
+  assert.equal(captures, 1, 'no second capture');
+});
+
+test('cancelling Select area again keeps the previous cut', async () => {
+  const h = harness({
+    select: selectFake({ kind: 'region', region: boxRegion() }, { kind: 'cancel' }),
+  });
+  await h.control.ready;
+  await flush();
+  await capture(h);
+  const before = {
+    src: buttonOf(h.doc, '.gev-capture-thumb').src,
+    line: regionLineOf(h.doc).textContent,
+  };
+
+  buttonOf(h.doc, '.gev-capture-reselect').click();
+  await flush();
+  assert.equal(buttonOf(h.doc, '.gev-capture-thumb').src, before.src);
+  assert.equal(regionLineOf(h.doc).textContent, before.line);
+  assert.equal(popoverOf(h.doc).hidden, false);
+  assert.equal(statusOf(h.doc), '');
+  assert.equal(buttonOf(h.doc, '.gev-capture-send').disabled, false);
+
+  await send(h);
+  assert.equal(JSON.parse(posts(h)[0].init.body).image, before.src);
+});
+
+test('the stored context is never mutated: one more entry per send', async () => {
+  const shared = {
+    schema: 'gev-capture/1',
+    shown: [{ source: 'app', title: 'Camera', text: 'the pads' }],
+  };
+  const h = harness({
+    post: new Error('offline'),
+    buildContext: () => shared,
+    select: selectFake({ kind: 'region', region: boxRegion() }),
+  });
+  await h.control.ready;
+  await flush();
+  await capture(h);
+  await send(h);
+  assert.equal(statusOf(h.doc), 'Failed: network error');
+  await send(h);
+
+  assert.equal(posts(h).length, 2, 'both sends were attempted');
+  assert.equal(shared.shown.length, 1, 'the stored context was not touched');
+  for (const index of [0, 1]) {
+    const shown = postedContext(h, index).shown;
+    assert.equal(shown.length, 2, `post ${index + 1} adds exactly one entry`);
+    assert.equal(shown[0].source, 'capture-region', 'the selection goes first');
+    assert.equal(shown[1].source, 'app');
+  }
+});
+
+test('the selection entry survives a full shown list (the server keeps 20)', async () => {
+  const many = Array.from({ length: 20 }, (_, index) => ({
+    source: 'app',
+    title: `Layer ${index}`,
+    text: 'on',
+  }));
+  const h = harness({
+    buildContext: () => ({ schema: 'gev-capture/1', shown: many }),
+    select: selectFake({ kind: 'region', region: boxRegion() }),
+  });
+  await h.control.ready;
+  await flush();
+  await capture(h);
+  await send(h);
+  const shown = postedContext(h).shown;
+  assert.equal(shown.length, 21);
+  assert.equal(
+    shown.slice(0, 20).filter((entry) => entry.source === 'capture-region')
+      .length,
+    1,
+    'the selection is inside the first 20 the server keeps',
+  );
+});
+
+test('Escape while Select area again is open leaves the popover as it was', async () => {
+  let release;
+  const pending = new Promise((resolve) => {
+    release = resolve;
+  });
+  const select = selectFake({ kind: 'region', region: boxRegion() }, pending);
+  const h = harness({ select });
+  await h.control.ready;
+  await flush();
+  await capture(h);
+  const src = buttonOf(h.doc, '.gev-capture-thumb').src;
+  buttonOf(h.doc, '.gev-capture-reselect').click();
+  await flush();
+  assert.equal(select.calls.length, 2);
+  h.doc.dispatchEvent(
+    new h.dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+  );
+  release({ kind: 'cancel' });
+  await flush();
+  assert.equal(popoverOf(h.doc).hidden, false, 'the popover stayed open');
+  assert.equal(buttonOf(h.doc, '.gev-capture-thumb').src, src);
+  assert.equal(buttonOf(h.doc, '.gev-capture-send').disabled, false);
+});
+
+test('nothing is posted without a click on Send', async () => {
+  const h = harness({ select: selectFake({ kind: 'region', region: boxRegion() }) });
+  await h.control.ready;
+  await flush();
+  await capture(h);
+  assert.equal(popoverOf(h.doc).hidden, false);
+  await h.clock.run(30_000);
+  await flush();
+  assert.equal(posts(h).length, 0, 'a selection alone sends nothing');
+});
+
+test('the CAPTURE button starts nothing while the overlay is open', async () => {
+  let release;
+  const pending = new Promise((resolve) => {
+    release = resolve;
+  });
+  const select = selectFake(pending);
+  const h = harness({ select });
+  await h.control.ready;
+  await flush();
+  h.control.button.click();
+  await flush();
+
+  assert.equal(select.calls.length, 1);
+  assert.equal(h.control.button.getAttribute('aria-busy'), 'true', 'busy while selecting');
+  h.control.button.click();
+  await flush();
+  assert.equal(select.calls.length, 1, 'no second overlay');
+  assert.equal(popoverOf(h.doc).hidden, true, 'and no popover under it');
+
+  release({ kind: 'cancel' });
+  await flush();
+  assert.equal(popoverOf(h.doc).hidden, true);
+});
+
+test('destroy while the overlay is open closes it', async () => {
+  let release;
+  const pending = new Promise((resolve) => {
+    release = resolve;
+  });
+  const select = selectFake(pending);
+  const h = harness({ select });
+  await h.control.ready;
+  await flush();
+  h.control.button.click();
+  await flush();
+  assert.equal(select.calls.length, 1);
+
+  h.control.destroy();
+  assert.equal(select.calls[0].closed, 1, 'the overlay was closed');
+  assert.equal(h.doc.getElementById('gev-capture-button'), null);
+  assert.equal(popoverOf(h.doc), null);
+  release({ kind: 'cancel' });
+  await flush();
+  assert.equal(posts(h).length, 0);
 });
