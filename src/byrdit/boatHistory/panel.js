@@ -67,7 +67,9 @@ const el = (doc, tag, parent, { text, cls, attrs } = {}) => {
 
 /** YYYY-MM-DD for a timestamp in ms. */
 const isoDate = (ms) =>
-  Number.isFinite(Number(ms)) ? new Date(Number(ms)).toISOString().slice(0, 10) : '';
+  Number.isFinite(Number(ms))
+    ? new Date(Number(ms)).toISOString().slice(0, 10)
+    : '';
 
 /** A number to `places` decimals, or '' when it is not finite. */
 const fixed = (value, places) => {
@@ -106,13 +108,21 @@ export function defaultTripName(from, to) {
 export function historyBody(values, viewRect) {
   const band =
     values.mode === 'band'
-      ? { mode: 'band', minKn: Number(values.minKn), maxKn: Number(values.maxKn) }
+      ? {
+          mode: 'band',
+          minKn: Number(values.minKn),
+          maxKn: Number(values.maxKn),
+        }
       : { mode: 'stopped', stopMaxKn: Number(values.stopMaxKn) };
   let area = { kind: 'gulf', bbox: [...GULF_BBOX] };
   let note = '';
   if (values.area === 'view') {
     const rect = typeof viewRect === 'function' ? viewRect() : null;
-    if (Array.isArray(rect) && rect.length === 4 && rect.every(Number.isFinite)) {
+    if (
+      Array.isArray(rect) &&
+      rect.length === 4 &&
+      rect.every(Number.isFinite)
+    ) {
       area = { kind: 'view', bbox: rect.map(Number) };
     } else {
       note = 'Map view unknown - using the Gulf';
@@ -192,7 +202,7 @@ export function initBoatHistory({
 
   /** A labelled number field. */
   function numberField(parent, { key, label, unit, step = 'any', min, max }) {
-    const row = el_( 'label', parent, { cls: 'gev-bh-field' });
+    const row = el_('label', parent, { cls: 'gev-bh-field' });
     el_('span', row, { text: label, cls: 'gev-bh-label' });
     const input = el_('input', row, {
       cls: 'gev-bh-input',
@@ -261,13 +271,23 @@ export function initBoatHistory({
   const modeRow = el_('div', historySection, { cls: 'gev-bh-radios' });
   const modeStopped = el_('label', modeRow, { cls: 'gev-bh-check' });
   const stoppedRadio = el_('input', modeStopped, {
-    attrs: { type: 'radio', name: 'gev-bh-mode', value: 'stopped', 'data-bh-mode': 'stopped' },
+    attrs: {
+      type: 'radio',
+      name: 'gev-bh-mode',
+      value: 'stopped',
+      'data-bh-mode': 'stopped',
+    },
   });
   stoppedRadio.checked = true;
   el_('span', modeStopped, { text: 'Stopped' });
   const modeBand = el_('label', modeRow, { cls: 'gev-bh-check' });
   const bandRadio = el_('input', modeBand, {
-    attrs: { type: 'radio', name: 'gev-bh-mode', value: 'band', 'data-bh-mode': 'band' },
+    attrs: {
+      type: 'radio',
+      name: 'gev-bh-mode',
+      value: 'band',
+      'data-bh-mode': 'band',
+    },
   });
   el_('span', modeBand, { text: 'Speed band' });
   const onMode = (mode) => {
@@ -279,26 +299,72 @@ export function initBoatHistory({
   bandRadio.addEventListener('change', () => onMode('band'));
 
   const bandRow = el_('div', historySection, { cls: 'gev-bh-grid' });
-  numberField(bandRow, { key: 'stopMaxKn', label: 'Stopped max', unit: 'kn', step: '0.05', min: '0' });
-  numberField(bandRow, { key: 'minKn', label: 'Band min', unit: 'kn', step: '0.5', min: '0' });
-  numberField(bandRow, { key: 'maxKn', label: 'Band max', unit: 'kn', step: '0.5', min: '0' });
+  numberField(bandRow, {
+    key: 'stopMaxKn',
+    label: 'Stopped max',
+    unit: 'kn',
+    step: '0.05',
+    min: '0',
+  });
+  numberField(bandRow, {
+    key: 'minKn',
+    label: 'Band min',
+    unit: 'kn',
+    step: '0.5',
+    min: '0',
+  });
+  numberField(bandRow, {
+    key: 'maxKn',
+    label: 'Band max',
+    unit: 'kn',
+    step: '0.5',
+    min: '0',
+  });
 
   const limitRow = el_('div', historySection, { cls: 'gev-bh-grid' });
-  numberField(limitRow, { key: 'minMinutes', label: 'Minimum', unit: 'min', step: '1', min: '1' });
-  numberField(limitRow, { key: 'clusterNm', label: 'Cluster radius', unit: 'nm', step: '0.02', min: '0.02' });
-  numberField(limitRow, { key: 'homeNm', label: 'Harbour radius', unit: 'nm', step: '0.1', min: '0' });
+  numberField(limitRow, {
+    key: 'minMinutes',
+    label: 'Minimum',
+    unit: 'min',
+    step: '1',
+    min: '1',
+  });
+  numberField(limitRow, {
+    key: 'clusterNm',
+    label: 'Cluster radius',
+    unit: 'nm',
+    step: '0.02',
+    min: '0.02',
+  });
+  numberField(limitRow, {
+    key: 'homeNm',
+    label: 'Harbour radius',
+    unit: 'nm',
+    step: '0.1',
+    min: '0',
+  });
 
   const areaRow = el_('div', historySection, { cls: 'gev-bh-radios' });
   el_('span', areaRow, { text: 'Area', cls: 'gev-bh-label' });
   const areaView = el_('label', areaRow, { cls: 'gev-bh-check' });
   const viewRadio = el_('input', areaView, {
-    attrs: { type: 'radio', name: 'gev-bh-area', value: 'view', 'data-bh-area': 'view' },
+    attrs: {
+      type: 'radio',
+      name: 'gev-bh-area',
+      value: 'view',
+      'data-bh-area': 'view',
+    },
   });
   viewRadio.checked = true;
   el_('span', areaView, { text: 'Map view' });
   const areaGulf = el_('label', areaRow, { cls: 'gev-bh-check' });
   const gulfRadio = el_('input', areaGulf, {
-    attrs: { type: 'radio', name: 'gev-bh-area', value: 'gulf', 'data-bh-area': 'gulf' },
+    attrs: {
+      type: 'radio',
+      name: 'gev-bh-area',
+      value: 'gulf',
+      'data-bh-area': 'gulf',
+    },
   });
   el_('span', areaGulf, { text: 'Gulf' });
   const onArea = (area) => {
@@ -356,7 +422,10 @@ export function initBoatHistory({
     cls: 'gev-bh-btn',
     attrs: { type: 'button', 'data-bh-action': 'save', disabled: '' },
   });
-  const statusLine = el_('p', body, { cls: 'gev-bh-status', attrs: { role: 'status' } });
+  const statusLine = el_('p', body, {
+    cls: 'gev-bh-status',
+    attrs: { role: 'status' },
+  });
 
   // --------------------------------------------------------- behaviour --
   function setStatus(text, tone = '') {
@@ -373,7 +442,9 @@ export function initBoatHistory({
   }
 
   function boatNames() {
-    return Object.fromEntries(state.boats.map((boat) => [boat.mmsi, boat.name || boat.mmsi]));
+    return Object.fromEntries(
+      state.boats.map((boat) => [boat.mmsi, boat.name || boat.mmsi]),
+    );
   }
 
   function renderTrackOptions() {
@@ -410,7 +481,11 @@ export function initBoatHistory({
       });
       const tick = el_('input', row, {
         cls: 'gev-bh-tick',
-        attrs: { type: 'checkbox', 'data-bh-tick': boat.mmsi, 'aria-label': `Tick ${boat.name || boat.mmsi}` },
+        attrs: {
+          type: 'checkbox',
+          'data-bh-tick': boat.mmsi,
+          'aria-label': `Tick ${boat.name || boat.mmsi}`,
+        },
       });
       tick.checked = state.selected.has(boat.mmsi);
       tick.addEventListener('change', () => {
@@ -502,7 +577,9 @@ export function initBoatHistory({
       state.selected = new Set(list.selected);
       renderShared();
       if (me.directory === 'loading') {
-        setSharedStatus('Boat directory still loading — the history form works on what you add');
+        setSharedStatus(
+          'Boat directory still loading — the history form works on what you add',
+        );
       } else if (me.directory === 'unreadable') {
         setSharedStatus('Boat directory is not readable yet');
       }
@@ -583,7 +660,10 @@ export function initBoatHistory({
       el_('p', honestLines, { text, cls: 'gev-bh-honest-line' });
     }
     if (rules.harbour) {
-      el_('p', honestLines, { text: String(rules.harbour), cls: 'gev-bh-honest-line' });
+      el_('p', honestLines, {
+        text: String(rules.harbour),
+        cls: 'gev-bh-honest-line',
+      });
     }
     if (rules.score) {
       el_('p', honestLines, {
@@ -726,7 +806,8 @@ export function initBoatHistory({
       event = doc.createEvent('CustomEvent');
       event.initCustomEvent(WATCH_EVENT, false, false, detail);
     }
-    if (event && typeof win.dispatchEvent === 'function') win.dispatchEvent(event);
+    if (event && typeof win.dispatchEvent === 'function')
+      win.dispatchEvent(event);
     setStatus(
       `Sent ${marks.length} spot${marks.length === 1 ? '' : 's'} to the trip planner as boat-watch marks`,
     );
@@ -747,7 +828,10 @@ export function initBoatHistory({
     const gpx = spotsToGpx(state.spots, { title, boatNames: boatNames() });
     const url = win.URL ?? globalThis.URL;
     const BlobCtor = win.Blob ?? globalThis.Blob;
-    if (typeof url?.createObjectURL !== 'function' || typeof BlobCtor !== 'function') {
+    if (
+      typeof url?.createObjectURL !== 'function' ||
+      typeof BlobCtor !== 'function'
+    ) {
       setStatus('This browser cannot download the GPX', 'bad');
       return null;
     }
@@ -773,13 +857,19 @@ export function initBoatHistory({
       return null;
     }
     const title = tripTitle();
-    const asked = typeof win.prompt === 'function' ? win.prompt('Name this trip', title) : title;
+    const asked =
+      typeof win.prompt === 'function'
+        ? win.prompt('Name this trip', title)
+        : title;
     const name = String(asked ?? '').trim();
     if (!name) {
       setStatus('Save cancelled: no name', 'bad');
       return null;
     }
-    const content = spotsToGpx(state.spots, { title: name, boatNames: boatNames() });
+    const content = spotsToGpx(state.spots, {
+      title: name,
+      boatNames: boatNames(),
+    });
     if (typeof fetchImpl !== 'function') {
       setStatus('Could not save the trip (offline)', 'bad');
       return null;

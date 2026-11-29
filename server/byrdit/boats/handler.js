@@ -170,7 +170,9 @@ export function createBoatsHandler({
     return boats;
   };
 
-  let client;
+  let client = es;
+  // An injected client (or an explicit null) is used as it is; only an absent
+  // one is built from the environment on first use.
   let clientResolved = es !== undefined;
   function getEs() {
     if (!clientResolved) {
@@ -373,13 +375,17 @@ export function createBoatsHandler({
         return send(
           res,
           200,
-          getStore().addMany(who.user, body.boats, { admin: who.admin === true }),
+          getStore().addMany(who.user, body.boats, {
+            admin: who.admin === true,
+          }),
         );
       }
       if (parts.length === 2 && method === 'DELETE') {
         return send(res, 200, {
           removed: true,
-          ...getStore().remove(who.user, parts[1], { admin: who.admin === true }),
+          ...getStore().remove(who.user, parts[1], {
+            admin: who.admin === true,
+          }),
         });
       }
     }
@@ -390,7 +396,8 @@ export function createBoatsHandler({
     }
 
     if (parts[0] === 'directory' && parts.length === 2 && method === 'GET') {
-      if (parts[1] === 'search') return send(res, 200, await searchDirectory(url));
+      if (parts[1] === 'search')
+        return send(res, 200, await searchDirectory(url));
       if (parts[1] === 'facets') return send(res, 200, await directoryFacets());
     }
 

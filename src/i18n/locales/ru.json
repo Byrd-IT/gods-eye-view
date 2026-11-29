@@ -5668,5 +5668,7 @@
   "CABLE · {name}": "КАБЕЛЬ · {name}",
   "LANDING POINT · {name}": "ТОЧКА ВЫХОДА НА БЕРЕГ · {name}",
   "{network}: cached copy unavailable": "{network}: кэшированная копия недоступна",
-  "Our air quality copy is unavailable": "Наша копия данных о качестве воздуха недоступна"
+  "Our air quality copy is unavailable": "Наша копия данных о качестве воздуха недоступна",
+  "BOAT HISTORY": "ИСТОРИЯ СУДОВ",
+  "Boat History": "История судов"
 }

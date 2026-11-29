@@ -98,7 +98,12 @@ export function parseDate(raw, field) {
 }
 
 function boundedNumber(raw, field, min, max) {
-  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < min || raw > max) {
+  if (
+    typeof raw !== 'number' ||
+    !Number.isFinite(raw) ||
+    raw < min ||
+    raw > max
+  ) {
     throw bad(`${field} must be a number from ${min} to ${max}`);
   }
   return raw;
@@ -119,8 +124,18 @@ function cleanBand(raw) {
     };
   }
   if (raw.mode === 'band') {
-    const minKn = boundedNumber(raw.minKn, 'band.minKn', 0, HISTORY_LIMITS.maxKn);
-    const maxKn = boundedNumber(raw.maxKn, 'band.maxKn', 0, HISTORY_LIMITS.maxKn);
+    const minKn = boundedNumber(
+      raw.minKn,
+      'band.minKn',
+      0,
+      HISTORY_LIMITS.maxKn,
+    );
+    const maxKn = boundedNumber(
+      raw.maxKn,
+      'band.maxKn',
+      0,
+      HISTORY_LIMITS.maxKn,
+    );
     if (minKn > maxKn) throw bad(message);
     return { mode: 'band', minKn, maxKn };
   }
@@ -181,7 +196,12 @@ export function validateHistory(body) {
     );
   }
   const [clusterMin, clusterMax] = HISTORY_LIMITS.clusterNm;
-  const clusterNm = boundedNumber(body.clusterNm, 'clusterNm', clusterMin, clusterMax);
+  const clusterNm = boundedNumber(
+    body.clusterNm,
+    'clusterNm',
+    clusterMin,
+    clusterMax,
+  );
   const [homeMin, homeMax] = HISTORY_LIMITS.homeNm;
   const homeNm = boundedNumber(body.homeNm, 'homeNm', homeMin, homeMax);
   const area = cleanArea(body.area);
@@ -237,7 +257,12 @@ function boatRow(boats, mmsi) {
  *   now?: () => number,
  * }} deps
  */
-export function createHistoryJob({ es, computeSpots, thinTrack, now = () => Date.now() }) {
+export function createHistoryJob({
+  es,
+  computeSpots,
+  thinTrack,
+  now = () => Date.now(),
+}) {
   const running = new Map();
   const stamps = new Map();
   const cache = new Map();
@@ -374,7 +399,10 @@ export function createHistoryJob({ es, computeSpots, thinTrack, now = () => Date
     const { rows, counts, esMs, truncated } = await collect(p);
     const merged = new Map();
     for (const [mmsi, list] of rows) merged.set(mmsi, dedupe(list));
-    const rowCount = [...merged.values()].reduce((n, list) => n + list.length, 0);
+    const rowCount = [...merged.values()].reduce(
+      (n, list) => n + list.length,
+      0,
+    );
     const computed = computeSpots(merged, {
       band: p.band,
       minMinutes: p.minMinutes,

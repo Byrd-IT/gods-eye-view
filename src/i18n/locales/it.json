@@ -5550,5 +5550,7 @@
   "CABLE · {name}": "CAVO · {name}",
   "LANDING POINT · {name}": "PUNTO DI APPRODO · {name}",
   "{network}: cached copy unavailable": "{network}: copia nella cache non disponibile",
-  "Our air quality copy is unavailable": "La nostra copia della qualità dell'aria non è disponibile"
+  "Our air quality copy is unavailable": "La nostra copia della qualità dell'aria non è disponibile",
+  "BOAT HISTORY": "STORICO IMBARCAZIONI",
+  "Boat History": "Storico imbarcazioni"
 }

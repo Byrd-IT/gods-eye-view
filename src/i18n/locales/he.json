@@ -5550,5 +5550,7 @@
   "CABLE · {name}": "כבל · {name}",
   "LANDING POINT · {name}": "נקודת נחיתה · {name}",
   "{network}: cached copy unavailable": "{network}: העותק השמור אינו זמין",
-  "Our air quality copy is unavailable": "העותק שלנו של איכות האוויר אינו זמין"
+  "Our air quality copy is unavailable": "העותק שלנו של איכות האוויר אינו זמין",
+  "BOAT HISTORY": "היסטוריית סירות",
+  "Boat History": "היסטוריית סירות"
 }

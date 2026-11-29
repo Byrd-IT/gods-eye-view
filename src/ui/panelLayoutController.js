@@ -163,6 +163,7 @@ export class PanelLayoutController {
     this._solunarPanel = document.getElementById('solunar-panel');
     this._skyViewPanel = document.getElementById('sky-view-panel');
     this._dronePlanPanel = document.getElementById('drone-plan-panel');
+    this._boatHistoryPanel = document.getElementById('boat-history-panel');
   }
   /**
    * Holds both rail layouts while clean view hides the rails. Hidden rails
@@ -265,6 +266,7 @@ export class PanelLayoutController {
       this._solunarPanel,
       this._skyViewPanel,
       this._dronePlanPanel,
+      this._boatHistoryPanel,
     ]) {
       if (!panel) continue;
       stack.insertBefore(panel, globalContextPanel);
@@ -291,6 +293,7 @@ export class PanelLayoutController {
         this._solunarPanel,
         this._skyViewPanel,
         this._dronePlanPanel,
+        this._boatHistoryPanel,
         globalContextPanel,
         document.getElementById('space-missions-panel'),
         document.getElementById('radio-panel'),

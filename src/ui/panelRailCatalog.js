@@ -33,6 +33,7 @@ export const PANEL_RAIL_ITEMS = Object.freeze({
   'solunar-panel': { icon: 'dark_mode', label: msg('SOLUNAR') },
   'sky-view-panel': { icon: 'star', label: msg('SKY') },
   'drone-plan-panel': { icon: 'flight', label: msg('DRONE FLIGHT PLAN') },
+  'boat-history-panel': { icon: 'directions_boat', label: msg('BOAT HISTORY') },
   'global-context-panel': { icon: 'radar', label: msg('CONTEXT') },
   'space-missions-panel': {
     icon: 'rocket_launch',

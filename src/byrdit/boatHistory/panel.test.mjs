@@ -147,7 +147,9 @@ function setup({
   });
   const fire = (node, type, init) => {
     const Ctor =
-      type === 'keydown' ? window.KeyboardEvent ?? window.Event : window.Event;
+      type === 'keydown'
+        ? (window.KeyboardEvent ?? window.Event)
+        : window.Event;
     node.dispatchEvent(new Ctor(type, init));
   };
   const pick = (selector) => document.querySelector(selector);
@@ -453,7 +455,11 @@ test('Save as trip posts a GPX to the trips API and reports a 404 honestly', asy
   const requests = [];
   const fetchImpl = async (url, init) => {
     requests.push({ url, init });
-    return { ok: false, status: 404, json: async () => ({ error: 'not-found' }) };
+    return {
+      ok: false,
+      status: 404,
+      json: async () => ({ error: 'not-found' }),
+    };
   };
   const { document, run } = setup({
     fetchImpl,
@@ -474,6 +480,39 @@ test('Save as trip posts a GPX to the trips API and reports a 404 honestly', asy
   assert.equal(body.name, 'Annie Girl spots');
   assert.equal(body.format, 'gpx');
   assert.match(body.content, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
+  assert.equal(
+    document.querySelector('.gev-bh-status').textContent,
+    'Saved trips are not on this server yet',
+  );
+});
+
+test('Save as trip falls back to the default name when the browser has no prompt', async () => {
+  const requests = [];
+  const fetchImpl = async (url, init) => {
+    requests.push({ url, init });
+    return {
+      ok: false,
+      status: 404,
+      json: async () => ({ error: 'not-found' }),
+    };
+  };
+  const { document, run } = setup({ fetchImpl });
+  assert.equal(
+    document.defaultView.prompt,
+    undefined,
+    'the page may have no prompt at all',
+  );
+  await wait();
+  await run();
+  document.querySelector('[data-bh-action="save"]').click();
+  await wait(20);
+  assert.equal(requests.length, 1);
+  const body = JSON.parse(requests[0].init.body);
+  assert.match(
+    body.name,
+    /^Boat-watch spots \d{4}-\d{2}-\d{2}-\d{4}-\d{2}-\d{2}$/,
+  );
+  assert.equal(body.format, 'gpx');
   assert.equal(
     document.querySelector('.gev-bh-status').textContent,
     'Saved trips are not on this server yet',
@@ -522,15 +561,20 @@ test('destroy empties the card and takes its window handle away', async () => {
   assert.equal(window[WATCH_HANDLE], undefined);
   assert.equal(document.getElementById(BODY_ID).textContent, '');
   // The Escape listener went with it: a keydown now changes nothing.
-  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }));
+  document.dispatchEvent(
+    new window.KeyboardEvent('keydown', { key: 'Escape' }),
+  );
   assert.equal(document.getElementById(BODY_ID).textContent, '');
   panel.destroy();
 });
 
 test('the honest lines are the design’s own words', () => {
-  assert.deepEqual([...HONEST_LINES], [
-    'Data covers US waters only before 2026-10-12',
-    'Boats that report rarely or switch the transponder off show little',
-    'No depth layer in GEV yet',
-  ]);
+  assert.deepEqual(
+    [...HONEST_LINES],
+    [
+      'Data covers US waters only before 2026-10-12',
+      'Boats that report rarely or switch the transponder off show little',
+      'No depth layer in GEV yet',
+    ],
+  );
 });

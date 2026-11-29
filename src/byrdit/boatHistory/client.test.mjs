@@ -40,7 +40,12 @@ test('reads go to the boats prefix with the API conventions and no CSRF header',
       return {
         json: {
           boats: [
-            { mmsi: '369112000', name: 'Annie Girl', addedBy: 'seed', canRemove: false },
+            {
+              mmsi: '369112000',
+              name: 'Annie Girl',
+              addedBy: 'seed',
+              canRemove: false,
+            },
           ],
           selected: ['369112000'],
         },
@@ -81,10 +86,15 @@ test('reads go to the boats prefix with the API conventions and no CSRF header',
 
 test('writes carry the CSRF proof and JSON bodies; only bodies set the content type', async () => {
   const { impl, calls } = fakeFetch((url) => {
-    if (url.includes('/list/bulk')) return { json: { added: [], existed: [], refused: [] } };
-    if (url.includes('/selection')) return { json: { selected: ['369112000'] } };
+    if (url.includes('/list/bulk'))
+      return { json: { added: [], existed: [], refused: [] } };
+    if (url.includes('/selection'))
+      return { json: { selected: ['369112000'] } };
     if (url.endsWith('/history')) return { json: { spots: [], boats: [] } };
-    return { status: 201, json: { boat: { mmsi: '367162710', name: 'Lady D' } } };
+    return {
+      status: 201,
+      json: { boat: { mmsi: '367162710', name: 'Lady D' } },
+    };
   });
   const client = createBoatsClient({ fetchImpl: impl });
   await client.add({ mmsi: '367162710', name: 'Lady D' });
@@ -99,8 +109,13 @@ test('writes carry the CSRF proof and JSON bodies; only bodies set the content t
   }
   const [add, bulk, select, history, remove] = calls;
   assert.equal(add.init.headers['content-type'], 'application/json');
-  assert.deepEqual(JSON.parse(add.init.body), { mmsi: '367162710', name: 'Lady D' });
-  assert.deepEqual(JSON.parse(bulk.init.body), { boats: [{ mmsi: '367162710' }] });
+  assert.deepEqual(JSON.parse(add.init.body), {
+    mmsi: '367162710',
+    name: 'Lady D',
+  });
+  assert.deepEqual(JSON.parse(bulk.init.body), {
+    boats: [{ mmsi: '367162710' }],
+  });
   assert.deepEqual(JSON.parse(select.init.body), { mmsi: ['369112000'] });
   assert.deepEqual(JSON.parse(history.init.body), { mmsi: ['369112000'] });
   assert.equal(remove.init.body, undefined);
@@ -168,8 +183,18 @@ test('a reply that is not an object is "bad-reply"', async () => {
 test('a malformed MMSI is refused before any request is made', async () => {
   const { impl, calls } = fakeFetch();
   const client = createBoatsClient({ fetchImpl: impl });
-  for (const mmsi of ['../list', '36911200', '3691120000', '', null, 369112000]) {
-    await assert.rejects(client.remove(mmsi), (error) => error.code === 'bad-request');
+  for (const mmsi of [
+    '../list',
+    '36911200',
+    '3691120000',
+    '',
+    null,
+    369112000,
+  ]) {
+    await assert.rejects(
+      client.remove(mmsi),
+      (error) => error.code === 'bad-request',
+    );
   }
   assert.equal(calls.length, 0);
 });

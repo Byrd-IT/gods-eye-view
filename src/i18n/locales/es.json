@@ -5550,5 +5550,7 @@
   "CABLE · {name}": "CABLE SUBMARINO · {name}",
   "LANDING POINT · {name}": "PUNTO DE AMARRE · {name}",
   "{network}: cached copy unavailable": "{network}: copia en caché no disponible",
-  "Our air quality copy is unavailable": "Nuestra copia de la calidad del aire no está disponible"
+  "Our air quality copy is unavailable": "Nuestra copia de la calidad del aire no está disponible",
+  "BOAT HISTORY": "HISTORIAL DE BARCOS",
+  "Boat History": "Historial de barcos"
 }

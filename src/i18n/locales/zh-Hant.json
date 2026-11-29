@@ -5314,5 +5314,7 @@
   "CABLE · {name}": "海纜 · {name}",
   "LANDING POINT · {name}": "登陸點 · {name}",
   "{network}: cached copy unavailable": "{network}：緩存副本不可用",
-  "Our air quality copy is unavailable": "我們的空氣質量副本不可用"
+  "Our air quality copy is unavailable": "我們的空氣質量副本不可用",
+  "BOAT HISTORY": "船隻歷史",
+  "Boat History": "船隻歷史"
 }

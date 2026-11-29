@@ -167,10 +167,13 @@ export function parseCountAnswer(json) {
 export function parseLocation(value) {
   if (value === null || value === undefined) return null;
   if (typeof value === 'string') {
-    const wkt = /^\s*POINT\s*\(\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*\)\s*$/i;
+    const wkt =
+      /^\s*POINT\s*\(\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*\)\s*$/i;
     const point = wkt.exec(value);
     if (point) return makePoint(Number(point[2]), Number(point[1]));
-    const pair = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/.exec(value);
+    const pair = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/.exec(
+      value,
+    );
     if (pair) return makePoint(Number(pair[1]), Number(pair[2]));
     return null;
   }
@@ -242,11 +245,27 @@ export function parseDirectoryQuery(params) {
     ? text('sort')
     : 'name';
   const dir = params.get('dir') === 'desc' ? 'desc' : 'asc';
-  const asked = Number(params.get('limit'));
+  const askedLimit = params.get('limit');
+  const asked =
+    askedLimit === null || askedLimit.trim() === ''
+      ? Number.NaN
+      : Number(askedLimit);
   const limit = Number.isFinite(asked)
     ? Math.min(DIRECTORY_LIMIT_MAX, Math.max(1, Math.trunc(asked)))
     : DIRECTORY_LIMIT_DEFAULT;
-  return { q, type, flag, lenMin, lenMax, seenSinceMs, reports, area, sort, dir, limit };
+  return {
+    q,
+    type,
+    flag,
+    lenMin,
+    lenMax,
+    seenSinceMs,
+    reports,
+    area,
+    sort,
+    dir,
+    limit,
+  };
 }
 
 function length(raw) {
@@ -257,7 +276,9 @@ function length(raw) {
 
 function seenSince(raw) {
   if (!raw) return null;
-  const ms = DATE.test(raw) ? Date.parse(`${raw}T00:00:00.000Z`) : Date.parse(raw);
+  const ms = DATE.test(raw)
+    ? Date.parse(`${raw}T00:00:00.000Z`)
+    : Date.parse(raw);
   return Number.isFinite(ms) ? ms : null;
 }
 
@@ -281,7 +302,9 @@ export function directoryBody(query) {
         should: [
           { prefix: { name: { value: query.q, case_insensitive: true } } },
           {
-            prefix: { 'names.name': { value: query.q, case_insensitive: true } },
+            prefix: {
+              'names.name': { value: query.q, case_insensitive: true },
+            },
           },
           { term: { call_sign: { value: query.q, case_insensitive: true } } },
           { prefix: { mmsi: query.q } },

@@ -158,9 +158,7 @@ export function createBoatsClient({ fetchImpl = globalThis.fetch } = {}) {
       });
       return {
         boats: Array.isArray(json.boats) ? json.boats.map(boatRow) : [],
-        selected: Array.isArray(json.selected)
-          ? json.selected.map(String)
-          : [],
+        selected: Array.isArray(json.selected) ? json.selected.map(String) : [],
         removed: Array.isArray(json.removed) ? json.removed.map(boatRow) : [],
       };
     },

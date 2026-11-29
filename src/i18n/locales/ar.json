@@ -5904,5 +5904,7 @@
   "CABLE · {name}": "كابل · {name}",
   "LANDING POINT · {name}": "نقطة إنزال · {name}",
   "{network}: cached copy unavailable": "{network}: النسخة المخزَّنة غير متوفرة",
-  "Our air quality copy is unavailable": "نسخة جودة الهواء الخاصة بنا غير متوفرة"
+  "Our air quality copy is unavailable": "نسخة جودة الهواء الخاصة بنا غير متوفرة",
+  "BOAT HISTORY": "سجل القوارب",
+  "Boat History": "سجل القوارب"
 }

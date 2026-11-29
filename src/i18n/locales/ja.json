@@ -5314,5 +5314,7 @@
   "CABLE · {name}": "ケーブル · {name}",
   "LANDING POINT · {name}": "陸揚げ地点 · {name}",
   "{network}: cached copy unavailable": "{network}: キャッシュされたコピーを利用できません",
-  "Our air quality copy is unavailable": "当方の大気質コピーを利用できません"
+  "Our air quality copy is unavailable": "当方の大気質コピーを利用できません",
+  "BOAT HISTORY": "船舶履歴",
+  "Boat History": "船舶履歴"
 }

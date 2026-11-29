@@ -5432,5 +5432,7 @@
   "CABLE · {name}": "KABEL · {name}",
   "LANDING POINT · {name}": "ANLANDEPUNKT · {name}",
   "{network}: cached copy unavailable": "{network}: Kopie im Zwischenspeicher nicht verfügbar",
-  "Our air quality copy is unavailable": "Unsere Luftqualitätskopie ist nicht verfügbar"
+  "Our air quality copy is unavailable": "Unsere Luftqualitätskopie ist nicht verfügbar",
+  "BOAT HISTORY": "SCHIFFSHISTORIE",
+  "Boat History": "Schiffshistorie"
 }

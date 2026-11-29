@@ -29,9 +29,13 @@ function setup({ me, search, facets, add, addMany, viewRect } = {}) {
   const document = window.document;
   document.body.innerHTML = '<button id="opener">Find boats</button>';
   const opener = document.getElementById('opener');
+  // Focus the opener the way a click would, then watch the return of focus.
+  opener.focus();
+  const restore = opener.focus.bind(opener);
   let focused = 0;
   opener.focus = () => {
     focused += 1;
+    restore();
   };
   const calls = [];
   const client = {
@@ -78,7 +82,9 @@ function setup({ me, search, facets, add, addMany, viewRect } = {}) {
   });
   const fire = (node, type, init) => {
     const Ctor =
-      type === 'keydown' ? window.KeyboardEvent ?? window.Event : window.Event;
+      type === 'keydown'
+        ? (window.KeyboardEvent ?? window.Event)
+        : window.Event;
     node.dispatchEvent(new Ctor(type, init));
   };
   return {
@@ -103,7 +109,9 @@ test('a ready directory lists the row columns and an Add button per row', async 
     document.querySelectorAll('thead th').length,
     RESULT_COLUMNS.length + 2,
   );
-  const heads = [...document.querySelectorAll('thead th')].map((th) => th.textContent);
+  const heads = [...document.querySelectorAll('thead th')].map(
+    (th) => th.textContent,
+  );
   assert.deepEqual(heads.slice(1, -1), [...RESULT_COLUMNS]);
   const [row] = rows();
   assert.ok(row, 'one result row');
@@ -124,7 +132,10 @@ test('a ready directory lists the row columns and an Add button per row', async 
   );
   assert.equal(added.length, 1);
   assert.equal(added[0].mmsi, '369112000');
-  assert.equal(row.querySelector('[data-bh-add="369112000"]').textContent, 'Added');
+  assert.equal(
+    row.querySelector('[data-bh-add="369112000"]').textContent,
+    'Added',
+  );
 });
 
 test('Add ticked adds every ticked row through the bulk call', async () => {
@@ -273,7 +284,7 @@ test('the Close button closes the pop-up too', async () => {
 test('a failed search is named by its code, never by the reply text', async () => {
   const { document } = setup({
     search: async () => {
-      const error = new Error('es_403 index gev-history-vessel-directory denied');
+      const error = new Error('es_403 index gev-vessel-directory denied');
       error.code = 'unreadable';
       throw error;
     },
@@ -281,5 +292,16 @@ test('a failed search is named by its code, never by the reply text', async () =
   await wait();
   const note = document.querySelector('.gev-bh-finder-note').textContent;
   assert.match(note, /Search failed \(unreadable\)/);
-  assert.equal(note.includes('gev-history-vessel-directory'), false);
+  assert.equal(note.includes('gev-vessel-directory'), false);
+});
+
+test('the directory lines are the design’s own words', () => {
+  assert.deepEqual(
+    { ...DIRECTORY_LINES },
+    {
+      loading: 'Boat directory still loading — add a boat by its 9-digit MMSI',
+      unreadable: 'Boat directory is not readable yet',
+      off: 'Boat history is not configured on this server',
+    },
+  );
 });

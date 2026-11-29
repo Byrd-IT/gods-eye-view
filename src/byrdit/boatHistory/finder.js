@@ -16,10 +16,8 @@ export const SEARCH_DELAY_MS = 300;
 
 /** What the pop-up says when the directory is not usable. */
 export const DIRECTORY_LINES = Object.freeze({
-  loading:
-    'Boat directory still loading — you can still add a boat by its 9-digit MMSI',
-  unreadable:
-    'Boat directory is not readable yet — add a boat by its 9-digit MMSI',
+  loading: 'Boat directory still loading — add a boat by its 9-digit MMSI',
+  unreadable: 'Boat directory is not readable yet',
   off: 'Boat history is not configured on this server',
 });
 
@@ -186,13 +184,19 @@ export function openBoatFinder({
     doc,
     controls,
     'Type',
-    el(doc, 'select', null, { cls: 'gev-bh-input', attrs: { 'data-bh-type': '' } }),
+    el(doc, 'select', null, {
+      cls: 'gev-bh-input',
+      attrs: { 'data-bh-type': '' },
+    }),
   );
   const flagSelect = field(
     doc,
     controls,
     'Flag',
-    el(doc, 'select', null, { cls: 'gev-bh-input', attrs: { 'data-bh-flag': '' } }),
+    el(doc, 'select', null, {
+      cls: 'gev-bh-input',
+      attrs: { 'data-bh-flag': '' },
+    }),
   );
   const lenMin = field(
     doc,
@@ -225,7 +229,10 @@ export function openBoatFinder({
     doc,
     controls,
     'Area',
-    el(doc, 'select', null, { cls: 'gev-bh-input', attrs: { 'data-bh-area': '' } }),
+    el(doc, 'select', null, {
+      cls: 'gev-bh-input',
+      attrs: { 'data-bh-area': '' },
+    }),
   );
   for (const choice of AREA_CHOICES) {
     el(doc, 'option', areaSelect, {
@@ -242,7 +249,10 @@ export function openBoatFinder({
     doc,
     controls,
     'Sort',
-    el(doc, 'select', null, { cls: 'gev-bh-input', attrs: { 'data-bh-sort': '' } }),
+    el(doc, 'select', null, {
+      cls: 'gev-bh-input',
+      attrs: { 'data-bh-sort': '' },
+    }),
   );
   for (const choice of SORT_CHOICES) {
     el(doc, 'option', sortSelect, {
@@ -254,7 +264,10 @@ export function openBoatFinder({
     doc,
     controls,
     'Direction',
-    el(doc, 'select', null, { cls: 'gev-bh-input', attrs: { 'data-bh-dir': '' } }),
+    el(doc, 'select', null, {
+      cls: 'gev-bh-input',
+      attrs: { 'data-bh-dir': '' },
+    }),
   );
   for (const choice of DIRECTION_CHOICES) {
     el(doc, 'option', dirSelect, {
@@ -262,8 +275,12 @@ export function openBoatFinder({
       attrs: { value: choice.id },
     });
   }
-  typeSelect.append(el(doc, 'option', null, { text: 'Any type', attrs: { value: '' } }));
-  flagSelect.append(el(doc, 'option', null, { text: 'Any flag', attrs: { value: '' } }));
+  typeSelect.append(
+    el(doc, 'option', null, { text: 'Any type', attrs: { value: '' } }),
+  );
+  flagSelect.append(
+    el(doc, 'option', null, { text: 'Any flag', attrs: { value: '' } }),
+  );
 
   const actions = el(doc, 'div', dialog, { cls: 'gev-bh-finder-actions' });
   const addTicked = el(doc, 'button', actions, {
@@ -315,7 +332,11 @@ export function openBoatFinder({
     let fallback = '';
     if (area === 'view') {
       const rect = typeof viewRect === 'function' ? viewRect() : null;
-      if (Array.isArray(rect) && rect.length === 4 && rect.every(Number.isFinite)) {
+      if (
+        Array.isArray(rect) &&
+        rect.length === 4 &&
+        rect.every(Number.isFinite)
+      ) {
         bbox = rect;
       } else {
         fallback = 'Map view unknown — using the Gulf';
@@ -329,7 +350,7 @@ export function openBoatFinder({
         lenMin: lenMin.value || undefined,
         lenMax: lenMax.value || undefined,
         seenSince: seenSince.value || undefined,
-        area: fallback ? 'gulf' : area === 'any' ? undefined : area,
+        area: fallback ? 'gulf' : area,
         bbox,
         reports: reportsCheck.checked ? 1 : undefined,
         sort: sortSelect.value || 'name',
@@ -456,7 +477,9 @@ export function openBoatFinder({
         : '';
       setNote(
         `Added ${accepted.length} boat${accepted.length === 1 ? '' : 's'}${
-          answer.existed.length ? ` (${answer.existed.length} already there)` : ''
+          answer.existed.length
+            ? ` (${answer.existed.length} already there)`
+            : ''
         }${refused}`,
       );
       return answer;
@@ -557,7 +580,14 @@ export function openBoatFinder({
   addTicked.addEventListener('click', () => void addTickedBoats());
   manualAdd.addEventListener('click', () => void addManual());
   queryInput.addEventListener('input', () => scheduleSearch());
-  for (const select of [typeSelect, flagSelect, areaSelect, sortSelect, dirSelect, reportsCheck]) {
+  for (const select of [
+    typeSelect,
+    flagSelect,
+    areaSelect,
+    sortSelect,
+    dirSelect,
+    reportsCheck,
+  ]) {
     select.addEventListener('change', () => void search());
   }
   seenSince.addEventListener('change', () => void search());

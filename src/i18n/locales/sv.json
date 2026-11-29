@@ -5432,5 +5432,7 @@
   "CABLE · {name}": "KABEL · {name}",
   "LANDING POINT · {name}": "LANDNINGSPUNKT · {name}",
   "{network}: cached copy unavailable": "{network}: cachad kopia är inte tillgänglig",
-  "Our air quality copy is unavailable": "Vår kopia av luftkvaliteten är inte tillgänglig"
+  "Our air quality copy is unavailable": "Vår kopia av luftkvaliteten är inte tillgänglig",
+  "BOAT HISTORY": "BÅTHISTORIK",
+  "Boat History": "Båthistorik"
 }

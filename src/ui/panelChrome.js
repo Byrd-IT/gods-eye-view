@@ -43,6 +43,7 @@ const COCKPIT_ENTRY_COLLAPSE_PANEL_IDS = Object.freeze([
   'solunar-panel',
   'sky-view-panel',
   'drone-plan-panel',
+  'boat-history-panel',
   'scene-panel',
   'utilities-panel',
   'pp-toggles',

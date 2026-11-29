@@ -83,7 +83,8 @@ export function defaultRoot(env = process.env) {
  * @returns {string|null}
  */
 export function cleanMmsi(raw) {
-  const text = typeof raw === 'number' && Number.isInteger(raw) ? String(raw) : raw;
+  const text =
+    typeof raw === 'number' && Number.isInteger(raw) ? String(raw) : raw;
   return typeof text === 'string' && MMSI.test(text) ? text : null;
 }
 
@@ -163,7 +164,10 @@ function readJsonOrNull(file) {
 /**
  * @param {{ root?: string, now?: () => number }} [options]
  */
-export function createStore({ root = defaultRoot(), now = () => Date.now() } = {}) {
+export function createStore({
+  root = defaultRoot(),
+  now = () => Date.now(),
+} = {}) {
   const listFile = path.join(root, LIST_FILE);
   const selections = path.join(root, SELECTION_DIR);
 
@@ -232,7 +236,10 @@ export function createStore({ root = defaultRoot(), now = () => Date.now() } = {
       const value = cleanMmsi(entry);
       if (value && !mmsi.includes(value)) mmsi.push(value);
     }
-    return { mmsi, updatedAt: typeof data?.updatedAt === 'string' ? data.updatedAt : null };
+    return {
+      mmsi,
+      updatedAt: typeof data?.updatedAt === 'string' ? data.updatedAt : null,
+    };
   }
 
   function writeSelection(user, mmsi) {
@@ -389,4 +396,3 @@ export function createStore({ root = defaultRoot(), now = () => Date.now() } = {
     read: readList,
   };
 }
-
