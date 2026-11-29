@@ -333,9 +333,9 @@ body.scene-playback-mode .gev-capture-popover {
     min-height: 0;
   }
 
-  /* The sheet rides above the tab bar (z 170) and the map eye just above it
-     (#clean-view-eye, bottom: tab space + 12 px, 44 px tall), so neither
-     covers Send / Cancel. */
+  /* The sheet rides above the tab bar (z 170), so it does not cover Send /
+     Cancel. (The map eye now defaults to the right edge near the top,
+     cleanView.css; the 64 px gap is kept so the sheet does not move.) */
   body.mobile-shell .gev-capture-popover.is-sheet {
     inset-block-end: calc(var(--mobile-tab-space, 58px) + 64px);
     max-height: calc(100vh - var(--mobile-tab-space, 58px) - 64px - 16px);

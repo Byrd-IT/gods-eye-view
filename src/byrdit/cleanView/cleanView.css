@@ -21,6 +21,22 @@ body.ui-clean-view
   transition-property: none !important;
 }
 
+/* The map eye can be dragged anywhere (eyePlacement.js, card t_71d008a7):
+   the press must reach it as pointer events, not as a page pan, zoom or
+   text selection, and a touch long-press (the reset) shows no callout.
+   A dragged eye carries inline left/top, which beat every rule below. */
+#clean-view-eye {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#clean-view-eye[data-dragging='true'] {
+  cursor: grabbing;
+  opacity: 1;
+}
+
 /* Sky view has its own Clear view eye; the map's eye steps aside. */
 body.gev-sky-active #clean-view-eye {
   display: none !important;
@@ -51,18 +67,36 @@ body.gev-sky-active #clean-view-eye {
 }
 
 /* Phone shell (upstream mobileShell.js, body.mobile-shell, <= 720 px): the
-   bottom tab bar (#mobile-tab-bar, z 170, --mobile-tab-space tall) owns the
-   bottom edge, and the last tab (More) sits exactly where the eye does, so
-   the eye rides just above the bar. It stays at that height in clean view
-   too (the bar is hidden there) so the eye never jumps when it toggles. An
-   open sheet (z 155-160) and its backdrop cover the eye, so a tap outside the
-   sheet closes it and no sheet control sits under the eye. */
+   bottom tab bar (#mobile-tab-bar) owns the bottom edge and the search dock
+   (#command-dock: voice, search, AI chat) sits right above it, so a bottom
+   corner eye lands on the dock's chat button. The default spot is the right
+   edge below the top row (#corner-actions at 60-92 px, the Stories button
+   at 100-136 px) and above the location bar: measured clear on 360x640 to
+   430x932 (card t_71d008a7). It stays there in clean view too, so the eye
+   never jumps when it toggles. An open sheet (z 155-160) and its backdrop
+   cover the eye, so a tap outside the sheet closes it and no sheet control
+   sits under the eye. */
 @media (max-width: 720px) and (min-height: 521px) {
   body.mobile-shell #clean-view-eye {
-    bottom: calc(var(--mobile-tab-space) + 12px);
+    top: calc(env(safe-area-inset-top, 0px) + 150px);
+    bottom: auto;
   }
 
   body.mobile-shell[data-mobile-sheet] #clean-view-eye {
     z-index: 150;
+  }
+}
+
+/* Phone shell on its side (667x375): the top-right corner holds the corner
+   row and the Stories button and the right edge below them holds the nav
+   control, the dock and the search button, so the eye takes the left edge
+   under the top-left Back to live button (10-49 px) and above the city
+   chips (140 px) (card t_71d008a7). */
+@media (max-width: 720px) and (max-height: 520px) {
+  body.mobile-shell #clean-view-eye {
+    top: calc(env(safe-area-inset-top, 0px) + 62px);
+    bottom: auto;
+    right: auto;
+    left: max(12px, calc(env(safe-area-inset-left, 0px) + 8px));
   }
 }

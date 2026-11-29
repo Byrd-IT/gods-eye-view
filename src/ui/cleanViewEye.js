@@ -1,4 +1,5 @@
 import { msg, t } from '../i18n/index.js';
+import { bindEyePlacement } from '../byrdit/cleanView/eyePlacement.js';
 
 /** Quiet time before the eye fades while clean view is on. */
 export const CLEAN_VIEW_EYE_IDLE_MS = 3000;
@@ -24,6 +25,8 @@ const LABELS = Object.freeze({
  * @param {object} options
  * @param {HTMLElement} [options.button] The eye button.
  * @param {Document} [options.documentRef] Input event target.
+ * @param {Window|null} [options.windowRef] Byrd-IT: the window the eye is
+ *   dragged in (eyePlacement.js); defaults to documentRef.defaultView.
  * @param {number} [options.idleMs] Quiet time before fading.
  * @param {{setTimeout: Function, clearTimeout: Function}} [options.timers]
  * @returns {{sync(enabled: boolean): void, destroy(): void}}
@@ -33,8 +36,12 @@ export function bindCleanViewEye({
   documentRef,
   idleMs = CLEAN_VIEW_EYE_IDLE_MS,
   timers = globalThis,
+  windowRef = documentRef?.defaultView ?? null,
 } = {}) {
   if (!button || !documentRef) return { sync() {}, destroy() {} };
+  // Byrd-IT (card t_71d008a7): the eye can be dragged off whatever it
+  // covers; a plain click still toggles clean view.
+  const placement = bindEyePlacement({ button, windowRef, timers });
   let enabled = false;
   let destroyed = false;
   let timer = null;
@@ -75,6 +82,7 @@ export function bindCleanViewEye({
       if (destroyed) return;
       destroyed = true;
       cancel();
+      placement.destroy();
       for (const type of WAKE_EVENTS)
         documentRef.removeEventListener(type, wake, listenerOptions);
       button.removeAttribute('data-idle');

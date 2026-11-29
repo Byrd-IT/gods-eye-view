@@ -114,7 +114,7 @@ test('phones: the upstream corner row steps to the bottom-left, clear of both ey
   );
 });
 
-test('phone shell: both eyes ride above the upstream tab bar, never on its More tab', () => {
+test('phone shell: the Sky eye rides above the tab bar; the map eye sits off the search dock', () => {
   const mobile = fs.readFileSync(
     path.join(ROOT, 'src/ui/styles/mobile-shell.css'),
     'utf8',
@@ -141,7 +141,11 @@ test('phone shell: both eyes ride above the upstream tab bar, never on its More 
     return rest.slice(from, rest.indexOf('}', from));
   };
   const bottom = /bottom: calc\(var\(--mobile-tab-space\) \+ 12px\)/;
-  assert.match(shellRule(own, 'body.mobile-shell #clean-view-eye'), bottom);
+  // Card t_71d008a7: above the bar the map eye covered the dock's AI chat
+  // button (search row), so it now defaults to the right edge near the top.
+  const eye = shellRule(own, 'body.mobile-shell #clean-view-eye');
+  assert.match(eye, /top: calc\(env\(safe-area-inset-top, 0px\) \+ 150px\)/);
+  assert.match(eye, /bottom: auto/);
   assert.match(shellRule(sky, 'body.mobile-shell .gev-sky-clear-btn'), bottom);
   // an open sheet (z 155-160) and its backdrop cover the map eye
   const sheet = shellRule(
