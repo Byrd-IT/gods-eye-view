@@ -17,6 +17,7 @@ import { surfacePlugins } from '../byrdit/surfaces/api.js';
 import { coveragePlugins } from '../byrdit/coverage/api.js';
 import { splatAreasPlugins } from '../byrdit/splatAreas/api.js';
 import { viewCapturePlugins } from '../byrdit/viewCapture/api.js';
+import { boatsPlugins } from '../byrdit/boats/api.js';
 import { unwatchedRuntimeDirsPlugin } from './unwatched-cache.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -55,6 +56,7 @@ export function standaloneConfig(
       ...coveragePlugins(),
       ...splatAreasPlugins(),
       ...viewCapturePlugins(),
+      ...boatsPlugins(),
       ...historyPlugins(),
       ...basemapPlugins(),
       ...waybackPlugins(),

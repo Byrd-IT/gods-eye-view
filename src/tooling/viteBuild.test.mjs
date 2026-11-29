@@ -158,11 +158,12 @@ test('root config retains existing named exports and standalone provider order',
   // order the fork added them, still before any provider.
   assert.equal(names[7], 'byrdit-splat-areas');
   assert.equal(names[8], 'byrdit-view-capture');
+  assert.equal(names[9], 'byrdit-boats');
   // Shared runtime config for the GEV_BASEMAP / GEV_BYRDIT_WAYBACK flag metas
   // (preview-only html middleware; nothing registers when this test env runs).
-  assert.equal(names[9], 'byrdit-feature-flags');
+  assert.equal(names[10], 'byrdit-feature-flags');
   const standaloneProviders = config.plugins
-    .slice(10, -8)
+    .slice(11, -8)
     .map((plugin) => plugin.name);
   assert.equal(
     standaloneProviders.filter((name) => name === 'gemini-live-proxy').length,
