@@ -97,12 +97,22 @@ function vectorLayers(raw) {
 const num = (v, lo, hi) =>
   typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : null;
 
+/** A build time the publisher wrote: ISO 8601 date-time with an offset (or Z). */
+const FINISHED_AT =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2}|Z)$/;
+const finishedAt = (v) =>
+  typeof v === 'string' && FINISHED_AT.test(v) && Number.isFinite(Date.parse(v))
+    ? v
+    : null;
+
 /**
  * The 3D build facts the browser needs, from an overlay-3d manifest entry.
  * ground_m is the median bare-ground height (ODM DTM, or the explicit value
  * published with a splat) in the model's own heights; the canopy cut is
  * measured from it. `splat` marks a Gaussian-splat tileset, whose row hides
- * the canopy and opacity controls. Null = entry unusable.
+ * the canopy and opacity controls; a splat also carries its build time
+ * (`finishedAt`, so the panel can list the newest build first) and the
+ * publisher's `test` flag when the build was a test. Null = entry unusable.
  */
 function tileset3d(raw) {
   // The publisher writes the facts flat, next to the layer's other fields;
@@ -123,6 +133,8 @@ function tileset3d(raw) {
   // Accept both the top-level flag the publisher writes and a nested
   // model.splat, so a manifest shaped either way keeps the fact.
   const splat = raw?.splat === true || model.splat === true;
+  // Sort-only facts: a malformed or unparsable time is dropped, never guessed.
+  const finished = splat ? finishedAt(raw?.finished_at) : null;
   return {
     groundM,
     heightOffsetM: offset ?? 0,
@@ -134,6 +146,8 @@ function tileset3d(raw) {
           ? def
           : null,
     ...(splat ? { splat: true } : {}),
+    ...(finished ? { finishedAt: finished } : {}),
+    ...(splat && raw?.test === true ? { test: true } : {}),
   };
 }
 

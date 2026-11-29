@@ -26,6 +26,14 @@ function bounds(value) {
 const finite = (v, lo, hi) =>
   typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 
+/** A splat build time the proxy passed through: ISO 8601 with an offset (or Z). */
+const FINISHED_AT =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2}|Z)$/;
+const finishedAt = (v) =>
+  typeof v === 'string' && FINISHED_AT.test(v) && Number.isFinite(Date.parse(v))
+    ? v
+    : null;
+
 /** The `model` block of a 3D layer (composed by overlaysProxy.js). */
 function normalizeModel(raw) {
   if (!finite(raw?.groundM, -500, 9000)) return null;
@@ -38,6 +46,8 @@ function normalizeModel(raw) {
   const def = options.includes(raw.canopyDefaultFt)
     ? raw.canopyDefaultFt
     : null;
+  const splat = raw.splat === true;
+  const finished = splat ? finishedAt(raw.finishedAt) : null;
   return {
     groundM: raw.groundM,
     heightOffsetM: finite(raw.heightOffsetM, -300, 300) ? raw.heightOffsetM : 0,
@@ -45,7 +55,12 @@ function normalizeModel(raw) {
     canopyDefaultFt: def,
     // A splat has no canopy cut or per-tile opacity; only a literal true
     // survives, so a tampered block cannot switch the controls off by accident.
-    ...(raw.splat === true ? { splat: true } : {}),
+    ...(splat ? { splat: true } : {}),
+    // Splat-only: the build time the panel sorts by, and the publisher's test
+    // flag. Both are drop-if-odd, so a tampered block cannot reorder or relabel
+    // a layer.
+    ...(finished ? { finishedAt: finished } : {}),
+    ...(splat && raw.test === true ? { test: true } : {}),
   };
 }
 

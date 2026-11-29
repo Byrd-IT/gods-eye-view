@@ -69,6 +69,7 @@ ID_RE = re.compile(r"^odm-[a-z0-9][a-z0-9-]{0,26}$")
 RELAY_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 NAME_RE = re.compile(r"^[A-Za-z0-9 /&+().,'-]{1,80}$")
 CREDIT_RE = NAME_RE
+FINISHED_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}([+-]\d{2}:\d{2}|Z)$")
 SRC_RE = re.compile(r"^(?:(?P<host>[A-Za-z0-9._-]+):)?(?P<path>/[A-Za-z0-9._/-]+)$")
 BUILD_RE = re.compile(r"^[0-9a-f][0-9a-f-]{7,39}$")
 # Host names that may appear in logs, errors and the manifest. Anything else
@@ -314,6 +315,9 @@ def check_args(args) -> None:
         raise Fail("--credit has characters the GEV manifest check refuses")
     if args.canopy_default_ft not in ("none", "90", "120"):
         raise Fail("--canopy-default-ft must be none, 90 or 120")
+    finished_at = getattr(args, "finished_at", None)
+    if finished_at is not None and not FINISHED_RE.fullmatch(finished_at):
+        raise Fail("--finished-at must be an ISO timestamp like 2026-11-29T02:27:46-06:00")
     source = getattr(args, "source", None)
     splat = getattr(args, "splat", None)
     phone_splat = getattr(args, "phone_splat", None)
@@ -586,6 +590,8 @@ def main(argv=None) -> int:
     ap.add_argument("--height-offset-m", type=finite(-300, 300), default=0.0, help="manual lift on top of the automatic terrain alignment (m, within 300)")
     ap.add_argument("--max-gb", type=finite(0.001, 1000), default=3.0, help="refuse bigger models unless --allow-large")
     ap.add_argument("--allow-large", action="store_true", help="owner has approved a model above --max-gb")
+    ap.add_argument("--finished-at", default=None, help="ISO time the build finished; recorded in the manifest entry")
+    ap.add_argument("--test", action="store_true", help="mark the layer as a test build (entry 'test': true)")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args(argv)
 
@@ -663,6 +669,13 @@ def main(argv=None) -> int:
             # the flag is what tells it to.
             **({"splat": True} if is_splat else {}),
         }
+        # Only when the caller knows them: without these two flags the entry is
+        # byte-identical to what this publisher wrote before they existed.
+        if args.finished_at:
+            entry["finished_at"] = args.finished_at
+        if args.test:
+            entry["test"] = True
+
         if phone:
             entry["phone_archive"] = f"odm3d/{args.id}-phone"
             entry["phone_bytes"] = phone_size

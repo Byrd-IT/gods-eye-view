@@ -160,6 +160,75 @@ test('splat dry run: explicit ground, no ODM Y-up correction, unchanged entry sc
   }
 });
 
+/** The args of a splat dry run: the cheapest path that prints a manifest entry. */
+const splatArgs = (dir) => [
+  '--splat',
+  dir,
+  '--ground-m',
+  '112',
+  '--id',
+  'odm-3d-splat001',
+  '--name',
+  'Byrd Ranch splat',
+  '--dry-run',
+];
+
+test('splat dry run: --finished-at and --test add only their own keys', () => {
+  const dir = tmp();
+  try {
+    writeSplat(dir);
+    const plain = run(splatArgs(dir));
+    assert.equal(plain.rc, 0, plain.text);
+    const plainEntry = entryOf(plain.text);
+    assert.equal('finished_at' in plainEntry, false, 'no flag, no key');
+    assert.equal('test' in plainEntry, false, 'no flag, no key');
+
+    const both = run([
+      ...splatArgs(dir),
+      '--finished-at',
+      '2026-11-29T02:27:46-06:00',
+      '--test',
+    ]);
+    assert.equal(both.rc, 0, both.text);
+    const entry = entryOf(both.text);
+    assert.equal(entry.finished_at, '2026-11-29T02:27:46-06:00');
+    assert.equal(entry.test, true);
+    // The flags add facts; they change nothing else in the entry.
+    const unflagged = ({ finished_at: _f, test: _t, ...rest }) => rest;
+    assert.deepEqual(unflagged(entry), unflagged(plainEntry));
+
+    // --test alone: no invented build time.
+    const onlyTest = run([...splatArgs(dir), '--test']);
+    assert.equal(onlyTest.rc, 0, onlyTest.text);
+    const testEntry = entryOf(onlyTest.text);
+    assert.equal(testEntry.test, true);
+    assert.equal('finished_at' in testEntry, false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('splat: --finished-at refuses anything but an ISO timestamp with an offset', () => {
+  for (const bad of [
+    '2026-11-29 02:27:46', // space, not ISO
+    '2026-11-29T02:27:46', // no offset: the panel cannot order local times
+    'yesterday',
+    '',
+  ]) {
+    const { rc, text } = run([
+      ...splatArgs('/nonexistent/splat/tileset'),
+      '--finished-at',
+      bad,
+    ]);
+    assert.equal(rc, 2, text);
+    assert.match(
+      text,
+      /--finished-at must be an ISO timestamp like 2026-11-29T02:27:46-06:00/,
+    );
+    assert.doesNotMatch(text, /command failed/);
+  }
+});
+
 test('splat: --ground-m is required before any source is read', () => {
   const { rc, text } = run([
     '--splat',

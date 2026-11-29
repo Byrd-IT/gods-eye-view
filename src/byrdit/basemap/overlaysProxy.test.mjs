@@ -172,6 +172,62 @@ test('composeOverlays: bad entries dropped; nothing usable = unavailable', () =>
   assert.deepEqual(composeOverlays(null).browser, { available: false });
 });
 
+/** A published Gaussian splat, as the M2 sync now writes it. */
+const SPLAT_3D = {
+  id: 'odm-sp-0a1b2c3d',
+  name: 'Splat (test) Byrd Ranch north',
+  kind: 'overlay-3d',
+  format: '3dtiles',
+  archive: 'odm3d/odm-sp-0a1b2c3d',
+  bounds: [-95.1545, 32.6896, -95.1511, 32.6918],
+  ground_m: 112,
+  status: 'live-data',
+  splat: true,
+  finished_at: '2026-11-29T02:27:46-06:00',
+  test: true,
+};
+
+const splatModel = (entry) =>
+  composeOverlays({ layers: [entry] }).browser.layers[0].model;
+
+test('composeOverlays: a splat carries its finish time and test flag; a mesh carries neither', () => {
+  const model = splatModel(SPLAT_3D);
+  assert.equal(model.splat, true);
+  assert.equal(model.finishedAt, '2026-11-29T02:27:46-06:00');
+  assert.equal(model.test, true);
+  // Same entry without the splat flag: a 3D mesh keeps its exact shape, and
+  // the two sort/label facts never reach a mesh model.
+  const mesh = splatModel({ ...SPLAT_3D, splat: undefined });
+  assert.equal(mesh.groundM, 112);
+  assert.equal('splat' in mesh, false);
+  assert.equal('finishedAt' in mesh, false);
+  assert.equal('test' in mesh, false);
+  // 'Z' is a valid offset too.
+  assert.equal(
+    splatModel({ ...SPLAT_3D, finished_at: '2026-11-29T08:27:46Z' }).finishedAt,
+    '2026-11-29T08:27:46Z',
+  );
+});
+
+test('composeOverlays: a malformed finish time or a non-literal test flag is dropped', () => {
+  for (const finished_at of [
+    '2026-11-29 02:27:46', // space, not ISO
+    '2026-11-29T02:27:46', // no offset: local time is not a build time
+    '2026-13-45T99:99:99-06:00', // right shape, no such instant
+    'yesterday',
+    1795940866000,
+    null,
+    undefined,
+  ]) {
+    const model = splatModel({ ...SPLAT_3D, finished_at });
+    assert.equal('finishedAt' in model, false, String(finished_at));
+  }
+  for (const flag of ['true', 1, {}, 'yes']) {
+    const model = splatModel({ ...SPLAT_3D, test: flag });
+    assert.equal('test' in model, false, String(flag));
+  }
+});
+
 test('resolveOverlayTile: strict routes, id and extension must match, edge port applied', () => {
   const { routes } = composeOverlays(OVERLAYS_PUBLISH);
   const settings = { hiresUrls: ['http://127.0.0.1:9999'] };

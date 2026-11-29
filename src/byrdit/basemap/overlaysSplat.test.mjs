@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { composeOverlays, resolveOdm3dFile } from './overlaysProxy.js';
 import { normalizeOverlays } from './overlaysConfig.js';
 import { createOverlaysPanel } from './overlaysPanel.js';
+import { stackOrder } from './overlays.js';
 
 /**
  * Gaussian-splat 3D layers: the manifest's `splat` fact survives the proxy
@@ -102,6 +103,207 @@ test('normalizeOverlays carries only a literal splat:true through the browser ho
       String(value),
     );
   }
+});
+
+test('normalizeOverlays: a splat keeps finishedAt and test; odd values are dropped', () => {
+  const served = composeOverlays({
+    layers: [
+      { ...SPLAT, finished_at: '2026-11-29T02:27:46-06:00', test: true },
+      ODM,
+    ],
+  }).browser;
+  const splat = normalizeOverlays(served).layers[0].model;
+  assert.equal(splat.finishedAt, '2026-11-29T02:27:46-06:00');
+  assert.equal(splat.test, true);
+  for (const finishedAt of ['2026-11-29T02:27:46', 'garbage', 7, null]) {
+    const raw = structuredClone(served);
+    raw.layers[0].model.finishedAt = finishedAt;
+    assert.equal(
+      'finishedAt' in normalizeOverlays(raw).layers[0].model,
+      false,
+      String(finishedAt),
+    );
+  }
+  for (const test of ['true', 1, {}, 'yes']) {
+    const raw = structuredClone(served);
+    raw.layers[0].model.test = test;
+    assert.equal(
+      'test' in normalizeOverlays(raw).layers[0].model,
+      false,
+      String(test),
+    );
+  }
+  // A mesh model never gains either: both facts are splat-only.
+  const meshRaw = structuredClone(served);
+  meshRaw.layers[1].model.finishedAt = '2026-11-29T02:27:46-06:00';
+  meshRaw.layers[1].model.test = true;
+  const mesh = normalizeOverlays(meshRaw).layers[1].model;
+  assert.equal('finishedAt' in mesh, false);
+  assert.equal('test' in mesh, false);
+});
+
+// ------------------------------------------------------------------- order
+
+/** A layer as normalizeOverlays emits it (what stackOrder receives). */
+const stackLayer = ({ id, kind, splat, finishedAt }) => ({
+  id,
+  name: id,
+  kind,
+  model:
+    kind === '3d'
+      ? {
+          groundM: 112,
+          heightOffsetM: 0,
+          canopyOptionsFt: [60, 90, 120],
+          canopyDefaultFt: null,
+          ...(splat ? { splat: true } : {}),
+          ...(finishedAt ? { finishedAt } : {}),
+        }
+      : undefined,
+});
+const idsOf = (overlays) => stackOrder(overlays).map((l) => l.id);
+const panelSplats = (overlays) =>
+  [...stackOrder(overlays)]
+    .reverse()
+    .filter((l) => l.model?.splat === true)
+    .map((l) => l.id);
+
+test('stackOrder: splats sort newest-last into their own slots; every other entry keeps its index', () => {
+  const mixed = {
+    layers: [
+      stackLayer({ id: 'raster-a', kind: 'raster' }),
+      stackLayer({
+        id: 'splat-old',
+        kind: '3d',
+        splat: true,
+        finishedAt: '2026-11-20T10:00:00-06:00',
+      }),
+      stackLayer({ id: 'mesh-b', kind: '3d' }),
+      stackLayer({
+        id: 'splat-new',
+        kind: '3d',
+        splat: true,
+        finishedAt: '2026-11-29T02:27:46-06:00',
+      }),
+      stackLayer({ id: 'splat-none', kind: '3d', splat: true }),
+      stackLayer({ id: 'vector-v', kind: 'vector' }),
+    ],
+  };
+  const stack = stackOrder(mixed);
+  // Bottom -> top: the splat slots (1, 3, 4) now hold no-time, old, new.
+  assert.deepEqual(
+    stack.map((l) => l.id),
+    ['raster-a', 'splat-none', 'mesh-b', 'splat-old', 'splat-new', 'vector-v'],
+  );
+  for (const i of [0, 2, 5]) assert.equal(stack[i], mixed.layers[i], `index ${i}`);
+  // The panel lists the top of the stack first: newest splat on top.
+  assert.deepEqual(panelSplats(mixed), [
+    'splat-new',
+    'splat-old',
+    'splat-none',
+  ]);
+});
+
+test('stackOrder: equal finish times keep manifest order (panel: later entry first)', () => {
+  // 02:27:46-06:00 and 08:27:46Z are the same instant.
+  const tie = {
+    layers: [
+      stackLayer({
+        id: 'splat-tie-a',
+        kind: '3d',
+        splat: true,
+        finishedAt: '2026-11-29T02:27:46-06:00',
+      }),
+      stackLayer({
+        id: 'splat-tie-b',
+        kind: '3d',
+        splat: true,
+        finishedAt: '2026-11-29T08:27:46Z',
+      }),
+      stackLayer({
+        id: 'splat-tie-c',
+        kind: '3d',
+        splat: true,
+        finishedAt: '2026-11-29T08:27:46Z',
+      }),
+    ],
+  };
+  assert.deepEqual(idsOf(tie), ['splat-tie-a', 'splat-tie-b', 'splat-tie-c']);
+  assert.deepEqual([...stackOrder(tie)].reverse().map((l) => l.id), [
+    'splat-tie-c',
+    'splat-tie-b',
+    'splat-tie-a',
+  ]);
+});
+
+test('stackOrder: an unusable finish time is the oldest; a mesh never moves', () => {
+  const unusable = {
+    layers: [
+      stackLayer({
+        id: 'splat-newer',
+        kind: '3d',
+        splat: true,
+        finishedAt: '2026-11-29T02:27:46-06:00',
+      }),
+      stackLayer({
+        id: 'splat-bad',
+        kind: '3d',
+        splat: true,
+        finishedAt: 'garbage',
+      }),
+    ],
+  };
+  assert.deepEqual(idsOf(unusable), ['splat-bad', 'splat-newer']);
+  // A mesh carrying a finish time is not a splat: it holds its slot.
+  const mesh = {
+    layers: [
+      stackLayer({
+        id: 'mesh-new',
+        kind: '3d',
+        finishedAt: '2026-11-30T00:00:00-06:00',
+      }),
+      stackLayer({
+        id: 'splat-mid',
+        kind: '3d',
+        splat: true,
+        finishedAt: '2026-11-20T00:00:00-06:00',
+      }),
+      stackLayer({
+        id: 'splat-late',
+        kind: '3d',
+        splat: true,
+        finishedAt: '2026-11-25T00:00:00-06:00',
+      }),
+    ],
+  };
+  assert.deepEqual(idsOf(mesh), ['mesh-new', 'splat-mid', 'splat-late']);
+});
+
+test('stackOrder: the newest splat is first in the panel through the real proxy hop', () => {
+  const manifest = {
+    layers: [
+      {
+        ...SPLAT,
+        id: 'odm-sp-00000001',
+        archive: 'odm3d/odm-sp-00000001',
+        finished_at: '2026-11-20T10:00:00-06:00',
+      },
+      {
+        ...SPLAT,
+        id: 'odm-sp-00000002',
+        archive: 'odm3d/odm-sp-00000002',
+        finished_at: '2026-11-29T02:27:46-06:00',
+        test: true,
+      },
+    ],
+  };
+  const overlays = normalizeOverlays(composeOverlays(manifest).browser);
+  assert.deepEqual(panelSplats(overlays), [
+    'odm-sp-00000002',
+    'odm-sp-00000001',
+  ]);
+  const newest = [...stackOrder(overlays)].reverse()[0];
+  assert.equal(newest.model.test, true);
 });
 
 // ------------------------------------------------------------------- panel

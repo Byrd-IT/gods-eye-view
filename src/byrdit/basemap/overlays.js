@@ -51,16 +51,44 @@ export function phoneLimitsForCount(count) {
 const CREDIT_ZOOM_SLACK = 2;
 
 /**
- * Raster first, then vector; manifest order inside each group. Newly enabled
- * layers are raised to the top of the imagery stack, so overlays sit above
- * every other imagery layer (by design: they are the user's explicit choice).
+ * Raster first, then vector; manifest order inside each group, except the
+ * Gaussian-splat 3D entries: they are sorted oldest build first among the
+ * slots they already hold (the manifest's finished_at), so the panel — which
+ * lists the top of the stack first — shows the newest build at the top. A
+ * splat with no valid finish time counts as the oldest, and equal times keep
+ * manifest order. Newly enabled layers are raised to the top of the imagery
+ * stack, so overlays sit above every other imagery layer (by design: they are
+ * the user's explicit choice).
  */
 export function stackOrder(overlays) {
   const layers = overlays?.layers ?? [];
-  return [
+  const order = [
     ...layers.filter((l) => l.kind !== 'vector'),
     ...layers.filter((l) => l.kind === 'vector'),
   ];
+  // Sort only the splats, and only into the slots they already occupy: every
+  // other entry keeps its exact index, so a raised/lowered raster or vector is
+  // never displaced by a build time. The index tie-break makes the sort
+  // manifest-stable without relying on the engine's sort being stable.
+  const isSplat = (entry) =>
+    entry?.kind === '3d' && entry?.model?.splat === true;
+  const buildTime = (entry) => {
+    const raw = entry?.model?.finishedAt;
+    const t = typeof raw === 'string' ? Date.parse(raw) : NaN;
+    return Number.isFinite(t) ? t : -Infinity;
+  };
+  const splats = order
+    .map((entry, index) => ({ entry, index }))
+    .filter(({ entry }) => isSplat(entry))
+    .sort((a, b) => {
+      const ta = buildTime(a.entry);
+      const tb = buildTime(b.entry);
+      if (ta === tb) return a.index - b.index;
+      return ta < tb ? -1 : 1;
+    })
+    .map(({ entry }) => entry);
+  let next = 0;
+  return order.map((entry) => (isSplat(entry) ? splats[next++] : entry));
 }
 
 export function attachOverlays({
