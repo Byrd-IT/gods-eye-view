@@ -365,7 +365,11 @@ test('deixis prompt lint: one short rule, and every sentinel it names exists in 
   // schema (analyst_query's new air-quality/fire fields, less set_panel_open's
   // two dropped panels). No duplicated sentence to trim, so the ceiling is the
   // measured size: 77,479 + 355 = 77,834.
-  assert.ok(size <= 77_834, `prompt size ${size}`);
+  // 2026-11-28 BOAT HISTORY voice tool: +2,112 characters, exactly the one new
+  // tool (+1,944 schema, +168 one routing instruction), the same growth as the
+  // Realtime budget test: 77,834 + 2,112 = 79,946.
+  // +434 for the control_boats argument descriptions (review r7).
+  assert.ok(size <= 80_380, `prompt size ${size}`);
 });
 
 test('after-tool speech allows returned items to answer requested lists and rankings', () => {

@@ -802,7 +802,10 @@ test('markup, startup ordering and accessibility remain pinned', async () => {
     "loadingScreen.addEventListener('transitionend', revealFirstRun",
   );
   const hideCover = startup.indexOf("loadingScreen.classList.add('hidden')");
-  assert.ok(revealListener >= 0, 'revealFirstRun must attach to the cover fade');
+  assert.ok(
+    revealListener >= 0,
+    'revealFirstRun must attach to the cover fade',
+  );
   assert.ok(hideCover >= 0, 'the cover must actually be hidden');
   assert.ok(
     revealListener < hideCover,
@@ -1092,6 +1095,8 @@ test('the voice TOOL SCHEMA matches the pinned contract — the mission mapping 
         // Map overlay voice: a later, separate tool.
         'control_overlays',
         'control_ghostmaps',
+        // BOAT HISTORY voice: a later, separate tool.
+        'control_boats',
       ].includes(tool.name),
   );
   // The right-rail panel targets are additive; take them out again so the

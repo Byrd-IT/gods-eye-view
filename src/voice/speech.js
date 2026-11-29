@@ -1077,6 +1077,9 @@ const STEP_TITLES = Object.freeze({
   control_imagery: msg('Control imagery'),
   control_droneplan: msg('Control drone plan'),
   control_overlays: msg('Map layers'),
+  // BOAT HISTORY: the catalog already carries this name (the card's title),
+  // so the step label needs no new msg() key.
+  control_boats: msg('Boat History'),
   set_clean_view: msg('Control clean view'),
   set_layer_opacity: msg('Set layer opacity'),
   control_cctv: msg('Control CCTV'),

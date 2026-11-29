@@ -25,11 +25,11 @@ const css = readStylesheet(new URL('../style.css', import.meta.url));
 
 function realtimeTools() { return GEV_REALTIME_TOOLS; }
 
-test('Realtime schema exposes the authoritative 46-tool inventory', () => {
+test('Realtime schema exposes the authoritative 47-tool inventory', () => {
   const tools = realtimeTools();
-  assert.equal(tools.length, 46);
+  assert.equal(tools.length, 47);
   const names = tools.map((tool) => tool.name);
-  assert.equal(new Set(names).size, 46, 'tool names are unique');
+  assert.equal(new Set(names).size, 47, 'tool names are unique');
   assert.ok(names.includes('resolve_area'));
   assert.ok(names.includes('find_imagery'));
   assert.ok(names.includes('osm_query'));
@@ -51,6 +51,7 @@ test('Realtime schema exposes the authoritative 46-tool inventory', () => {
   assert.ok(names.includes('control_solunar'));
   assert.ok(names.includes('control_overlays'));
   assert.ok(names.includes('control_ghostmaps'));
+  assert.ok(names.includes('control_boats'));
   // Every tool closes its parameter object: an open schema lets the model
   // invent arguments the runner silently drops.
   for (const tool of tools) {
@@ -230,6 +231,9 @@ test('no unchanged Realtime tool definition drifts silently', () => {
     'control_solunar',
     'control_overlays',
     'control_ghostmaps',
+    // BOAT HISTORY voice: a new tool, appended last (pinned in
+    // actionSchemas.test.mjs).
+    'control_boats',
     // Voice geometry: new tools.
     'resolve_area',
     'find_imagery',

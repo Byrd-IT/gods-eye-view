@@ -4710,6 +4710,7 @@
       "src/byrdit/boatHistory/export.js",
       "src/byrdit/boatHistory/finder.js",
       "src/byrdit/boatHistory/panel.js",
+      "src/byrdit/boatHistory/boatsVoice.js",
       "src/byrdit/boatHistory/spots.js",
       "src/byrdit/cesiumRuntime.js",
       "src/byrdit/cesiumViewer.js",

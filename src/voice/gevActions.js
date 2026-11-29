@@ -484,6 +484,10 @@ export function createGevActionRunner({
   // app passes it as a function returning the adapter, or the adapter
   // itself; null when the host has no map overlays.
   overlays = null,
+  // The BOAT HISTORY voice adapter (src/byrdit/boatHistory/boatsVoice.js).
+  // The app passes it as a function returning the adapter, or the adapter
+  // itself; null when the host has no boat history.
+  boats = null,
   // The map stack controller (src/mapStackController.js). The app passes it
   // as a function returning the controller, or the controller itself; null
   // when the host has no map stack. Its own state answers whether the
@@ -2023,6 +2027,7 @@ export function createGevActionRunner({
     if (name === 'control_ghostmaps')
       return controlGhostMaps(dataManager, args);
     if (name === 'control_overlays') return controlOverlays(overlays, args);
+    if (name === 'control_boats') return controlBoats(boats, args);
 
     if (name === 'control_cctv') {
       const action = String(args.action || '').toLowerCase();
@@ -2919,6 +2924,59 @@ async function controlOverlays(voice, args = {}) {
     // The adapter's own failures are already reported; anything reaching
     // here is a controller fault, and the reason must not leak.
     const error = 'The map overlay control failed.';
+    return wrap({ ok: false, error, say: error });
+  }
+}
+
+/** The BOAT HISTORY actions the GEV tool exposes. */
+const BOAT_ACTIONS = ['find', 'list', 'add', 'tick', 'spots', 'fly', 'open'];
+
+/**
+ * Voice BOAT HISTORY control over the boat history voice adapter
+ * (src/byrdit/boatHistory/boatsVoice.js). The adapter owns the directory
+ * filters, the shared list and the spot reads; this only routes the action
+ * and keeps a failing adapter from leaking an error to the model.
+ *
+ * A second spots run cannot overlap the first: the adapter's panel.run()
+ * already refuses a run while one is in flight, so this tool is not added to
+ * the runner's serialized sibling list (control_overlays is not there
+ * either).
+ */
+async function controlBoats(voice, args = {}) {
+  const action = String(args.action || '').toLowerCase();
+  const wrap = (result) => ({ action: 'control_boats', ...result });
+  let adapter = voice;
+  try {
+    adapter = typeof voice === 'function' ? voice() : voice;
+  } catch {
+    adapter = null;
+  }
+  if (!adapter) {
+    const error = 'Boat history is not available in this host.';
+    return wrap({ ok: false, unavailable: true, error, say: error });
+  }
+  if (!BOAT_ACTIONS.includes(action)) {
+    const error = 'Unknown boat action.';
+    return wrap({ ok: false, error, say: error });
+  }
+  try {
+    const run = adapter[action];
+    if (typeof run !== 'function') {
+      const error = 'Boat history is not available in this host.';
+      return wrap({ ok: false, unavailable: true, error, say: error });
+    }
+    const result = await run(args);
+    if (!result || typeof result !== 'object')
+      return wrap({
+        ok: false,
+        error: 'The boat control did not answer.',
+        say: 'The boat control did not answer.',
+      });
+    return wrap(result);
+  } catch {
+    // The adapter's own failures are already reported; anything reaching
+    // here is a controller fault, and the reason must not leak.
+    const error = 'The boat control failed.';
     return wrap({ ok: false, error, say: error });
   }
 }

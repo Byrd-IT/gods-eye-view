@@ -93,10 +93,20 @@ function setup({
   fetchImpl,
   prompt,
   draw,
+  collapsed = false,
 } = {}) {
   const window = new Window({ url: 'http://localhost/' });
   const document = window.document;
   document.body.innerHTML = `<div id="boat-history-panel"></div><div id="${BODY_ID}"></div>`;
+  if (collapsed) {
+    // The rail's card, collapsed, with the header control the visitor presses.
+    const card = document.getElementById('boat-history-panel');
+    card.className = 'panel-collapsible collapsed';
+    const button = document.createElement('button');
+    button.className = 'panel-collapse-btn';
+    button.addEventListener('click', () => card.classList.toggle('collapsed'));
+    card.append(button);
+  }
   if (prompt !== undefined) window.prompt = prompt;
   const calls = { select: [], remove: [], history: [], draw: [] };
   const client = {
@@ -661,4 +671,184 @@ test('the honest lines are the design’s own words', () => {
       'No depth layer in GEV yet',
     ],
   );
+});
+
+test('apply writes the known form keys into the inputs and the radios', async () => {
+  const { calls, panel, pick } = setup();
+  await wait();
+  const applied = panel.apply({
+    from: '2026-01-01',
+    to: '2026-02-01',
+    mode: 'band',
+    minKn: 2,
+    maxKn: 8,
+    area: 'gulf',
+    nonsense: 'ignored',
+  });
+  assert.equal(pick('[data-bh-field="from"]').value, '2026-01-01');
+  assert.equal(pick('[data-bh-field="to"]').value, '2026-02-01');
+  assert.equal(pick('[data-bh-field="minKn"]').value, '2');
+  assert.equal(pick('[data-bh-field="maxKn"]').value, '8');
+  assert.equal(pick('[data-bh-mode="band"]').checked, true);
+  assert.equal(pick('[data-bh-mode="stopped"]').checked, false);
+  assert.equal(pick('[data-bh-area="gulf"]').checked, true);
+  assert.equal(pick('[data-bh-area="view"]').checked, false);
+  assert.deepEqual(Object.keys(applied).sort(), [
+    'area',
+    'from',
+    'maxKn',
+    'minKn',
+    'mode',
+    'to',
+  ]);
+  assert.equal(panel.state.values.from, '2026-01-01');
+  assert.equal(panel.state.values.mode, 'band');
+  assert.equal(panel.state.values.area, 'gulf');
+  assert.equal(Object.hasOwn(panel.state.values, 'nonsense'), false);
+  // The card sends what apply wrote, as numbers and as the chosen radios.
+  pick('[data-bh-action="run"]').click();
+  await wait(20);
+  assert.equal(calls.history.length, 1);
+  assert.equal(calls.history[0].from, '2026-01-01');
+  assert.equal(calls.history[0].to, '2026-02-01');
+  assert.deepEqual(calls.history[0].band, { mode: 'band', minKn: 2, maxKn: 8 });
+  assert.deepEqual(calls.history[0].area, {
+    kind: 'gulf',
+    bbox: [-98, 17.5, -80, 31],
+  });
+});
+
+test('apply ignores a mode or area the card does not have', async () => {
+  const { panel } = setup();
+  await wait();
+  panel.apply({ mode: 'warp', area: 'moon' });
+  assert.equal(panel.state.values.mode, 'stopped');
+  assert.equal(panel.state.values.area, 'view');
+});
+
+test('tick adds and removes only boats that are on the shared list', async () => {
+  const { panel, calls, document } = setup({
+    list: {
+      boats: [BOAT, { ...BOAT, mmsi: '367162710', name: 'Lady D' }],
+      selected: [],
+      removed: [],
+    },
+  });
+  await wait();
+  assert.deepEqual(await panel.tick(['367162710', '999999999'], true), [
+    '367162710',
+  ]);
+  assert.deepEqual(calls.select, [['367162710']]);
+  assert.equal(
+    document.querySelector('[data-bh-tick="367162710"]').checked,
+    true,
+  );
+  assert.deepEqual(await panel.tick('367162710', false), []);
+  assert.deepEqual(calls.select, [['367162710'], []]);
+  assert.equal(
+    document.querySelector('[data-bh-tick="367162710"]').checked,
+    false,
+  );
+});
+
+test('setSelection replaces the ticks with exactly the listed boats', async () => {
+  const { panel, calls } = setup({
+    list: {
+      boats: [BOAT, { ...BOAT, mmsi: '367162710', name: 'Lady D' }],
+      selected: ['369112000'],
+      removed: [],
+    },
+  });
+  await wait();
+  assert.deepEqual(await panel.setSelection(['367162710', '111111111']), [
+    '367162710',
+  ]);
+  assert.deepEqual(calls.select, [['367162710']]);
+});
+
+test('a run that finds no spots takes the previous layer off the map', async () => {
+  let answer = historyAnswer();
+  const { calls, panel, run } = setup({ history: () => answer });
+  await wait();
+  await run();
+  assert.deepEqual(calls.draw, [GEO_FILE_NAME], 'the first run drew one layer');
+  assert.equal(panel.state.drawnId, 'import-1');
+  // Review P3: the second run finds nothing, so the map must not keep
+  // showing the first run's spots as if they were this one's answer.
+  answer = historyAnswer({ spots: [], boats: [], track: null });
+  await run();
+  assert.deepEqual(calls.draw, [GEO_FILE_NAME, 'remove:import-1']);
+  assert.equal(panel.state.drawnId, null);
+});
+
+test('a run with no spots but a track also takes the previous layer off', async () => {
+  // The spots file carries the track, so with no spots nothing new is drawn;
+  // the earlier run's layer must not stay behind as if it were this answer.
+  let answer = historyAnswer();
+  const { calls, panel, run } = setup({ history: () => answer });
+  await wait();
+  await run();
+  answer = historyAnswer({ spots: [], boats: [] });
+  await run();
+  assert.deepEqual(calls.draw, [GEO_FILE_NAME, 'remove:import-1']);
+  assert.equal(panel.state.drawnId, null);
+});
+
+test('open expands the card through its header control and isOpen reads it back', async () => {
+  const { document, panel } = setup({ collapsed: true });
+  await wait();
+  const card = document.getElementById('boat-history-panel');
+  assert.equal(panel.isOpen(), false);
+  assert.equal(panel.open(), true);
+  assert.equal(card.classList.contains('collapsed'), false);
+  assert.equal(panel.isOpen(), true);
+  assert.equal(panel.open(), true, 'opening twice changes nothing');
+});
+
+test('open clears the collapsed class itself when the card has no header control', async () => {
+  const { document, panel } = setup();
+  await wait();
+  const card = document.getElementById('boat-history-panel');
+  card.classList.add('collapsed');
+  assert.equal(panel.isOpen(), false);
+  assert.equal(panel.open(), true);
+  assert.equal(card.classList.contains('collapsed'), false);
+});
+
+test('a tick the server refuses is put back, and the caller sees the old ticks', async () => {
+  const { panel, document } = setup({
+    select: () => {
+      throw Object.assign(new Error('synthetic'), { code: 'http' });
+    },
+  });
+  await wait();
+  const after = await panel.tick(['369112000'], false);
+  assert.deepEqual(after, ['369112000'], 'the untick did not land');
+  assert.equal(panel.state.selected.has('369112000'), true);
+  const box = document.querySelector('[data-bh-tick="369112000"]');
+  assert.equal(box.checked, true, 'the checkbox shows what the server holds');
+});
+
+test('a selection the server refuses is put back too', async () => {
+  const { panel } = setup({
+    select: () => {
+      throw Object.assign(new Error('synthetic'), { code: 'http' });
+    },
+  });
+  await wait();
+  const after = await panel.setSelection([]);
+  assert.deepEqual(after, ['369112000']);
+});
+
+test('a tick still waiting in the debounce is saved before a reload reads the list', async () => {
+  const { panel, document, calls } = setup();
+  await wait();
+  const box = document.querySelector('[data-bh-tick="369112000"]');
+  box.checked = false;
+  box.dispatchEvent(new document.defaultView.Event('change'));
+  assert.equal(calls.select.length, 0, 'still in the debounce');
+  await panel.load();
+  assert.deepEqual(calls.select, [[]], 'saved before the list was read');
+  await new Promise((resolve) => setTimeout(resolve, 700));
+  assert.equal(calls.select.length, 1, 'and not saved a second time');
 });
