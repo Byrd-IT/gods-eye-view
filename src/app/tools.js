@@ -30,6 +30,7 @@ import { createDronePlanVoice } from '../byrdit/dronePlan/dronePlanVoice.js';
 import { createRecentImageryPanel } from '../ui/recentImagery.js';
 import { createDataLibrary } from '../library/controller.js';
 import { flyToLibraryExtent } from '../library/camera.js';
+import { findCamera } from '../render/rendererOf.js';
 import { openingPlaying } from './openingIntro.js';
 import { createLibraryBrowser } from '../ui/libraryBrowser.js';
 import { useDataLibraryStore } from '../ui/stores/dataLibrary.js';
@@ -248,18 +249,16 @@ export function createApplicationTools({
     viewRect: () => {
       // The camera answers undefined (and, high over the horizon, may refuse
       // outright) when the view holds no ground: the card then says the map
-      // view is unknown and uses the Gulf.
+      // view is unknown and uses the Gulf. Asked through the renderer's
+      // camera port, which answers degrees (rendererOf.js); tools.js holds a
+      // scene, not a camera to reach into.
       let rect = null;
       try {
-        rect = window.__godsEyeView?.viewer?.camera?.computeViewRectangle?.();
+        rect = findCamera(viewer)?.viewRectangle?.();
       } catch {
         rect = null;
       }
-      return rect
-        ? [rect.west, rect.south, rect.east, rect.north].map(
-            (value) => (value * 180) / Math.PI,
-          )
-        : null;
+      return rect ? [rect.west, rect.south, rect.east, rect.north] : null;
     },
   });
   if (boatHistory) {

@@ -109,7 +109,10 @@ test('the card is started and torn down with the application', () => {
   );
   assert.match(tools, /flyTo: \(\{ lat, lon \}\) =>/);
   assert.match(tools, /flyToLibraryExtent\(viewer, \{/);
-  assert.match(tools, /computeViewRectangle\?\.\(\)/);
+  // The view rectangle comes from the renderer's camera port in degrees
+  // (src/render/viewerAccess.test.mjs forbids reaching into viewer.camera).
+  assert.match(tools, /findCamera\(viewer\)\?\.viewRectangle\?\.\(\)/);
+  assert.doesNotMatch(tools, /viewer\?\.camera/);
 });
 
 test('the card is mounted after the drone plan, not before it', () => {
