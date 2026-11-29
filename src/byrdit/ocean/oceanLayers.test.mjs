@@ -13,6 +13,8 @@ import {
   OCEAN_LAYERS,
   SETTLE_MS,
   SOURCE_UNAVAILABLE,
+  SOURCE_WARMING,
+  WARMING_RETRY_MS,
   createOceanLayers,
   layerUrl,
   roundBox,
@@ -721,4 +723,59 @@ test('only the wrecks layer reads the upstream wreck set', async () => {
   await wrecks.enable(viewer);
   assert.equal(log.filter((url) => url === SHIPWRECKS_URL).length, 1);
   wrecks.destroy(viewer);
+});
+
+test('a cold server reads "loading from the source" and is asked again once', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const log = [];
+  let warm = false;
+  const viewer = fakeViewer({ box: null });
+  const buoys = createOceanLayers(
+    services(),
+    options(log, () =>
+      warm
+        ? ok(collection('buoys', [polygon('noaa-ndbc:42012', -87.5, 30.1)]))
+        : failed(503, { error: 'source_warming', layer: 'buoys', sources: {} }),
+    ),
+  )[4];
+  await buoys.enable(viewer);
+  assert.equal(buoys.getStats().error, SOURCE_WARMING);
+  assert.equal(log.length, 1);
+
+  warm = true;
+  t.mock.timers.tick(WARMING_RETRY_MS - 1);
+  await flush();
+  assert.equal(log.length, 1, 'not before the retry time');
+  t.mock.timers.tick(1);
+  await flush();
+  assert.equal(log.length, 2, 'one retry');
+  const stats = buoys.getStats();
+  assert.equal(stats.error ?? null, null);
+  assert.equal(stats.count, 1);
+
+  // A plain 503 is "source unavailable" and is not retried on this timer.
+  warm = false;
+  buoys.disable(viewer);
+  t.mock.timers.tick(WARMING_RETRY_MS * 3);
+  await flush();
+  assert.equal(log.length, 2, 'disabled: no retry');
+  buoys.destroy(viewer);
+});
+
+test('a disabled layer drops its pending warm-up retry', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const log = [];
+  const viewer = fakeViewer({ box: null });
+  const buoys = createOceanLayers(
+    services(),
+    options(log, () =>
+      failed(503, { error: 'source_warming', layer: 'buoys', sources: {} }),
+    ),
+  )[4];
+  await buoys.enable(viewer);
+  buoys.disable(viewer);
+  t.mock.timers.tick(WARMING_RETRY_MS * 2);
+  await flush();
+  assert.equal(log.length, 1);
+  buoys.destroy(viewer);
 });

@@ -45,6 +45,18 @@ export const SETTLE_MS = 400;
 export const RELOAD_SPAN_FRACTION = 0.25;
 /** The row text when the route has no usable copy of a layer. */
 export const SOURCE_UNAVAILABLE = 'source unavailable';
+/** The row's line while the server is still filling a cold cache. */
+export const SOURCE_WARMING = 'loading from the source, trying again shortly';
+/** How long a row waits before asking a still-loading source again. */
+export const WARMING_RETRY_MS = 30 * 1000;
+
+/** The error a still-loading route answers with (503 `source_warming`). */
+class SourceWarmingError extends Error {
+  constructor() {
+    super(SOURCE_WARMING);
+    this.name = 'SourceWarmingError';
+  }
+}
 
 /**
  * The ocean layers in panel order.
@@ -233,14 +245,19 @@ export function sourceTextFor(spec, body, shown) {
   return text;
 }
 
-/** Parse a route body, or throw `source unavailable`. */
+/** Parse a route body, or throw `source unavailable` (or still loading). */
 async function readBody(response) {
-  if (!response || response.ok !== true) throw new Error(SOURCE_UNAVAILABLE);
-  const text = await response.text();
+  if (!response) throw new Error(SOURCE_UNAVAILABLE);
   let body;
   try {
-    body = JSON.parse(text);
+    body = JSON.parse(await response.text());
   } catch {
+    throw new Error(SOURCE_UNAVAILABLE);
+  }
+  if (response.ok !== true) {
+    // The server is still on its first fill: say so and ask again later.
+    if (response.status === 503 && body?.error === 'source_warming')
+      throw new SourceWarmingError();
     throw new Error(SOURCE_UNAVAILABLE);
   }
   if (!body || !Array.isArray(body.features))
@@ -321,12 +338,33 @@ export function createOceanLayers(
     let reloadTimer = null;
     let refreshTimer = null;
     let lastViewer = null;
+    let warming = false;
+    let warmTimer = null;
+
+    // A cold server answers `source_warming`: the row says it is loading and
+    // asks once more after WARMING_RETRY_MS (cleared on disable/destroy).
+    const readRoute = async (url, signal, viewer) => {
+      try {
+        const body = await fetchBody(url, signal, fetchImpl);
+        warming = false;
+        return body;
+      } catch (error) {
+        warming = error instanceof SourceWarmingError;
+        if (warming && !warmTimer) {
+          warmTimer = setTimeout(() => {
+            warmTimer = null;
+            layer.reload(viewer ?? lastViewer);
+          }, WARMING_RETRY_MS);
+        }
+        throw error;
+      }
+    };
 
     const loadViewFeatures = async (signal, viewer) => {
       if (!spec.viewport) {
         lastUrl = layerUrl(base, spec.route);
         droppedCount = 0;
-        const body = await fetchBody(lastUrl, signal, fetchImpl);
+        const body = await readRoute(lastUrl, signal, viewer);
         const features = body.features;
         sourceText = sourceTextFor(spec, body, features.length);
         viewStatus = 'ok';
@@ -344,7 +382,7 @@ export function createOceanLayers(
       viewStatus = 'ok';
       lastBox = box;
       lastUrl = layerUrl(base, spec.route, box);
-      const body = await fetchBody(lastUrl, signal, fetchImpl);
+      const body = await readRoute(lastUrl, signal, viewer);
       let features = body.features;
       droppedCount = 0;
       if (spec.shipwrecks) {
@@ -384,6 +422,9 @@ export function createOceanLayers(
     const stopTracking = () => {
       clearTimeout(reloadTimer);
       reloadTimer = null;
+      clearTimeout(warmTimer);
+      warmTimer = null;
+      warming = false;
       clearInterval(refreshTimer);
       refreshTimer = null;
       if (moveRemover) {
@@ -441,7 +482,7 @@ export function createOceanLayers(
       if (stats.error) {
         return {
           ...stats,
-          error: SOURCE_UNAVAILABLE,
+          error: warming ? SOURCE_WARMING : SOURCE_UNAVAILABLE,
           source: sourceText,
           sourceVerbatim: true,
         };

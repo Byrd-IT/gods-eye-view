@@ -438,7 +438,7 @@ test('reads one station of the latest NDBC observations exactly', () => {
     airTemp: '65.7 °F (18.7 °C)',
     waterTemp: '70.5 °F (21.4 °C)',
     observed: '2026-11-29 01:20 UTC',
-    observedMs: 1795915200000,
+    __gevObservedMs: 1795915200000,
     website: 'https://www.ndbc.noaa.gov/station_page.php?station=42012',
     __gevKind: 'buoy',
     __gevDepthM: null,
@@ -587,4 +587,12 @@ test('ranks before it caps and reports the pre-cap total', () => {
   assert.equal(capped.total, 3);
   assert.equal(capped.truncated, true);
   assert.equal(rankAndCap(records, 5).truncated, false);
+});
+
+test('an invalid numeric entity reads as nothing instead of failing the file', () => {
+  assert.equal(
+    decodeXmlEntities('Reef &#x110000; A &#99999999; &#65;'),
+    'Reef  A  A',
+  );
+  assert.equal(decodeXmlEntities('&#x1F41F; fish'), '\u{1F41F} fish');
 });

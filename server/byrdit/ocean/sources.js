@@ -121,11 +121,12 @@ const AL_BASE =
 
 /**
  * Alabama publishes no paging on this layer (maxRecordCount 1000, ~1640 rows),
- * so the range is split into two `where` clauses on the FID field.
- * @param {'FID<1000'|'FID>=1000'} where - Half of the FID range.
+ * so the FID range is read 1000 ids at a time with `where` clauses.
+ * @param {string} where - One FID range, such as `FID<1000`.
  * @returns {string}
  */
 export function alabamaReefUrl(where) {
+  // A range of 1000 ids never holds more than the 1000-row answer cap.
   return `${AL_BASE}?where=${encodeURIComponent(where)}&outFields=*&outSR=4326&f=geojson`;
 }
 
@@ -325,3 +326,13 @@ export const POINT_KINDS = {
   reef: 'reefs',
   platform: 'platforms',
 };
+
+/**
+ * The `where` clause of Alabama's FID range `index` (0, 1, 2 …), 1000 ids each.
+ * @param {number} index
+ * @returns {string}
+ */
+export function alabamaRange(index) {
+  if (index === 0) return 'FID<1000';
+  return `FID>=${index * 1000} AND FID<${(index + 1) * 1000}`;
+}

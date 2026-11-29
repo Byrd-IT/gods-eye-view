@@ -116,7 +116,8 @@ function localProviderPlugins({
     libraryProxy(),
     ghostMapsProxy(),
     shipwrecksProxy(),
-    byrditOceanProxy(),
+    // Fill the ocean cache at start-up, but never from inside a test run.
+    byrditOceanProxy({ prewarm: !process.env.NODE_TEST_CONTEXT }),
     droneAirspaceProxy(),
     newsProxy(),
     inaturalistProxy(),

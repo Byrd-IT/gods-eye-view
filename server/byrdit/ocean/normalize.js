@@ -13,6 +13,9 @@
 
 import { inflateRawSync } from 'node:zlib';
 
+/** The BOEM text files inflate to about 1 MB; anything near this is not one. */
+export const ZIP_MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
+
 const FT_PER_M = 3.28084;
 const M_PER_FT = 0.3048;
 /** Two charted copies of one object this close are the same object. */
@@ -226,7 +229,17 @@ export function unzipFirstEntry(buffer) {
   if (method === 0)
     return { name, data: Buffer.from(body), modifiedAt, method };
   if (method !== 8) throw new Error(`unsupported zip method ${method}`);
-  return { name, data: inflateRawSync(body), modifiedAt, method };
+  let data;
+  try {
+    data = inflateRawSync(body, { maxOutputLength: ZIP_MAX_OUTPUT_BYTES });
+  } catch (error) {
+    // An entry inflating past the cap (or a corrupt one) is a bad payload.
+    throw Object.assign(new Error('zip entry unreadable'), {
+      code: 'RESPONSE_TOO_LARGE',
+      cause: error?.code,
+    });
+  }
+  return { name, data, modifiedAt, method };
 }
 
 // -------------------------------------------------------------- bbox and cap
@@ -730,14 +743,21 @@ export function normalizeFlReefs(payload) {
   return { records, dataAsOf: newest ? isoDateFromMs(newest) : null };
 }
 
+/** A numeric entity's character; an invalid code point reads as nothing. */
+function codePointText(value) {
+  return Number.isInteger(value) && value >= 0 && value <= 0x10ffff
+    ? String.fromCodePoint(value)
+    : '';
+}
+
 /** Decode the XML entities a GPX writer emits, including numeric ones. */
 export function decodeXmlEntities(value) {
   return text(value)
     .replace(/&#x([0-9a-f]+);/gi, (_, hex) =>
-      String.fromCodePoint(Number.parseInt(hex, 16)),
+      codePointText(Number.parseInt(hex, 16)),
     )
     .replace(/&#(\d+);/g, (_, digits) =>
-      String.fromCodePoint(Number.parseInt(digits, 10)),
+      codePointText(Number.parseInt(digits, 10)),
     )
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
@@ -1106,7 +1126,7 @@ export function normalizeNdbcObservations(observationsText, stations, at) {
       .toISOString()
       .slice(0, 16)
       .replace('T', ' ')} UTC`;
-    properties.observedMs = observedMs;
+    properties.__gevObservedMs = observedMs;
     properties.website = `https://www.ndbc.noaa.gov/station_page.php?station=${id.toLowerCase()}`;
     properties.__gevKind = 'buoy';
     properties.__gevDepthM = null;

@@ -38,6 +38,7 @@ import {
   SOURCES,
   TEXAS_MATERIAL_URL,
   TEXAS_SITE_URL,
+  alabamaRange,
   alabamaReefUrl,
   encIdField,
   encPageUrl,
@@ -70,8 +71,24 @@ const PAGE_GAP_MS = 1000;
 const ENC_PAGE_SIZE = 1000;
 const PIPELINE_PAGE_SIZE = 2000;
 const FLORIDA_PAGE_SIZE = 2000;
+/**
+ * Page caps per query: far above today's sizes (ENC's largest query is about
+ * 39 pages, pipelines 7, Florida 3), so only a publisher that ignores the
+ * offset or never says it is done reaches them, and then the refresh fails
+ * instead of paging for ever.
+ */
+const ENC_MAX_PAGES = 120;
+const PIPELINE_MAX_PAGES = 40;
+const FLORIDA_MAX_PAGES = 20;
+const AL_MAX_RANGES = 10;
 /** A request waits this long for a refresh, then serves what is usable. */
 const DEFAULT_WAIT_MS = 25_000;
+/** A request with nothing usable to serve waits longer for the first fill. */
+const COLD_WAIT_MS = 90_000;
+/** What a still-loading source asks the browser to wait before asking again. */
+export const WARMING_RETRY_S = 30;
+/** How long after start-up the server begins filling a cold cache. */
+const PREWARM_DELAY_MS = 5_000;
 /** Upstream reads give up here; a hung publisher is not a hung request. */
 const REQUEST_TIMEOUT_MS = 90_000;
 const JSON_MAX_BYTES = 32 * MIB;
@@ -254,6 +271,9 @@ export function byrditOceanProxy({
   cacheDir,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   waitMs = DEFAULT_WAIT_MS,
+  coldWaitMs = COLD_WAIT_MS,
+  prewarm = false,
+  prewarmDelayMs = PREWARM_DELAY_MS,
 } = {}) {
   const store = createOceanStore({ cacheDir });
   const refreshes = new Map();
@@ -294,33 +314,63 @@ export function byrditOceanProxy({
   // ------------------------------------------------------------------ loaders
 
   /**
+   * Whether more rows follow an ArcGIS page: only after a full page, and not
+   * when the page says it is the last (GeoJSON output carries that flag under
+   * `properties`, JSON output at the top level).
+   */
+  function morePages(payload, pageSize) {
+    if (payload.features.length < pageSize) return false;
+    const flag =
+      payload.exceededTransferLimit ??
+      payload.properties?.exceededTransferLimit;
+    return flag !== false;
+  }
+
+  /**
+   * Page one ArcGIS query to its end, politely. Fails (never pages for ever)
+   * when the cap is reached or a page repeats the previous page's first row.
+   */
+  async function pageThrough(urlFor, { pageSize, maxPages, maxBytes, gap }) {
+    const pages = [];
+    let previousFirst;
+    for (let offset = 0, page = 0; ; offset += pageSize, page += 1) {
+      if (page >= maxPages) throw new OceanError('invalid_payload');
+      await gap();
+      const payload = await upstream(urlFor(offset), { maxBytes });
+      if (!Array.isArray(payload?.features))
+        throw new OceanError('invalid_payload');
+      const first = payload.features[0]?.id;
+      if (page > 0 && first !== undefined && first === previousFirst)
+        throw new OceanError('invalid_payload');
+      previousFirst = first;
+      pages.push(payload);
+      if (!payload.features.length || !morePages(payload, pageSize)) break;
+    }
+    return pages;
+  }
+
+  /**
    * Every ENC band, wrecks and obstructions, paged. Eight independent layer
    * queries are concatenated and then de-duplicated across bands.
    */
   async function loadEnc() {
     const pages = [];
     let queries = 0;
+    // Every query is a separate ask of the same host: bands included.
+    const gap = async () => {
+      if (queries > 0) await sleep(PAGE_GAP_MS);
+      queries += 1;
+    };
     for (const band of ENC_BANDS) {
       for (const kind of ['wrecks', 'obstructions']) {
         const featureKind = kind === 'wrecks' ? 'wreck' : 'obstruction';
-        let offset = 0;
-        for (;;) {
-          // Every query is a separate ask of the same host: bands included.
-          if (queries > 0) await sleep(PAGE_GAP_MS);
-          queries += 1;
-          const payload = await upstream(encPageUrl(band, kind, offset));
-          if (!Array.isArray(payload?.features))
-            throw new OceanError('invalid_payload');
-          pages.push({
-            band: band.band,
-            kind: featureKind,
-            idField: encIdField(band, kind),
-            payload,
-          });
-          if (payload.features.length < ENC_PAGE_SIZE) break;
-          if (payload.exceededTransferLimit === false) break;
-          offset += ENC_PAGE_SIZE;
-        }
+        const idField = encIdField(band, kind);
+        const payloads = await pageThrough(
+          (offset) => encPageUrl(band, kind, offset),
+          { pageSize: ENC_PAGE_SIZE, maxPages: ENC_MAX_PAGES, gap },
+        );
+        for (const payload of payloads)
+          pages.push({ band: band.band, kind: featureKind, idField, payload });
       }
     }
     return normalizeEnc(pages);
@@ -354,31 +404,34 @@ export function byrditOceanProxy({
 
   /** OCS pipeline segments, paged. */
   async function loadPipelines() {
+    let pages = 0;
+    const payloads = await pageThrough(pipelinePageUrl, {
+      pageSize: PIPELINE_PAGE_SIZE,
+      maxPages: PIPELINE_MAX_PAGES,
+      maxBytes: PIPELINE_MAX_BYTES,
+      gap: async () => {
+        if (pages++ > 0) await sleep(PAGE_GAP_MS);
+      },
+    });
     const records = [];
-    let offset = 0;
-    for (;;) {
-      if (offset > 0) await sleep(PAGE_GAP_MS);
-      const payload = await upstream(pipelinePageUrl(offset), {
-        maxBytes: PIPELINE_MAX_BYTES,
-      });
-      if (!Array.isArray(payload?.features))
-        throw new OceanError('invalid_payload');
+    for (const payload of payloads)
       records.push(...normalizePipelines(payload).records);
-      if (payload.features.length < PIPELINE_PAGE_SIZE) break;
-      if (payload.exceededTransferLimit === false) break;
-      offset += PIPELINE_PAGE_SIZE;
-    }
     return { records };
   }
 
-  /** Alabama publishes no paging: two halves of the FID range. */
+  /**
+   * Alabama publishes no paging: FID ranges of 1000 ids, until a range past
+   * the first is empty (at most AL_MAX_RANGES, then the refresh fails).
+   */
   async function loadAlabama() {
     const pages = [];
-    for (const where of ['FID<1000', 'FID>=1000']) {
-      if (pages.length) await sleep(PAGE_GAP_MS);
-      const payload = await upstream(alabamaReefUrl(where));
+    for (let index = 0; ; index += 1) {
+      if (index >= AL_MAX_RANGES) throw new OceanError('invalid_payload');
+      if (index > 0) await sleep(PAGE_GAP_MS);
+      const payload = await upstream(alabamaReefUrl(alabamaRange(index)));
       if (!Array.isArray(payload?.features))
         throw new OceanError('invalid_payload');
+      if (index > 0 && !payload.features.length) break;
       pages.push(payload);
     }
     return normalizeAlReefs(pages);
@@ -386,18 +439,14 @@ export function byrditOceanProxy({
 
   /** Florida FWC reefs, paged. */
   async function loadFlorida() {
-    const pages = [];
-    let offset = 0;
-    for (;;) {
-      if (offset > 0) await sleep(PAGE_GAP_MS);
-      const payload = await upstream(floridaReefUrl(offset));
-      if (!Array.isArray(payload?.features))
-        throw new OceanError('invalid_payload');
-      pages.push(payload);
-      if (payload.features.length < FLORIDA_PAGE_SIZE) break;
-      if (payload.exceededTransferLimit === false) break;
-      offset += FLORIDA_PAGE_SIZE;
-    }
+    let asked = 0;
+    const pages = await pageThrough(floridaReefUrl, {
+      pageSize: FLORIDA_PAGE_SIZE,
+      maxPages: FLORIDA_MAX_PAGES,
+      gap: async () => {
+        if (asked++ > 0) await sleep(PAGE_GAP_MS);
+      },
+    });
     const records = [];
     let dataAsOf = null;
     for (const payload of pages) {
@@ -550,26 +599,32 @@ export function byrditOceanProxy({
   }
 
   /** Resolve after the cap even when a refresh is still running. */
-  function waitCap() {
+  function waitCap(ms) {
     return new Promise((resolve) => {
-      const timer = setTimeout(resolve, waitMs);
+      const timer = setTimeout(resolve, ms);
       timer.unref?.();
     });
   }
 
-  /** Refresh the sources of a layer that are due, waiting up to the cap. */
+  /**
+   * Refresh the sources of a layer that are due. With a usable copy of any
+   * of them to serve, wait up to the short cap; with nothing usable (a cold
+   * start) wait longer for the first fill. A refresh still running after the
+   * wait carries on, and the answer says the source is still loading.
+   */
   async function ensureFresh(ids, at) {
     const due = [];
+    let usable = false;
     for (const id of ids) {
       const entry = await store.read(id);
+      if (usableEntry(entry, id, at)) usable = true;
       if (dueEntry(entry, id, at)) due.push(id);
     }
     if (!due.length) return;
     const work = Promise.allSettled(due.map((id) => refreshSource(id, at)));
-    await Promise.race([work, waitCap()]);
+    await Promise.race([work, waitCap(usable ? waitMs : coldWaitMs)]);
   }
 
-  /** A usable entry for a support source, refreshing it if it is due. */
   async function ensureSource(id, at) {
     let entry = usableEntry(await store.read(id), id, at);
     if (!entry && dueEntry(await store.read(id), id, at)) {
@@ -600,7 +655,7 @@ export function byrditOceanProxy({
           count: 0,
           fetchedAt: null,
           dataAsOf: null,
-          error: 'source_unavailable',
+          error: refreshes.has(id) ? 'source_warming' : 'source_unavailable',
         };
         continue;
       }
@@ -617,11 +672,20 @@ export function byrditOceanProxy({
         error: null,
       };
     }
-    if (!Object.values(sources).some((source) => source.ok))
+    if (!Object.values(sources).some((source) => source.ok)) {
+      const warming = Object.values(sources).some(
+        (source) => source.error === 'source_warming',
+      );
       return {
         status: 503,
-        body: { error: 'source_unavailable', layer, sources },
+        warming,
+        body: {
+          error: warming ? 'source_warming' : 'source_unavailable',
+          layer,
+          sources,
+        },
       };
+    }
     const capped = rankAndCap(collected, LAYER_CAPS[layer] ?? 5000);
     return {
       status: 200,
@@ -756,9 +820,15 @@ export function byrditOceanProxy({
           return json(404, { error: 'unknown_layer' });
         const parsedBbox = parseBbox(url.searchParams.get('bbox'));
         if (!parsedBbox.ok) return json(400, { error: 'bad_bbox' });
-        const { status, body } = await serveLayer(layer, parsedBbox.bbox, at);
+        const { status, body, warming } = await serveLayer(
+          layer,
+          parsedBbox.bbox,
+          at,
+        );
         const stale = status === 200 && body.stale === true;
-        return json(status, body, stale ? { 'X-Data-Stale': 'true' } : {});
+        const headers = stale ? { 'X-Data-Stale': 'true' } : {};
+        if (warming) headers['Retry-After'] = String(WARMING_RETRY_S);
+        return json(status, body, headers);
       }
       return json(404, { error: 'unknown_route' });
     } catch {
@@ -766,13 +836,32 @@ export function byrditOceanProxy({
     }
   }
 
+  /**
+   * Start every due refresh once, shortly after the server starts, so the
+   * first viewer finds a filled cache instead of a cold one. Refreshes keep
+   * their single-flight and page gaps; failures only log their one line.
+   */
+  let prewarmed = false;
+  function startPrewarm() {
+    if (!prewarm || prewarmed) return;
+    prewarmed = true;
+    const timer = setTimeout(() => {
+      const at = now();
+      for (const ids of Object.values(LAYERS))
+        ensureFresh(ids, at).catch(() => {});
+    }, prewarmDelayMs);
+    timer.unref?.();
+  }
+
   return {
     name: 'byrdit-ocean',
     configureServer({ middlewares }) {
       middlewares.use('/api/byrdit/ocean', handler);
+      startPrewarm();
     },
     configurePreviewServer({ middlewares }) {
       middlewares.use('/api/byrdit/ocean', handler);
+      startPrewarm();
     },
   };
 }

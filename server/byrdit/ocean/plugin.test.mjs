@@ -15,7 +15,12 @@ import path from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 
 import { byrditOceanProxy } from './plugin.js';
-import { ENC_BANDS, OCEAN_USER_AGENT, encPageUrl } from './sources.js';
+import {
+  ENC_BANDS,
+  OCEAN_USER_AGENT,
+  alabamaRange,
+  encPageUrl,
+} from './sources.js';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -258,7 +263,11 @@ function request(handler, { method = 'GET', url = '/' } = {}) {
 }
 
 /** Build a plugin whose clock the test controls, on its own cache directory. */
-function ocean(t, world, { clock = () => T0, sleeps = [], waitMs } = {}) {
+function ocean(
+  t,
+  world,
+  { clock = () => T0, sleeps = [], waitMs, coldWaitMs } = {},
+) {
   return byrditOceanProxy({
     fetchImpl: world.fetchImpl,
     now: () => clock(),
@@ -267,6 +276,7 @@ function ocean(t, world, { clock = () => T0, sleeps = [], waitMs } = {}) {
       sleeps.push(ms);
     },
     ...(waitMs === undefined ? {} : { waitMs }),
+    ...(coldWaitMs === undefined ? {} : { coldWaitMs }),
   });
 }
 
@@ -730,7 +740,7 @@ test('buoys: live observations, the station names and the three-hour limit', asy
   assert.equal(buoy.properties.wind, '170° at 8 kt, gusts 10 kt');
   assert.equal(buoy.properties.waterTemp, '70.5 °F (21.4 °C)');
   assert.equal(buoy.properties.observed, '2026-11-29 01:20 UTC');
-  assert.equal(buoy.properties.observedMs, Date.UTC(2026, 10, 29, 1, 20));
+  assert.equal(buoy.properties.__gevObservedMs, Date.UTC(2026, 10, 29, 1, 20));
   assert.equal(buoy.properties.__gevKind, 'buoy');
   assert.equal(
     world.callsMatching('activestations.xml'),
@@ -915,4 +925,162 @@ test('no upstream body, URL or exception text reaches a response or the log', as
     '[byrdit-ocean] boem-platforms refresh failed (http_500)',
     '[byrdit-ocean] boem-platforms refresh failed (network)',
   ]);
+});
+
+// ------------------------------------------------- paging guards and cold start
+
+/** A full pipeline page of `size` segments whose ids start at `first`. */
+function pipelinePage(first, size, flag) {
+  const segment = fixtureJson('boem-pipelines.json').features[0];
+  return {
+    type: 'FeatureCollection',
+    features: Array.from({ length: size }, (_, index) => ({
+      ...segment,
+      id: first + index,
+      properties: { ...segment.properties, SEGMENT_NUM: first + index },
+    })),
+    ...(flag === undefined
+      ? {}
+      : { properties: { exceededTransferLimit: flag } }),
+  };
+}
+
+test('a publisher that ignores the offset fails the refresh instead of paging for ever', async (t) => {
+  const warns = captureWarnings(t);
+  // Every page is the same full page: the second one repeats the first id.
+  const world = makeWorld({
+    payloadFor: (href, source) =>
+      source === 'boem-pipelines'
+        ? Response.json(pipelinePage(1, 2000))
+        : defaultPayload(href),
+  });
+  const handler = handlerOf(ocean(t, world));
+  const res = await request(handler, { url: '/layer/pipelines' });
+  assert.equal(res.status, 503);
+  assert.equal(world.callsTo('boem-pipelines'), 2, 'stopped at the repeat');
+  assert.deepEqual(warns, [
+    '[byrdit-ocean] boem-pipelines refresh failed (invalid_payload)',
+  ]);
+});
+
+test('a publisher that never says it is done stops at the page cap', async (t) => {
+  const warns = captureWarnings(t);
+  let next = 0;
+  const world = makeWorld({
+    payloadFor: (href, source) => {
+      if (source !== 'boem-pipelines') return defaultPayload(href);
+      next += 2000;
+      return Response.json(pipelinePage(next, 2000, true));
+    },
+  });
+  const handler = handlerOf(ocean(t, world));
+  const res = await request(handler, { url: '/layer/pipelines' });
+  assert.equal(res.status, 503);
+  assert.equal(world.callsTo('boem-pipelines'), 40, 'the pipeline page cap');
+  assert.deepEqual(warns, [
+    '[byrdit-ocean] boem-pipelines refresh failed (invalid_payload)',
+  ]);
+});
+
+test('a full GeoJSON page flagged as the last one ends the paging', async (t) => {
+  captureWarnings(t);
+  const world = makeWorld({
+    payloadFor: (href, source) =>
+      source === 'boem-pipelines'
+        ? Response.json(pipelinePage(1, 2000, false))
+        : defaultPayload(href),
+  });
+  const handler = handlerOf(ocean(t, world));
+  const res = await request(handler, { url: '/layer/pipelines' });
+  assert.equal(res.status, 200);
+  assert.equal(world.callsTo('boem-pipelines'), 1);
+  assert.equal(res.body.total, 2000);
+});
+
+test('Alabama is read in 1000-id ranges until a range is empty', async (t) => {
+  captureWarnings(t);
+  const reefs = fixtureJson('al-reefs.json');
+  const world = makeWorld({
+    payloadFor: (href, source) => {
+      if (source !== 'al-adcnr') return defaultPayload(href);
+      // Rows in the first two ranges, nothing from the third on.
+      if (href.includes(encodeURIComponent(alabamaRange(0))))
+        return Response.json(reefs);
+      if (href.includes(encodeURIComponent(alabamaRange(1))))
+        return Response.json(reefs);
+      return Response.json(EMPTY_FC);
+    },
+  });
+  const handler = handlerOf(ocean(t, world));
+  const res = await request(handler, { url: '/layer/reefs' });
+  assert.equal(res.status, 200);
+  assert.equal(world.callsTo('al-adcnr'), 3, 'two ranges with rows, one empty');
+  assert.equal(alabamaRange(0), 'FID<1000');
+  assert.equal(alabamaRange(2), 'FID>=2000 AND FID<3000');
+});
+
+test('a cold request waits longer, then says the source is still loading', async (t) => {
+  captureWarnings(t);
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const world = makeWorld({ gate });
+  const handler = handlerOf(ocean(t, world, { waitMs: 10, coldWaitMs: 200 }));
+  const started = Date.now();
+  const cold = await request(handler, { url: '/layer/platforms' });
+  const waited = Date.now() - started;
+  assert.ok(
+    waited >= 150,
+    `waited the cold cap (${waited} ms), not the short one`,
+  );
+  assert.equal(cold.status, 503);
+  assert.equal(cold.body.error, 'source_warming');
+  assert.equal(cold.body.sources['boem-platforms'].error, 'source_warming');
+  assert.equal(cold.headers['Retry-After'], '30');
+  release();
+  // The same refresh lands; the next request is served from it.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const warm = await request(handler, { url: '/layer/platforms' });
+  assert.equal(warm.status, 200);
+  assert.equal(warm.body.total, 21);
+  assert.equal(world.callsTo('boem-platforms'), 2, 'one refresh, two archives');
+});
+
+test('a BOEM archive that inflates past the cap is an invalid payload', async (t) => {
+  const warns = captureWarnings(t);
+  const huge = '0'.repeat(65 * 1024 * 1024);
+  const bomb = zipOf(huge);
+  const world = makeWorld({
+    payloadFor: (href) =>
+      href.includes('platlocfixed.zip')
+        ? new Response(bomb)
+        : defaultPayload(href),
+  });
+  const handler = handlerOf(ocean(t, world));
+  const res = await request(handler, { url: '/layer/platforms' });
+  assert.equal(res.status, 503);
+  assert.deepEqual(warns, [
+    '[byrdit-ocean] boem-platforms refresh failed (invalid_payload)',
+  ]);
+});
+
+test('the plugin fills its cache shortly after start only when asked to', async (t) => {
+  captureWarnings(t);
+  const quiet = makeWorld();
+  handlerOf(ocean(t, quiet));
+  const busy = makeWorld();
+  const plugin = byrditOceanProxy({
+    fetchImpl: busy.fetchImpl,
+    now: () => T0,
+    cacheDir: tmpCache(t),
+    sleep: async () => {},
+    prewarm: true,
+    prewarmDelayMs: 0,
+  });
+  handlerOf(plugin);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  assert.equal(quiet.calls.length, 0, 'no prewarm unless asked');
+  assert.ok(busy.callsTo('boem-platforms') >= 1, 'prewarm asked BOEM');
+  assert.ok(busy.callsTo('noaa-ndbc') >= 1, 'prewarm asked NDBC');
 });
