@@ -97,6 +97,11 @@ const PANEL_GROUPS = [
       'byrdit-ocean-platforms',
       'byrdit-ocean-pipelines',
       'byrdit-ocean-buoys',
+      'byrdit-ocean-depth',
+      'byrdit-ocean-charted-depth',
+      'byrdit-ocean-sst',
+      'byrdit-ocean-chlorophyll',
+      'byrdit-ocean-currents',
     ],
   },
   {

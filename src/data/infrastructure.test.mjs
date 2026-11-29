@@ -99,6 +99,23 @@ test('infrastructure factory preserves identity and creates independent state wi
         ['byrdit-ocean-platforms', 'Gulf Oil & Gas Platforms', 'BOEM'],
         ['byrdit-ocean-pipelines', 'Gulf Pipelines', 'BOEM'],
         ['byrdit-ocean-buoys', 'Weather Buoys (NOAA)', 'NOAA NDBC'],
+        [
+          'byrdit-ocean-depth',
+          'Depth Contours (10 ft)',
+          'NOAA NCEI ETOPO 2022',
+        ],
+        [
+          'byrdit-ocean-charted-depth',
+          'Charted Depth Contours (NOAA)',
+          'NOAA charts',
+        ],
+        ['byrdit-ocean-sst', 'Sea Surface Temperature', 'NASA JPL MUR SST'],
+        [
+          'byrdit-ocean-chlorophyll',
+          'Water Colour (Chlorophyll)',
+          'NASA MODIS Aqua',
+        ],
+        ['byrdit-ocean-currents', 'Ocean Currents', 'NOAA CoastWatch'],
       ].map(([id, name, source]) => ({ id, name, source })),
     ],
   );

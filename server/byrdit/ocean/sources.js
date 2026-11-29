@@ -288,6 +288,65 @@ export const SOURCES = {
     website: 'https://www.ndbc.noaa.gov/',
     licence: 'US Government work, public domain (NOAA NDBC).',
   },
+  'ncei-etopo-depth': {
+    id: 'ncei-etopo-depth',
+    layer: 'depth',
+    refreshMs: 180 * DAY,
+    maxStaleMs: 3 * 365 * DAY,
+    dataFrom:
+      'NOAA NCEI ETOPO 2022 global relief model, 15 arc-second grid (about ' +
+      '450 m; contours are generated here, not charted; not for navigation)',
+    website: 'https://www.ncei.noaa.gov/products/etopo-global-relief-model',
+    licence: 'US Government work, public domain (NOAA NCEI).',
+  },
+  'noaa-enc-depth': {
+    id: 'noaa-enc-depth',
+    layer: 'charted-depth',
+    refreshMs: 30 * DAY,
+    maxStaleMs: 120 * DAY,
+    dataFrom:
+      'NOAA Office of Coast Survey, ENC Direct to GIS (charted depth ' +
+      'contours; not for navigation)',
+    website: 'https://nauticalcharts.noaa.gov/learn/encdirect/',
+    licence:
+      'US Government work, public domain (NOAA Office of Coast Survey). ' +
+      'Not for navigation.',
+  },
+  'nasa-mur-sst': {
+    id: 'nasa-mur-sst',
+    layer: 'sst',
+    refreshMs: 6 * HOUR,
+    maxStaleMs: 7 * DAY,
+    dataFrom:
+      'NASA JPL MUR sea surface temperature (GHRSST L4), via NOAA CoastWatch ' +
+      'ERDDAP',
+    website: 'https://podaac.jpl.nasa.gov/dataset/MUR-JPL-L4-GLOB-v4.1',
+    licence: 'Free of charge under the JPL PO.DAAC data policy.',
+  },
+  'nasa-modis-chl': {
+    id: 'nasa-modis-chl',
+    layer: 'chlorophyll',
+    refreshMs: 12 * HOUR,
+    maxStaleMs: 21 * DAY,
+    dataFrom:
+      'NASA MODIS Aqua chlorophyll-a, 8-day composite, via NOAA CoastWatch ' +
+      'ERDDAP',
+    website: 'https://oceancolor.gsfc.nasa.gov/',
+    licence: 'NASA data policy: free for any use.',
+  },
+  'noaa-currents': {
+    id: 'noaa-currents',
+    layer: 'currents',
+    refreshMs: 12 * HOUR,
+    maxStaleMs: 5 * DAY,
+    dataFrom:
+      'NOAA CoastWatch blended near-real-time surface currents (altimetry ' +
+      'geostrophic plus wind-driven; 0.25 degree grid)',
+    website: 'https://coastwatch.noaa.gov/',
+    licence:
+      'Data courtesy of NOAA; Sentinel data courtesy of Copernicus; free to ' +
+      'use and redistribute.',
+  },
   'noaa-ndbc-stations': {
     id: 'noaa-ndbc-stations',
     // Support entry: station names and types for the buoy layer, cached on its
@@ -301,6 +360,85 @@ export const SOURCES = {
   },
 };
 
+// ------------------------------------------------- map layers (deploy 2)
+
+const ERDDAP_PFEG = 'https://coastwatch.pfeg.noaa.gov/erddap/griddap/';
+const ERDDAP_CW = 'https://coastwatch.noaa.gov/erddap/griddap/';
+
+/** The Gulf box every grid layer covers: lat 24..31, lon -98..-80. */
+export const GULF_BOX = { south: 24, north: 31, west: -98, east: -80 };
+
+/** ETOPO 2022 is read in 2 x 2 degree tiles that share their edge row. */
+const ETOPO_TILE_DEG = 2;
+
+/**
+ * The ETOPO tiles of the Gulf box, south-west to north-east. A tile's request
+ * is inclusive at both ends, so neighbours share one row and a contour is not
+ * cut at the seam.
+ * @returns {Array<{south: number, north: number, west: number, east: number}>}
+ */
+export function etopoTiles() {
+  const tiles = [];
+  for (
+    let south = GULF_BOX.south;
+    south < GULF_BOX.north;
+    south += ETOPO_TILE_DEG
+  )
+    for (let west = GULF_BOX.west; west < GULF_BOX.east; west += ETOPO_TILE_DEG)
+      tiles.push({
+        south,
+        north: south + ETOPO_TILE_DEG,
+        west,
+        east: west + ETOPO_TILE_DEG,
+      });
+  return tiles;
+}
+
+/** One ETOPO 2022 (15 arc-second) elevation tile as ESRI ASCII. */
+export function etopoTileUrl(tile) {
+  return (
+    `${ERDDAP_PFEG}ETOPO_2022_v1_15s.esriAscii?z` +
+    `%5B(${tile.south}):1:(${tile.north})%5D%5B(${tile.west}):1:(${tile.east})%5D`
+  );
+}
+
+/**
+ * Depth_Contour_line of ENC Direct's general (64) and coastal (82) bands, one
+ * page of the Gulf box.
+ */
+export const ENC_DEPTH_LAYERS = [
+  { band: 'general', service: 'enc_general', layer: 64 },
+  { band: 'coastal', service: 'enc_coastal', layer: 82 },
+];
+export function encDepthPageUrl(entry, offset) {
+  const box = `${GULF_BOX.west},${GULF_BOX.south},${GULF_BOX.east},${GULF_BOX.north}`;
+  return (
+    `${ENC_BASE}${entry.service}/MapServer/${entry.layer}/query?where=1%3D1` +
+    `&geometry=${box}&geometryType=esriGeometryEnvelope&inSR=4326` +
+    '&spatialRel=esriSpatialRelIntersects&outFields=OBJECTID,VALDCO,DSNM,SORDAT' +
+    `&outSR=4326&maxAllowableOffset=0.0003&orderByFields=OBJECTID` +
+    `&resultOffset=${offset}&resultRecordCount=1000&f=geojson`
+  );
+}
+
+/** MUR sea surface temperature, latest day, every 5th cell (0.05 degrees). */
+export const MUR_SST_URL =
+  `${ERDDAP_PFEG}jplMURSST41.esriAscii?analysed_sst` +
+  '%5B(last)%5D%5B(24):5:(31)%5D%5B(-98):5:(-80)%5D';
+export const MUR_TIME_URL = `${ERDDAP_PFEG}jplMURSST41.csv0?time%5B(last)%5D`;
+
+/** MODIS Aqua chlorophyll-a, latest 8-day composite (about 4 km). */
+export const MODIS_CHL_URL =
+  `${ERDDAP_PFEG}erdMH1chla8day_R2022NRT.esriAscii?chlorophyll` +
+  '%5B(last)%5D%5B(31):1:(24)%5D%5B(-98):1:(-80)%5D';
+export const MODIS_TIME_URL = `${ERDDAP_PFEG}erdMH1chla8day_R2022NRT.csv0?time%5B(last)%5D`;
+
+/** Blended near-real-time surface currents (0.25 degrees), both components. */
+export const CURRENTS_URL =
+  `${ERDDAP_CW}noaacwBLENDEDNRTcurrentsDaily.csv?` +
+  'u_current%5B(last)%5D%5B(24):1:(31)%5D%5B(-98):1:(-80)%5D,' +
+  'v_current%5B(last)%5D%5B(24):1:(31)%5D%5B(-98):1:(-80)%5D';
+
 /** Layer id -> its source ids, in the order their features are collected. */
 export const LAYERS = {
   wrecks: ['noaa-enc'],
@@ -308,6 +446,11 @@ export const LAYERS = {
   pipelines: ['boem-pipelines'],
   reefs: ['al-adcnr', 'fl-fwc', 'ms-dmr', 'la-ldwf', 'tx-tpwd'],
   buoys: ['noaa-ndbc'],
+  depth: ['ncei-etopo-depth'],
+  'charted-depth': ['noaa-enc-depth'],
+  sst: ['nasa-mur-sst'],
+  chlorophyll: ['nasa-modis-chl'],
+  currents: ['noaa-currents'],
 };
 
 /** Per-layer feature cap, applied after ranking. */
@@ -317,6 +460,11 @@ export const LAYER_CAPS = {
   pipelines: 3000,
   reefs: 5000,
   buoys: 5000,
+  depth: 4000,
+  'charted-depth': 3000,
+  sst: 3000,
+  chlorophyll: 3000,
+  currents: 3000,
 };
 
 /** The kinds `/points` can be asked for, and the layer each one comes from. */

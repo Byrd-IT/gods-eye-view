@@ -545,6 +545,16 @@ export const VOICE_OFF_LAYERS = Object.freeze({
     'Byrd-IT ocean data layer; no room in the prompt budget',
   'byrdit-ocean-buoys':
     'Byrd-IT ocean data layer; no room in the prompt budget',
+  'byrdit-ocean-depth':
+    'Byrd-IT ocean depth contours; no room in the prompt budget',
+  'byrdit-ocean-charted-depth':
+    'Byrd-IT ocean depth contours; no room in the prompt budget',
+  'byrdit-ocean-sst':
+    'Byrd-IT ocean sea temperature layer; no room in the prompt budget',
+  'byrdit-ocean-chlorophyll':
+    'Byrd-IT ocean water colour layer; no room in the prompt budget',
+  'byrdit-ocean-currents':
+    'Byrd-IT ocean currents layer; no room in the prompt budget',
 });
 
 const TYPE_NAMES = Object.freeze({

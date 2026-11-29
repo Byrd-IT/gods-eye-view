@@ -60,6 +60,11 @@ export const LAYER_NAME_KEYS = Object.freeze({
   'byrdit-ocean-platforms': msg('Gulf Oil & Gas Platforms'),
   'byrdit-ocean-pipelines': msg('Gulf Pipelines'),
   'byrdit-ocean-buoys': msg('Weather Buoys (NOAA)'),
+  'byrdit-ocean-depth': msg('Depth Contours (10 ft)'),
+  'byrdit-ocean-charted-depth': msg('Charted Depth Contours (NOAA)'),
+  'byrdit-ocean-sst': msg('Sea Surface Temperature'),
+  'byrdit-ocean-chlorophyll': msg('Water Colour (Chlorophyll)'),
+  'byrdit-ocean-currents': msg('Ocean Currents'),
   'sea-marks': msg('Sea Marks'),
   'ski-pistes': msg('Ski Pistes'),
 });

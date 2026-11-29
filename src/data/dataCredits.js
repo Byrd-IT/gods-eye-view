@@ -702,6 +702,43 @@ export const DATA_CREDITS = [
       'Weather buoys: ' +
       '<a href="https://www.ndbc.noaa.gov/" target="_blank" rel="noopener">NOAA National Data Buoy Center</a> (U.S. public domain)',
   },
+  {
+    key: 'ocean-depth',
+    html:
+      'Depth contours: ' +
+      '<a href="https://www.ncei.noaa.gov/products/etopo-global-relief-model" target="_blank" rel="noopener">NOAA NCEI ETOPO 2022</a> ' +
+      '(15 arc-second relief grid; U.S. Government, free to use)',
+  },
+  {
+    key: 'ocean-charted-depth',
+    html:
+      'Charted depth contours: NOAA Office of Coast Survey, ' +
+      '<a href="https://nauticalcharts.noaa.gov/learn/encdirect/" target="_blank" rel="noopener">ENC Direct to GIS</a> ' +
+      '(U.S. public domain; not for navigation)',
+  },
+  {
+    key: 'ocean-sst',
+    html:
+      'Sea surface temperature: ' +
+      '<a href="https://podaac.jpl.nasa.gov/dataset/MUR-JPL-L4-GLOB-v4.1" target="_blank" rel="noopener">NASA JPL MUR SST (GHRSST L4)</a> ' +
+      'via <a href="https://coastwatch.noaa.gov/erddap/" target="_blank" rel="noopener">NOAA CoastWatch ERDDAP</a>; ' +
+      'imagery <a href="https://www.earthdata.nasa.gov/data/tools/gibs" target="_blank" rel="noopener">NASA GIBS</a> (MUR SST)',
+  },
+  {
+    key: 'ocean-chlorophyll',
+    html:
+      'Water colour: ' +
+      '<a href="https://oceancolor.gsfc.nasa.gov/" target="_blank" rel="noopener">NASA MODIS Aqua chlorophyll-a</a> ' +
+      'via <a href="https://coastwatch.noaa.gov/erddap/" target="_blank" rel="noopener">NOAA CoastWatch ERDDAP</a>; ' +
+      'imagery <a href="https://www.earthdata.nasa.gov/data/tools/gibs" target="_blank" rel="noopener">NASA GIBS</a> (NOAA-20 VIIRS chlorophyll-a)',
+  },
+  {
+    key: 'ocean-currents',
+    html:
+      'Ocean currents: ' +
+      '<a href="https://coastwatch.noaa.gov/cw_html/cwNrtData.html" target="_blank" rel="noopener">NOAA CoastWatch</a> ' +
+      'blended near-real-time geostrophic + Ekman surface currents (U.S. Government, free to use)',
+  },
 ];
 
 /**

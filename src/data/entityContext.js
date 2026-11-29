@@ -145,6 +145,24 @@ const KINDS = Object.freeze({
   'byrdit-ocean-platforms': { kind: msg('platform'), icon: 'factory' },
   'byrdit-ocean-pipelines': { kind: msg('pipeline'), icon: 'timeline' },
   'byrdit-ocean-buoys': { kind: msg('weather buoy'), icon: 'radar' },
+  // Ocean map layers: contour, isotherm, water-colour and current lines.
+  'byrdit-ocean-depth': { kind: msg('depth contour'), icon: 'timeline' },
+  'byrdit-ocean-charted-depth': {
+    kind: msg('charted depth contour'),
+    icon: 'timeline',
+  },
+  'byrdit-ocean-sst': {
+    kind: msg('sea temperature line'),
+    icon: 'timeline',
+  },
+  'byrdit-ocean-chlorophyll': {
+    kind: msg('water colour line'),
+    icon: 'timeline',
+  },
+  'byrdit-ocean-currents': {
+    kind: msg('surface current'),
+    icon: 'traffic',
+  },
 });
 
 /** Fields a record may name itself by, best first. */

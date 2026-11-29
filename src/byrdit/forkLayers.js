@@ -15,6 +15,13 @@ export const BYRDIT_FORK_LAYER_TOKENS = Object.freeze({
   'byrdit-ocean-platforms': 'zt',
   'byrdit-ocean-pipelines': 'zs',
   'byrdit-ocean-buoys': 'zr',
+  // Ocean map layers (deploy 2: depth, charted depth, sea temperature,
+  // water colour, currents) continue the same run downward.
+  'byrdit-ocean-depth': 'zq',
+  'byrdit-ocean-charted-depth': 'zp',
+  'byrdit-ocean-sst': 'zo',
+  'byrdit-ocean-chlorophyll': 'zn',
+  'byrdit-ocean-currents': 'zm',
 });
 export const BYRDIT_FORK_LAYER_IDS = Object.freeze(
   Object.keys(BYRDIT_FORK_LAYER_TOKENS),

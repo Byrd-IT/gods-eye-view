@@ -672,6 +672,26 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
     disposition: 'enabled-only',
   }),
   Object.freeze({
+    id: 'byrdit-ocean-charted-depth',
+    token: 'zp',
+    disposition: 'enabled-only',
+  }),
+  Object.freeze({
+    id: 'byrdit-ocean-chlorophyll',
+    token: 'zn',
+    disposition: 'enabled-only',
+  }),
+  Object.freeze({
+    id: 'byrdit-ocean-currents',
+    token: 'zm',
+    disposition: 'enabled-only',
+  }),
+  Object.freeze({
+    id: 'byrdit-ocean-depth',
+    token: 'zq',
+    disposition: 'enabled-only',
+  }),
+  Object.freeze({
     id: 'byrdit-ocean-pipelines',
     token: 'zs',
     disposition: 'enabled-only',
@@ -684,6 +704,11 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
   Object.freeze({
     id: 'byrdit-ocean-reefs',
     token: 'zu',
+    disposition: 'enabled-only',
+  }),
+  Object.freeze({
+    id: 'byrdit-ocean-sst',
+    token: 'zo',
     disposition: 'enabled-only',
   }),
   Object.freeze({

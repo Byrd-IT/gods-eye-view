@@ -159,6 +159,28 @@ function fakeViewer(boxRef) {
 
 const fakeSSEH = () => () => ({ setInputAction() {}, destroy() {} });
 
+/** A globe port double that records the imagery layers added and removed. */
+function fakeGlobe() {
+  const added = [];
+  return {
+    added,
+    globeOf: () => ({
+      imagery: {
+        add(spec) {
+          const entry = { spec, removed: 0 };
+          entry.handle = {
+            remove() {
+              entry.removed += 1;
+            },
+          };
+          added.push(entry);
+          return entry.handle;
+        },
+      },
+    }),
+  };
+}
+
 const flush = async () => {
   for (let i = 0; i < 8; i++)
     await new Promise((resolve) => setImmediate(resolve));
@@ -169,7 +191,7 @@ const options = (log, handler) => ({
   screenSpaceEventHandlerFactory: fakeSSEH(),
 });
 
-test('the five ocean layer specs are stable', () => {
+test('the ten ocean layer specs are stable', () => {
   assert.deepEqual(
     OCEAN_LAYERS.map((layer) => layer.id),
     [
@@ -178,15 +200,31 @@ test('the five ocean layer specs are stable', () => {
       'byrdit-ocean-platforms',
       'byrdit-ocean-pipelines',
       'byrdit-ocean-buoys',
+      'byrdit-ocean-depth',
+      'byrdit-ocean-charted-depth',
+      'byrdit-ocean-sst',
+      'byrdit-ocean-chlorophyll',
+      'byrdit-ocean-currents',
     ],
   );
   assert.deepEqual(
     OCEAN_LAYERS.map((layer) => layer.token),
-    ['zv', 'zu', 'zt', 'zs', 'zr'],
+    ['zv', 'zu', 'zt', 'zs', 'zr', 'zq', 'zp', 'zo', 'zn', 'zm'],
   );
   assert.deepEqual(
     OCEAN_LAYERS.map((layer) => layer.route),
-    ['wrecks', 'reefs', 'platforms', 'pipelines', 'buoys'],
+    [
+      'wrecks',
+      'reefs',
+      'platforms',
+      'pipelines',
+      'buoys',
+      'depth',
+      'charted-depth',
+      'sst',
+      'chlorophyll',
+      'currents',
+    ],
   );
   assert.deepEqual(
     OCEAN_LAYERS.map((layer) => layer.name),
@@ -196,23 +234,39 @@ test('the five ocean layer specs are stable', () => {
       'Gulf Oil & Gas Platforms',
       'Gulf Pipelines',
       'Weather Buoys (NOAA)',
+      'Depth Contours (10 ft)',
+      'Charted Depth Contours (NOAA)',
+      'Sea Surface Temperature',
+      'Water Colour (Chlorophyll)',
+      'Ocean Currents',
     ],
   );
   assert.deepEqual(
     OCEAN_LAYERS.map((layer) => layer.color),
-    ['#ff8c42', '#3ddc97', '#ffd166', '#c77dff', '#4cc9f0'],
+    [
+      '#ff8c42',
+      '#3ddc97',
+      '#ffd166',
+      '#c77dff',
+      '#4cc9f0',
+      '#7fdbff',
+      '#b0c4de',
+      '#ff6b6b',
+      '#7bd389',
+      '#f4f1de',
+    ],
   );
   assert.deepEqual(
     OCEAN_LAYERS.map((layer) => layer.icon),
-    ['⚓', '◆', '▲', '━', '◎'],
+    ['⚓', '◆', '▲', '━', '◎', '≈', '≡', '°', '✿', '⇢'],
   );
   assert.deepEqual(
     OCEAN_LAYERS.map((layer) => layer.maxViewDeg),
-    [12, 40, 40, 8, null],
+    [12, 40, 40, 8, null, 3, 4, 20, 20, 20],
   );
   assert.deepEqual(
     OCEAN_LAYERS.map((layer) => layer.viewport),
-    [true, true, true, true, false],
+    [true, true, true, true, false, true, true, true, true, true],
   );
   assert.deepEqual(
     OCEAN_LAYERS.map((layer) => layer.guidance),
@@ -222,11 +276,27 @@ test('the five ocean layer specs are stable', () => {
       'Zoom in to load platforms',
       'Zoom in to load pipelines',
       null,
+      'Zoom in to load depth contours',
+      'Zoom in to load charted depth contours',
+      'Zoom in to load sea temperature lines',
+      'Zoom in to load water colour lines',
+      'Zoom in to load surface currents',
     ],
   );
   assert.deepEqual(
     OCEAN_LAYERS.map((layer) => layer.provider),
-    ['NOAA charts', 'State reef programmes', 'BOEM', 'BOEM', 'NOAA NDBC'],
+    [
+      'NOAA charts',
+      'State reef programmes',
+      'BOEM',
+      'BOEM',
+      'NOAA NDBC',
+      'NOAA NCEI ETOPO 2022',
+      'NOAA charts',
+      'NASA JPL MUR SST',
+      'NASA MODIS Aqua',
+      'NOAA CoastWatch',
+    ],
   );
   assert.ok(Object.isFrozen(OCEAN_LAYERS), 'specs are frozen');
   for (const layer of OCEAN_LAYERS) assert.ok(Object.isFrozen(layer), layer.id);
@@ -234,6 +304,11 @@ test('the five ocean layer specs are stable', () => {
   assert.deepEqual(
     OCEAN_LAYERS.filter((layer) => layer.shipwrecks).map((layer) => layer.id),
     ['byrdit-ocean-wrecks'],
+  );
+  // Only sea temperature and water colour drape imagery under their lines.
+  assert.deepEqual(
+    OCEAN_LAYERS.filter((layer) => layer.imagery).map((layer) => layer.id),
+    ['byrdit-ocean-sst', 'byrdit-ocean-chlorophyll'],
   );
 });
 
@@ -739,7 +814,11 @@ test('a cold server reads "loading from the source" and is asked again once', as
     ),
   )[4];
   await buoys.enable(viewer);
-  assert.equal(buoys.getStats().error, SOURCE_WARMING);
+  // Warming is not a fault: the row takes the panel's loading shape.
+  const warmingStats = buoys.getStats();
+  assert.equal(warmingStats.error, null, 'warming is not reported as a fault');
+  assert.equal(warmingStats.loading, true, 'the row reads as loading');
+  assert.equal(warmingStats.loadingLabel, SOURCE_WARMING);
   assert.equal(log.length, 1);
 
   warm = true;
@@ -778,4 +857,149 @@ test('a disabled layer drops its pending warm-up retry', async (t) => {
   await flush();
   assert.equal(log.length, 1);
   buoys.destroy(viewer);
+});
+
+test('sea temperature drapes GIBS imagery for the day its lines carry', async () => {
+  const log = [];
+  const globe = fakeGlobe();
+  let dataAsOf = '2026-11-27';
+  const sst = createOceanLayers(services(), {
+    ...options(log, () =>
+      ok(collection('sst', [polygon('mursst:1', -94, 29)], { dataAsOf })),
+    ),
+    globeOf: globe.globeOf,
+  })[7];
+  const viewer = fakeViewer({
+    box: { west: -95, south: 27, east: -92, north: 30 },
+  });
+  await sst.enable(viewer);
+  assert.equal(globe.added.length, 1, 'one imagery layer after the first body');
+  assert.equal(
+    globe.added[0].spec.url,
+    'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/' +
+      'GHRSST_L4_MUR_Sea_Surface_Temperature/default/2026-11-27/' +
+      'GoogleMapsCompatible_Level7/{z}/{y}/{x}.png',
+  );
+  assert.equal(globe.added[0].spec.kind, 'xyz');
+  assert.equal(globe.added[0].spec.maxLevel, 7);
+  assert.equal(
+    globe.added[0].spec.credit.text,
+    'Imagery: NASA GIBS (MUR SST), 2026-11-27',
+  );
+  assert.match(sst.getStats().source, / · colours MUR 2026-11-27$/);
+  assert.deepEqual(sst.getImageryDiagnostics(), {
+    date: '2026-11-27',
+    ownedCount: 1,
+  });
+
+  // A later load for another day replaces the imagery, once.
+  dataAsOf = '2026-11-28';
+  await sst.reload(viewer);
+  assert.equal(globe.added.length, 2, 'the new day is added');
+  assert.equal(globe.added[0].removed, 1, 'the old day is removed');
+  assert.match(globe.added[1].spec.url, /\/2026-11-28\//);
+  assert.match(sst.getStats().source, / · colours MUR 2026-11-28$/);
+
+  // Disabling drops it; enabling again brings it back.
+  sst.disable(viewer);
+  assert.equal(globe.added[1].removed, 1, 'disable drops the imagery');
+  assert.equal(sst.getImageryDiagnostics().ownedCount, 0);
+  await sst.enable(viewer);
+  assert.equal(globe.added.length, 3, 're-enabled: one imagery layer again');
+  sst.destroy(viewer);
+  assert.equal(globe.added[2].removed, 1, 'destroy drops the imagery');
+});
+
+test('sea temperature draws no imagery before its first good body', async () => {
+  const log = [];
+  const globe = fakeGlobe();
+  let good = false;
+  const sst = createOceanLayers(services(), {
+    ...options(log, () =>
+      good
+        ? ok(collection('sst', [polygon('mursst:1', -94, 29)]))
+        : failed(503, { error: 'source_unavailable', sources: {} }),
+    ),
+    globeOf: globe.globeOf,
+  })[7];
+  const viewer = fakeViewer({
+    box: { west: -95, south: 27, east: -92, north: 30 },
+  });
+  await sst.enable(viewer);
+  assert.equal(globe.added.length, 0, 'no date, no imagery');
+  sst.destroy(viewer);
+});
+
+test('water colour drapes the VIIRS imagery two UTC days behind', async () => {
+  const log = [];
+  const globe = fakeGlobe();
+  const chl = createOceanLayers(services(), {
+    ...options(log, () =>
+      ok(collection('chlorophyll', [polygon('chl:1', -94, 29)])),
+    ),
+    globeOf: globe.globeOf,
+    // 2026-11-28T03:00Z: the product two days behind is the 26th.
+    now: () => Date.UTC(2026, 10, 28, 3, 0, 0),
+  })[8];
+  const viewer = fakeViewer({
+    box: { west: -95, south: 27, east: -92, north: 30 },
+  });
+  await chl.enable(viewer);
+  assert.equal(globe.added.length, 1);
+  assert.match(
+    globe.added[0].spec.url,
+    /VIIRS_NOAA20_Chlorophyll_a\/default\/2026-11-26\//,
+  );
+  assert.match(chl.getStats().source, / · colours VIIRS NOAA-20 2026-11-26$/);
+  chl.destroy(viewer);
+});
+
+test('depth, charted depth and currents drape no imagery', async () => {
+  const log = [];
+  const globe = fakeGlobe();
+  const layers = createOceanLayers(services(), {
+    ...options(log, () => ok(collection('any', [polygon('c', -94, 29)]))),
+    globeOf: globe.globeOf,
+  });
+  const viewer = fakeViewer({
+    box: { west: -95, south: 27, east: -92, north: 30 },
+  });
+  for (const index of [5, 6, 9]) {
+    await layers[index].enable(viewer);
+    assert.equal(layers[index].getStats().error ?? null, null);
+    assert.equal(
+      globe.added.length,
+      0,
+      layers[index].id + ' drapes no imagery',
+    );
+    layers[index].destroy(viewer);
+  }
+});
+
+test('a body with a failed upstream says "some sources unavailable"', async () => {
+  const log = [];
+  const reefs = createOceanLayers(
+    services(),
+    options(log, () =>
+      ok(
+        collection('reefs', [polygon('fl-reef:1', -87, 30)], {
+          sources: {
+            'al-reefs': { ok: true, count: 1, error: null },
+            'tx-tpwd': { ok: false, count: 0, error: 'source_unavailable' },
+          },
+        }),
+      ),
+    ),
+  )[1];
+  const viewer = fakeViewer({
+    box: { west: -92, south: 29, east: -90, north: 31 },
+  });
+  await reefs.enable(viewer);
+  const stats = reefs.getStats();
+  assert.equal(stats.error, null);
+  assert.equal(
+    stats.source,
+    'State reef programmes · data as of 2026-01-02 · some sources unavailable',
+  );
+  reefs.destroy(viewer);
 });

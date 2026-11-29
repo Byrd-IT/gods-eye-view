@@ -41,7 +41,16 @@ import {
   alabamaRange,
   alabamaReefUrl,
   encIdField,
+  CURRENTS_URL,
+  ENC_DEPTH_LAYERS,
+  MODIS_CHL_URL,
+  MODIS_TIME_URL,
+  MUR_SST_URL,
+  MUR_TIME_URL,
+  encDepthPageUrl,
   encPageUrl,
+  etopoTileUrl,
+  etopoTiles,
   floridaReefUrl,
   pipelinePageUrl,
 } from './sources.js';
@@ -63,6 +72,18 @@ import {
   rankAndCap,
   unzipFirstEntry,
 } from './normalize.js';
+import {
+  gridsFromErddapCsv,
+  parseErddapLastTime,
+  parseEsriAscii,
+} from './grid.js';
+import {
+  normalizeChartedDepth,
+  normalizeChlorophyll,
+  normalizeCurrents,
+  normalizeEtopoDepth,
+  normalizeSst,
+} from './normalizeGrid.js';
 import { createOceanStore } from './store.js';
 
 const MIB = 1024 * 1024;
@@ -91,6 +112,14 @@ export const WARMING_RETRY_S = 30;
 const PREWARM_DELAY_MS = 5_000;
 /** Upstream reads give up here; a hung publisher is not a hung request. */
 const REQUEST_TIMEOUT_MS = 90_000;
+/** The currents host answers in minutes, not seconds: its own, longer limit. */
+const SLOW_REQUEST_TIMEOUT_MS = 300_000;
+/** A grid answer (ESRI ASCII or csv) is at most this big. */
+const GRID_MAX_BYTES = 24 * MIB;
+/** A failed ETOPO tile is asked once more after this pause. */
+const TILE_RETRY_MS = 5000;
+/** ETOPO 2022 is a static grid: its data date is the edition year. */
+const ETOPO_DATA_AS_OF = '2022';
 const JSON_MAX_BYTES = 32 * MIB;
 const TEXT_MAX_BYTES = 16 * MIB;
 /** Pipelines are long lines: the whole set is a few megabytes. */
@@ -226,6 +255,40 @@ const CARD_FACTS = {
   ],
 };
 
+/** Card fact order of the map-layer kinds (see CARD_FACTS above). */
+const GRID_CARD_FACTS = {
+  'depth-contour': ['name', 'kind', 'depth', 'grid', 'dataAsOf', 'dataFrom'],
+  'charted-depth-contour': [
+    'name',
+    'kind',
+    'depth',
+    'chart',
+    'sourceDate',
+    'dataAsOf',
+    'dataFrom',
+  ],
+  isotherm: ['name', 'kind', 'temperature', 'product', 'dataAsOf', 'dataFrom'],
+  'chlorophyll-line': [
+    'name',
+    'kind',
+    'chlorophyll',
+    'meaning',
+    'product',
+    'dataAsOf',
+    'dataFrom',
+  ],
+  current: [
+    'name',
+    'kind',
+    'speed',
+    'direction',
+    'product',
+    'dataAsOf',
+    'dataFrom',
+  ],
+};
+Object.assign(CARD_FACTS, GRID_CARD_FACTS);
+
 /**
  * Rebuild one record's properties in card order: the kind's facts, then every
  * other plain key, then the `__gev*` values. Attribution that the record does
@@ -286,9 +349,13 @@ export function byrditOceanProxy({
   /** One upstream read with the project's politeness headers and no redirects. */
   async function upstream(
     url,
-    { maxBytes = JSON_MAX_BYTES, as = 'json' } = {},
+    {
+      maxBytes = JSON_MAX_BYTES,
+      as = 'json',
+      timeoutMs = REQUEST_TIMEOUT_MS,
+    } = {},
   ) {
-    const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+    const signal = AbortSignal.timeout(timeoutMs);
     const response = await fetchImpl(url, {
       signal,
       redirect: 'error',
@@ -513,7 +580,99 @@ export function byrditOceanProxy({
     return normalizeNdbcObservations(observations, stations, at);
   }
 
+  /** ETOPO 2022 depth: every 2-degree tile of the Gulf box, a second apart. */
+  async function loadEtopoDepth() {
+    const tiles = [];
+    let asked = 0;
+    for (const tile of etopoTiles()) {
+      if (asked++ > 0) await sleep(PAGE_GAP_MS);
+      let grid = null;
+      for (let attempt = 0; attempt < 2 && !grid; attempt += 1) {
+        if (attempt > 0) await sleep(TILE_RETRY_MS);
+        try {
+          grid = parseEsriAscii(
+            await upstream(etopoTileUrl(tile), {
+              as: 'text',
+              maxBytes: GRID_MAX_BYTES,
+            }),
+          );
+        } catch (error) {
+          if (attempt > 0) throw error;
+        }
+      }
+      if (!grid) throw new OceanError('invalid_payload');
+      tiles.push({ tileKey: `${tile.south}_${tile.west}`, grid });
+    }
+    const { records } = normalizeEtopoDepth(tiles);
+    return { records, dataAsOf: ETOPO_DATA_AS_OF };
+  }
+
+  /** ENC Direct depth contours of the general and coastal bands. */
+  async function loadChartedDepth() {
+    const pages = [];
+    let queries = 0;
+    const gap = async () => {
+      if (queries > 0) await sleep(PAGE_GAP_MS);
+      queries += 1;
+    };
+    for (const entry of ENC_DEPTH_LAYERS) {
+      const payloads = await pageThrough(
+        (offset) => encDepthPageUrl(entry, offset),
+        { pageSize: ENC_PAGE_SIZE, maxPages: ENC_MAX_PAGES, gap },
+      );
+      for (const payload of payloads) pages.push({ band: entry.band, payload });
+    }
+    return normalizeChartedDepth(pages);
+  }
+
+  /** One ESRI ASCII grid and the date its ERDDAP dataset says is the latest. */
+  async function loadGridWithTime(gridUrl, timeUrl) {
+    const text = await upstream(gridUrl, {
+      as: 'text',
+      maxBytes: GRID_MAX_BYTES,
+    });
+    await sleep(PAGE_GAP_MS);
+    const time = await upstream(timeUrl, { as: 'text', maxBytes: 4096 });
+    const grid = parseEsriAscii(text);
+    const dataAsOf = parseErddapLastTime(time);
+    if (!grid || !dataAsOf) throw new OceanError('invalid_payload');
+    return { grid, dataAsOf };
+  }
+
+  async function loadSst() {
+    const { grid, dataAsOf } = await loadGridWithTime(
+      MUR_SST_URL,
+      MUR_TIME_URL,
+    );
+    return normalizeSst(grid, dataAsOf);
+  }
+
+  async function loadChlorophyll() {
+    const { grid, dataAsOf } = await loadGridWithTime(
+      MODIS_CHL_URL,
+      MODIS_TIME_URL,
+    );
+    return normalizeChlorophyll(grid, dataAsOf);
+  }
+
+  /** Surface currents: one csv answer carries both components and the date. */
+  async function loadCurrents() {
+    const text = await upstream(CURRENTS_URL, {
+      as: 'text',
+      maxBytes: GRID_MAX_BYTES,
+      timeoutMs: SLOW_REQUEST_TIMEOUT_MS,
+    });
+    const parsed = gridsFromErddapCsv(text, ['u_current', 'v_current']);
+    if (!parsed || !parsed.time) throw new OceanError('invalid_payload');
+    return normalizeCurrents(parsed.grids[0], parsed.grids[1], parsed.time);
+  }
+
   const loaders = {
+    'ncei-etopo-depth': loadEtopoDepth,
+    'noaa-enc-depth': loadChartedDepth,
+    'nasa-mur-sst': loadSst,
+    'nasa-modis-chl': loadChlorophyll,
+    'noaa-currents': loadCurrents,
     'noaa-enc': loadEnc,
     'boem-platforms': loadPlatforms,
     'boem-pipelines': loadPipelines,
