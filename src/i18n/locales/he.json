@@ -5550,5 +5550,16 @@
   "CABLE · {name}": "כבל · {name}",
   "LANDING POINT · {name}": "נקודת נחיתה · {name}",
   "{network}: cached copy unavailable": "{network}: העותק השמור אינו זמין",
-  "Our air quality copy is unavailable": "העותק שלנו של איכות האוויר אינו זמין"
+  "Our air quality copy is unavailable": "העותק שלנו של איכות האוויר אינו זמין",
+  "wreck": "שרידי ספינה",
+  "artificial reef": "שונית מלאכותית",
+  "platform": "אסדה",
+  "pipeline": "צינור",
+  "weather buoy": "מצוף מטאורולוגי",
+  "US Wrecks & Obstructions": "ספינות טרופות ומכשולים בארה״ב",
+  "Artificial Reefs": "שוניות מלאכותיות",
+  "Gulf Oil & Gas Platforms": "אסדות נפט וגז במפרץ",
+  "Gulf Pipelines": "צינורות המפרץ",
+  "Weather Buoys (NOAA)": "מצופי מזג אוויר (NOAA)",
+  "Ocean": "אוקיינוס"
 }

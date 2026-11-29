@@ -9,6 +9,12 @@ export const BYRDIT_FORK_LAYER_TOKENS = Object.freeze({
   'local-usgs-wells': 'zy',
   'local-usgs-lakes': 'zx',
   'local-usgs-springs': 'zw',
+  // Ocean layers (src/byrdit/ocean/oceanLayers.js) continue downward from 'zv'.
+  'byrdit-ocean-wrecks': 'zv',
+  'byrdit-ocean-reefs': 'zu',
+  'byrdit-ocean-platforms': 'zt',
+  'byrdit-ocean-pipelines': 'zs',
+  'byrdit-ocean-buoys': 'zr',
 });
 export const BYRDIT_FORK_LAYER_IDS = Object.freeze(
   Object.keys(BYRDIT_FORK_LAYER_TOKENS),

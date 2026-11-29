@@ -5550,5 +5550,16 @@
   "CABLE · {name}": "CÂBLE · {name}",
   "LANDING POINT · {name}": "POINT D'ATTERRAGE · {name}",
   "{network}: cached copy unavailable": "{network} : copie en cache indisponible",
-  "Our air quality copy is unavailable": "Notre copie de la qualité de l'air est indisponible"
+  "Our air quality copy is unavailable": "Notre copie de la qualité de l'air est indisponible",
+  "wreck": "épave",
+  "artificial reef": "récif artificiel",
+  "platform": "plateforme",
+  "pipeline": "oléoduc",
+  "weather buoy": "bouée météorologique",
+  "US Wrecks & Obstructions": "Épaves et obstructions des États-Unis",
+  "Artificial Reefs": "Récifs artificiels",
+  "Gulf Oil & Gas Platforms": "Plateformes pétrolières et gazières du Golfe",
+  "Gulf Pipelines": "Pipelines du Golfe",
+  "Weather Buoys (NOAA)": "Bouées météorologiques (NOAA)",
+  "Ocean": "Océan"
 }

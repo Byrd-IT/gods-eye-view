@@ -1,5 +1,6 @@
 import { createLocalGeoJsonLayer } from './localGeojsonCore.js';
 import { createUsgsWaterLayers } from '../byrdit/usgsWater.js';
+import { createOceanLayers } from '../byrdit/ocean/oceanLayers.js';
 import { INFRASTRUCTURE_DATA_URLS } from '../sources/infrastructureData.js';
 
 /**
@@ -40,6 +41,12 @@ export function createInfrastructureLayers(services) {
     services,
   );
 
-  // Byrd-IT fork: USGS rivers (viewport-tiled), wells, lakes, springs.
-  return [datacenters, dams, ...createUsgsWaterLayers(services)];
+  // Byrd-IT fork: USGS rivers (viewport-tiled), wells, lakes, springs, then
+  // the ocean layers (wrecks, reefs, platforms, pipelines, buoys).
+  return [
+    datacenters,
+    dams,
+    ...createUsgsWaterLayers(services),
+    ...createOceanLayers(services),
+  ];
 }

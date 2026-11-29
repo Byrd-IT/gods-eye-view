@@ -5432,5 +5432,16 @@
   "CABLE · {name}": "KABEL · {name}",
   "LANDING POINT · {name}": "LANDNINGSPUNKT · {name}",
   "{network}: cached copy unavailable": "{network}: cachad kopia är inte tillgänglig",
-  "Our air quality copy is unavailable": "Vår kopia av luftkvaliteten är inte tillgänglig"
+  "Our air quality copy is unavailable": "Vår kopia av luftkvaliteten är inte tillgänglig",
+  "wreck": "vrak",
+  "artificial reef": "konstgjort rev",
+  "platform": "plattform",
+  "pipeline": "rörledning",
+  "weather buoy": "väderboj",
+  "US Wrecks & Obstructions": "Fartygsvrak och hinder i USA",
+  "Artificial Reefs": "Konstgjorda rev",
+  "Gulf Oil & Gas Platforms": "Olje- och gasplattformar i Mexikanska golfen",
+  "Gulf Pipelines": "Rörledningar i Mexikanska golfen",
+  "Weather Buoys (NOAA)": "Väderbojar (NOAA)",
+  "Ocean": "Hav"
 }

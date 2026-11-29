@@ -93,16 +93,23 @@ test('infrastructure factory preserves identity and creates independent state wi
         name,
         source: 'USGS · refreshed every 30 min',
       })),
+      ...[
+        ['byrdit-ocean-wrecks', 'US Wrecks & Obstructions', 'NOAA charts'],
+        ['byrdit-ocean-reefs', 'Artificial Reefs', 'State reef programmes'],
+        ['byrdit-ocean-platforms', 'Gulf Oil & Gas Platforms', 'BOEM'],
+        ['byrdit-ocean-pipelines', 'Gulf Pipelines', 'BOEM'],
+        ['byrdit-ocean-buoys', 'Weather Buoys (NOAA)', 'NOAA NDBC'],
+      ].map(([id, name, source]) => ({ id, name, source })),
     ],
   );
   first.forEach((layer, index) => {
     assert.notEqual(layer, second[index]);
     layer.destroy();
-    assert.deepEqual(second[index].getStats(), {
-      count: 0,
-      lastUpdate: null,
-      error: null,
-    });
+    const stats = second[index].getStats();
+    assert.deepEqual(
+      { count: stats.count, lastUpdate: stats.lastUpdate, error: stats.error },
+      { count: 0, lastUpdate: null, error: null },
+    );
     second[index].destroy();
   });
 });
@@ -281,6 +288,8 @@ test('consumer build includes only infrastructure code and resolves assets under
     'cesiumViewer.js',
     'color.js',
     'contextGeometry.js',
+    // Byrd-IT fork: ocean layers ship with the infrastructure package.
+    'dedupe.js',
     'dispatcher.js',
     'ellipsoid.js',
     'frustum.js',
@@ -294,6 +303,7 @@ test('consumer build includes only infrastructure code and resolves assets under
     'inputOwnership.js',
     'localGeojsonCore.js',
     'localGeojsonLod.js',
+    'oceanLayers.js',
     'pickRegistry.js',
     'rendererOf.js',
     'rhumb.js',

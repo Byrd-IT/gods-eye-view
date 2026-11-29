@@ -139,6 +139,12 @@ const KINDS = Object.freeze({
   'military-awareness': { kind: msg('contact'), icon: 'radar' },
   news: { kind: msg('news report'), icon: 'newspaper' },
   shipwrecks: { kind: msg('shipwreck'), icon: 'directions_boat' },
+  // Byrd-IT fork ocean layers (src/byrdit/ocean/): icon names already used here.
+  'byrdit-ocean-wrecks': { kind: msg('wreck'), icon: 'directions_boat' },
+  'byrdit-ocean-reefs': { kind: msg('artificial reef'), icon: 'pentagon' },
+  'byrdit-ocean-platforms': { kind: msg('platform'), icon: 'factory' },
+  'byrdit-ocean-pipelines': { kind: msg('pipeline'), icon: 'timeline' },
+  'byrdit-ocean-buoys': { kind: msg('weather buoy'), icon: 'radar' },
 });
 
 /** Fields a record may name itself by, best first. */

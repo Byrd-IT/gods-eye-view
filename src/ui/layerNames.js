@@ -54,6 +54,12 @@ export const LAYER_NAME_KEYS = Object.freeze({
   'local-usgs-wells': msg('USGS Groundwater Wells'),
   'local-usgs-lakes': msg('USGS Lakes & Reservoirs'),
   'local-usgs-springs': msg('USGS Springs'),
+  // Byrd-IT fork: ocean layers (src/byrdit/ocean/).
+  'byrdit-ocean-wrecks': msg('US Wrecks & Obstructions'),
+  'byrdit-ocean-reefs': msg('Artificial Reefs'),
+  'byrdit-ocean-platforms': msg('Gulf Oil & Gas Platforms'),
+  'byrdit-ocean-pipelines': msg('Gulf Pipelines'),
+  'byrdit-ocean-buoys': msg('Weather Buoys (NOAA)'),
   'sea-marks': msg('Sea Marks'),
   'ski-pistes': msg('Ski Pistes'),
 });

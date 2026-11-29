@@ -5550,5 +5550,16 @@
   "CABLE · {name}": "CABLE SUBMARINO · {name}",
   "LANDING POINT · {name}": "PUNTO DE AMARRE · {name}",
   "{network}: cached copy unavailable": "{network}: copia en caché no disponible",
-  "Our air quality copy is unavailable": "Nuestra copia de la calidad del aire no está disponible"
+  "Our air quality copy is unavailable": "Nuestra copia de la calidad del aire no está disponible",
+  "wreck": "pecio",
+  "artificial reef": "arrecife artificial",
+  "platform": "plataforma",
+  "pipeline": "oleoducto",
+  "weather buoy": "boya meteorológica",
+  "US Wrecks & Obstructions": "Naufragios y obstrucciones de EE. UU.",
+  "Artificial Reefs": "Arrecifes artificiales",
+  "Gulf Oil & Gas Platforms": "Plataformas petrolíferas y de gas del Golfo",
+  "Gulf Pipelines": "Oleoductos del Golfo",
+  "Weather Buoys (NOAA)": "Boyas meteorológicas (NOAA)",
+  "Ocean": "Océano"
 }
