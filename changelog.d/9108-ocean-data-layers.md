@@ -5,4 +5,4 @@
   existing Shipwrecks layer. Buoys re-fetch every 10 minutes while on. Each row
   dates its data ("NOAA charts · data as of 2026-11-01", "(last good copy)" when
   the server only has an older copy) and reads `source unavailable` rather than
-  an empty map when the route has nothing usable (brandonabyrd, #1108).
+  an empty map when the route has nothing usable (Byrd-IT).
