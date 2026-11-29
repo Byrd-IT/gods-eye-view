@@ -5332,5 +5332,7 @@
   "{owner}'s version of {name}": "{owner} の {name} 版",
   "That name is not a login on this server": "その名前はこのサーバーのログインではありません",
   "A trip saved without a login cannot be shared": "ログインなしで保存した旅行は共有できません",
-  "No logins to share with yet": "共有できるログインがまだありません"
+  "No logins to share with yet": "共有できるログインがまだありません",
+  "TRIP PLANNER": "トリッププランナー",
+  "Trip Planner": "トリッププランナー"
 }

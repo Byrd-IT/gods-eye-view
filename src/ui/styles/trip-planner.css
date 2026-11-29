@@ -1,0 +1,210 @@
+/* Trip Planner card (src/byrdit/tripPlanner): the offshore plan form, its
+   readout and the trip-times text. Scoped under .gev-tp-body so nothing here
+   reaches another card. */
+#right-context-rail #trip-planner-panel .gev-tp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px;
+  font-size: 12px;
+}
+
+.gev-tp-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.gev-tp-section h3 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.gev-tp-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+}
+
+.gev-tp-field {
+  display: grid;
+  grid-template-columns: 1fr 96px 28px;
+  align-items: center;
+  gap: 6px;
+}
+
+.gev-tp-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gev-tp-unit {
+  font-size: 10px;
+  opacity: 0.6;
+}
+
+.gev-tp-input {
+  width: 100%;
+  min-width: 0;
+  padding: 3px 5px;
+  font: inherit;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 3px;
+}
+
+.gev-tp-input:focus-visible {
+  outline: 1px solid #4ea3ff;
+  outline-offset: 1px;
+}
+
+.gev-tp-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  cursor: pointer;
+}
+
+.gev-tp-sources,
+.gev-tp-structures {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gev-tp-gpx {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gev-tp-gpx input[type='file'] {
+  min-width: 0;
+  font-size: 11px;
+}
+
+.gev-tp-marks {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 150px;
+  overflow-y: auto;
+  padding: 4px;
+  background: rgba(0, 0, 0, 0.25);
+  border-radius: 3px;
+}
+
+.gev-tp-mark {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.gev-tp-row,
+.gev-tp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.gev-tp-btn {
+  padding: 4px 8px;
+  font: inherit;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.gev-tp-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.gev-tp-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.gev-tp-btn--primary {
+  background: rgba(78, 163, 255, 0.28);
+  border-color: rgba(78, 163, 255, 0.55);
+}
+
+.gev-tp-readout {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.gev-tp-headline {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.gev-tp-badge {
+  padding: 1px 6px;
+  font-size: 11px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.gev-tp-badge--no-go {
+  background: rgba(220, 60, 60, 0.85);
+  color: #fff;
+}
+
+.gev-tp-badge--good,
+.gev-tp-badge--excellent {
+  background: rgba(60, 170, 90, 0.85);
+  color: #fff;
+}
+
+.gev-tp-badge--caution {
+  background: rgba(220, 170, 40, 0.85);
+  color: #111;
+}
+
+.gev-tp-line,
+.gev-tp-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.35;
+  opacity: 0.85;
+}
+
+.gev-tp-status {
+  margin: 0;
+  min-height: 1em;
+  font-size: 11px;
+  opacity: 0.9;
+}
+
+.gev-tp-status[data-tone='bad'] {
+  color: #ff8a8a;
+}
+
+.gev-tp-text {
+  margin: 0;
+  padding: 6px;
+  overflow-x: auto;
+  font-size: 10px;
+  line-height: 1.4;
+  background: rgba(0, 0, 0, 0.35);
+  border-radius: 3px;
+}

@@ -5450,5 +5450,7 @@
   "{owner}'s version of {name}": "{owner}s version av {name}",
   "That name is not a login on this server": "Det namnet är ingen inloggning på den här servern",
   "A trip saved without a login cannot be shared": "En resa sparad utan inloggning kan inte delas",
-  "No logins to share with yet": "Inga inloggningar att dela med ännu"
+  "No logins to share with yet": "Inga inloggningar att dela med ännu",
+  "TRIP PLANNER": "TURPLANERARE",
+  "Trip Planner": "Turplanerare"
 }

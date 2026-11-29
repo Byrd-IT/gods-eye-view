@@ -1,0 +1,12 @@
+Orange Beach Baker40 Run A 2026-12-01 — trip times (return v8 via Lighted Buoy PP)
+INSIDE_ROUTE_SPEED_MPH = 10.0
+CRUISE_MPH = 40.0
+Outbound water nm: 27.23
+Return water nm (last primary → PP → dock): 20.84
+RT water nm: 48.07
+Inside one-way dock→PP: 2.30 nm → 15.9 min @ 10.0 mph
+Offshore out PP→last primary: 24.93 nm → 43.0 min @ 40.0 mph
+Offshore return last→PP: 18.54 nm → 32.0 min @ 40.0 mph
+Transit RT: 1.78 h
+Fuel w/15% margin: 109.0 gal (cap 740)
+Return rule: NO reef backtrack; gate = Lighted Buoy PP 30.258541,-87.556766

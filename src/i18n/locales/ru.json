@@ -5686,5 +5686,7 @@
   "{owner}'s version of {name}": "Версия {name} от {owner}",
   "That name is not a login on this server": "Это имя не является логином на этом сервере",
   "A trip saved without a login cannot be shared": "Поездку, сохранённую без логина, нельзя передать",
-  "No logins to share with yet": "Пока нет логинов, с которыми можно поделиться"
+  "No logins to share with yet": "Пока нет логинов, с которыми можно поделиться",
+  "TRIP PLANNER": "ПЛАНИРОВЩИК ВЫЕЗДОВ",
+  "Trip Planner": "Планировщик выездов"
 }
