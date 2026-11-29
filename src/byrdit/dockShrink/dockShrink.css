@@ -23,8 +23,9 @@ body.gev-search-shrunk #gev-omnibar * {
   pointer-events: none !important;
 }
 
-/* The phone tab bar shares the dock's container but is navigation, not the
-   search bar: it stays while the bar is folded. */
+/* The phone tab bar is navigation, not the search bar. It is teleported to
+   <body> today (PhoneTabBar.vue), so this rule is a guard in case it is ever
+   rendered inside the dock again: it must stay while the bar is folded. */
 body.gev-search-shrunk #command-dock #mobile-tab-bar,
 body.gev-search-shrunk #command-dock #mobile-tab-bar * {
   visibility: visible !important;

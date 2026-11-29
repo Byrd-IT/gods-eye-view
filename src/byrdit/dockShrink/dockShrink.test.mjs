@@ -426,7 +426,9 @@ test('a live voice session marks the visible buttons and clears afterwards', asy
 });
 
 test('folding only the assistant keeps the search bar alone', async () => {
-  const page = setup({ chatOpen: false });
+  const page = setup({ chatOpen: true });
+  page.chatPanel.hidden = false;
+  await page.tick();
   page.controller.setAssistantShrunk(true);
   assert.equal(
     page.document.body.classList.contains(ASSISTANT_SHRUNK_CLASS),
@@ -436,16 +438,84 @@ test('folding only the assistant keeps the search bar alone', async () => {
     page.document.body.classList.contains(SEARCH_SHRUNK_CLASS),
     false,
   );
-  // No assistant surface is open: nothing to restore yet.
-  assert.equal(page.button(DOCK_SHRINK_IDS.assistantRestore).hidden, true);
-  page.voice.setAttribute('data-chat-open', 'true');
-  page.chatPanel.hidden = false;
-  await page.tick();
   const restore = page.button(DOCK_SHRINK_IDS.assistantRestore);
   assert.equal(restore.hidden, false);
   assert.equal(restore.getAttribute('aria-label'), 'Show the AI assistant');
+  assert.equal(restore.getAttribute('aria-expanded'), 'false');
   page.click(restore);
   assert.equal(page.controller.state().assistant, false);
+  page.controller.destroy();
+});
+
+test('an assistant fold ends with its surface: CHAT opens a visible chat again (review r1)', async () => {
+  const page = setup({ chatOpen: true });
+  page.chatPanel.hidden = false;
+  await page.tick();
+  page.controller.setAssistantShrunk(true);
+  // The user closes the chat from the dock: the fold is dropped and stored.
+  page.voice.setAttribute('data-chat-open', 'false');
+  page.chatPanel.hidden = true;
+  await page.tick();
+  assert.equal(page.controller.state().assistant, false);
+  assert.deepEqual(page.stored(), { search: false, assistant: false });
+  assert.equal(
+    page.document.body.classList.contains(ASSISTANT_SHRUNK_CLASS),
+    false,
+  );
+  // Opening it again shows the chat (no invisible panel, no stray restore).
+  page.voice.setAttribute('data-chat-open', 'true');
+  page.chatPanel.hidden = false;
+  await page.tick();
+  assert.equal(page.button(DOCK_SHRINK_IDS.assistantRestore).hidden, true);
+  assert.equal(page.button(DOCK_SHRINK_IDS.assistantShrink).hidden, false);
+  // A fold stored with no surface open is dropped when CHAT is pressed.
+  page.voice.setAttribute('data-chat-open', 'false');
+  page.chatPanel.hidden = true;
+  await page.tick();
+  page.controller.setAssistantShrunk(true);
+  page.voice.setAttribute('data-chat-open', 'true');
+  page.chatPanel.hidden = false;
+  await page.tick();
+  assert.equal(page.controller.state().assistant, false);
+  page.controller.destroy();
+});
+
+test('folding by keyboard moves focus to the button that brings it back (review r1)', () => {
+  const page = setup();
+  const fold = page.button(DOCK_SHRINK_IDS.shrink);
+  fold.focus();
+  assert.equal(page.document.activeElement, fold);
+  fold.click();
+  const restore = page.button(DOCK_SHRINK_IDS.searchRestore);
+  assert.equal(page.document.activeElement, restore);
+  assert.equal(fold.getAttribute('aria-controls'), 'command-dock');
+  assert.equal(restore.getAttribute('aria-expanded'), 'false');
+  page.controller.destroy();
+});
+
+test('the shortcut keeps Omnibar.vue guards: Shift+/ expands, live voice or a modal does not (review r1)', () => {
+  const page = setup();
+  page.controller.setSearchShrunk(true);
+  // French and German layouts type / with Shift: the Omnibar accepts it.
+  page.key(page.document.body, { key: '/', shiftKey: true });
+  assert.equal(page.controller.state().search, false);
+  // A live voice session: the Omnibar ignores the shortcut, so do we.
+  page.controller.setSearchShrunk(true);
+  page.document.documentElement.classList.add('assistant-voice-mode');
+  page.key(page.document.body, { key: 'k', ctrlKey: true });
+  assert.equal(page.controller.state().search, true);
+  page.document.documentElement.classList.remove('assistant-voice-mode');
+  // An open modal keeps its keys.
+  const modal = page.document.createElement('div');
+  modal.setAttribute('aria-modal', 'true');
+  modal.getBoundingClientRect = () =>
+    asRect({ left: 100, top: 100, right: 400, bottom: 400 });
+  page.document.body.append(modal);
+  page.key(page.document.body, { key: '/' });
+  assert.equal(page.controller.state().search, true);
+  modal.remove();
+  page.key(page.document.body, { key: '/' });
+  assert.equal(page.controller.state().search, false);
   page.controller.destroy();
 });
 
@@ -465,8 +535,10 @@ test('the assistant fold button rides an open panel', async () => {
   page.controller.destroy();
 });
 
-test('a voice panel that mounts by itself shows the assistant restore', async () => {
+test('a voice panel that mounts by itself is seen (childList) and shown, with its fold button', async () => {
   const page = setup();
+  // A fold stored while nothing was open (review r1): the next surface that
+  // opens is shown, not born folded.
   page.controller.setAssistantShrunk(true);
   assert.equal(page.button(DOCK_SHRINK_IDS.assistantRestore).hidden, true);
   // Only the insertion changes: no attribute of the dock moves.
@@ -476,8 +548,12 @@ test('a voice panel that mounts by itself shows the assistant restore', async ()
     asRect({ left: 600, top: 296, right: 1000, bottom: 754 });
   page.voice.append(panel);
   await page.tick();
+  assert.equal(page.controller.state().assistant, false);
+  assert.equal(page.button(DOCK_SHRINK_IDS.assistantRestore).hidden, true);
+  assert.equal(page.button(DOCK_SHRINK_IDS.assistantShrink).hidden, false);
+  // Folding it now shows the restore.
+  page.controller.setAssistantShrunk(true);
   assert.equal(page.button(DOCK_SHRINK_IDS.assistantRestore).hidden, false);
-  // Already folded: the fold button stays away.
   assert.equal(page.button(DOCK_SHRINK_IDS.assistantShrink).hidden, true);
   page.controller.destroy();
 });

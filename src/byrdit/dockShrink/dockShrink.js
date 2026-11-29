@@ -28,6 +28,7 @@
  * bind/destroy in src/ui/applicationShell.js.
  */
 import { msg, t } from '../../i18n/index.js';
+import { EXCLUSIVE_SURFACE_CLASSES } from '../../exclusiveSurfaces.js';
 import { bindEyePlacement } from '../cleanView/eyePlacement.js';
 import { readDockShrink, writeDockShrink } from './dockShrinkState.js';
 
@@ -67,6 +68,8 @@ const SETTLE_MS = Object.freeze([2000, 8000]);
 /** Controls a corner button must never cover. */
 const INTERACTIVE_SELECTOR =
   'button, a[href], input, select, textarea, [role="button"], [role="tab"], [role="slider"], [role="switch"]';
+/** The Omnibar's own platform test for its Cmd/Ctrl+K shortcut (Omnibar.vue). */
+const IS_MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || '');
 
 /** The English messages; the catalogs translate each one. */
 const LABELS = Object.freeze({
@@ -188,10 +191,15 @@ export function bindDockShrink({
 
   // The spot key each corner button was last placed for (placeAbove).
   const placedFor = new WeakMap();
+  // The key a covered button was already re-placed for (placeAbove).
+  const stuckFor = new WeakMap();
   const setShown = (button, shown) => {
     button.hidden = !shown;
     // A button shown again is placed afresh (controls may have moved).
-    if (!shown) placedFor.delete(button);
+    if (!shown) {
+      placedFor.delete(button);
+      stuckFor.delete(button);
+    }
   };
 
   /**
@@ -228,7 +236,7 @@ export function bindDockShrink({
    * on the reset-view button (375x667 chat), on Stories (667x375) and on a
    * tablet's Look-up button (768x1024).
    */
-  const cornerSpot = (rect) => {
+  const cornerSpot = (rect, extraObstacles = []) => {
     const size = SMALL_PX;
     const view = {
       width: windowRef?.innerWidth ?? Infinity,
@@ -248,7 +256,7 @@ export function bindDockShrink({
     }
     candidates.push({ left: rect.right + CORNER_GAP_PX, top: rect.top });
     candidates.push({ left: rect.left - size - CORNER_GAP_PX, top: rect.top });
-    const obstacles = obstacleRects();
+    const obstacles = [...obstacleRects(), ...extraObstacles];
     const inView = ({ left, top }) =>
       left >= 0 &&
       top >= 0 &&
@@ -273,15 +281,15 @@ export function bindDockShrink({
    * Whether something else now sits on top of a placed corner button (a
    * control that appeared after it was placed, such as Stories' entry).
    */
-  const coveredByOther = (button) => {
-    if (typeof documentRef.elementFromPoint !== 'function') return false;
+  const coveringElement = (button) => {
+    if (typeof documentRef.elementFromPoint !== 'function') return null;
     const rect = rectOf(button);
-    if (!rect) return false;
+    if (!rect) return null;
     const hit = documentRef.elementFromPoint(
       rect.left + rect.width / 2,
       rect.top + rect.height / 2,
     );
-    return !!hit && hit !== button && !button.contains(hit);
+    return hit && hit !== button && !button.contains(hit) ? hit : null;
   };
 
   /** Put a corner button on the free spot `cornerSpot` finds for `rect`. */
@@ -298,8 +306,22 @@ export function bindDockShrink({
     ]
       .map((n) => Math.round(Number(n) || 0))
       .join(',');
-    if (placedFor.get(button) === key && !coveredByOther(button)) return;
+    if (placedFor.get(button) === key) {
+      // Placed for this surface already: re-place only if something now
+      // covers it, and only once per key (a cover the scan cannot avoid must
+      // not cost a full scan every frame).
+      const cover = coveringElement(button);
+      if (!cover || stuckFor.get(button) === key) return;
+      stuckFor.set(button, key);
+      const { left, top } = cornerSpot(rect, [cover.getBoundingClientRect()]);
+      button.style.left = `${left}px`;
+      button.style.top = `${top}px`;
+      button.style.right = 'auto';
+      button.style.bottom = 'auto';
+      return;
+    }
     placedFor.set(button, key);
+    stuckFor.delete(button);
     const { left, top } = cornerSpot(rect);
     button.style.left = `${left}px`;
     button.style.top = `${top}px`;
@@ -354,17 +376,48 @@ export function bindDockShrink({
     const base = t(message);
     const listening = visible && voiceLive();
     const text = listening ? `${base} ${t(LABELS.listening)}` : base;
-    button.setAttribute('aria-label', text);
-    button.setAttribute('title', text);
+    // Unchanged labels are not rewritten: a screen reader re-announces a
+    // focused button's changed label, and sync runs once per frame.
+    if (button.getAttribute('aria-label') !== text) {
+      button.setAttribute('aria-label', text);
+      button.setAttribute('title', text);
+    }
     if (listening) button.setAttribute('data-listening', 'true');
     else button.removeAttribute('data-listening');
   };
+
+  // The fold and restore pairs name what they control and its state.
+  shrinkButton.setAttribute('aria-controls', 'command-dock');
+  searchRestore.setAttribute('aria-controls', 'command-dock');
+  assistantShrink.setAttribute('aria-controls', 'gev-chat-panel');
+  assistantRestore.setAttribute('aria-controls', 'gev-chat-panel');
+  const expanded = () => {
+    shrinkButton.setAttribute('aria-expanded', String(!state.search));
+    searchRestore.setAttribute('aria-expanded', String(!state.search));
+    assistantShrink.setAttribute('aria-expanded', String(!state.assistant));
+    assistantRestore.setAttribute('aria-expanded', String(!state.assistant));
+  };
+
+  // Whether an assistant surface was open at the last sync: a fold whose
+  // surface then closes is dropped (review r1), or the next CHAT open would
+  // render an invisible panel with only a restore button to show for it.
+  let assistantWasOpen = assistantOpen();
 
   const sync = () => {
     if (destroyed) return;
     const dockVisible = dockShown();
     const dockRect = dockVisible ? topmostDockRect() : null;
-    const panel = assistantOpen() ? openAssistantPanel() : null;
+    const surfaceOpen = assistantOpen();
+    // An open that the user asks for (CHAT pressed) shows the assistant; a
+    // close drops the fold. The fold is for the surface on screen now.
+    if (assistantWasOpen !== surfaceOpen && state.assistant) {
+      state = { ...state, assistant: false };
+      writeDockShrink(storage, state);
+      applyBodyClasses();
+    }
+    assistantWasOpen = surfaceOpen;
+    const panel = surfaceOpen ? openAssistantPanel() : null;
+    expanded();
 
     // The fold button rides the dock itself; the assistant's rides whichever
     // assistant surface is open. Neither is offered for an already-folded half.
@@ -438,9 +491,33 @@ export function bindDockShrink({
     timers.setTimeout(callback, 0);
   };
 
+  /** Whether keyboard focus sits on `button` or inside the surface it folds. */
+  const focusWithin = (...elements) => {
+    const active = documentRef.activeElement;
+    if (!active || active === body) return false;
+    return elements.some(
+      (el) => el && (el === active || el.contains?.(active)),
+    );
+  };
+  /** Folding moves focus to the button that brings the surface back. */
+  const keepFocus = (wasFocused, restore) => {
+    if (!wasFocused || restore.hidden) return;
+    try {
+      restore.focus({ preventScroll: true });
+    } catch {
+      restore.focus?.();
+    }
+  };
+
   const onClickShrink = (event) => {
     event.preventDefault?.();
+    const wasFocused = focusWithin(
+      shrinkButton,
+      dockElement(),
+      documentRef.getElementById('gev-omnibar'),
+    );
     setSearchShrunk(true);
+    keepFocus(wasFocused, searchRestore);
   };
   const onClickSearchRestore = (event) => {
     event.preventDefault?.();
@@ -457,29 +534,48 @@ export function bindDockShrink({
   };
   const onClickAssistantShrink = (event) => {
     event.preventDefault?.();
+    const wasFocused = focusWithin(
+      assistantShrink,
+      documentRef.getElementById('gev-chat-panel'),
+      documentRef.getElementById('gev-voice-panel'),
+    );
     setAssistantShrunk(true);
+    keepFocus(wasFocused, assistantRestore);
   };
 
   /**
    * Ctrl/Cmd+K or '/' while the bar is folded brings it back BEFORE the
    * Omnibar's own (bubble) listener runs, so that listener finds a rendered
    * field to focus. The event is left alone: the Omnibar still handles it.
+   * The guards mirror Omnibar.vue's onGlobalKeydown (review r1): a state in
+   * which the Omnibar ignores the shortcut (live voice, an owned screen, an
+   * open modal or dialog) leaves the bar folded too. '/' is accepted with
+   * Shift, as the Omnibar does: French and German layouts type it with Shift.
    */
   const onKeyDown = (event) => {
     if (destroyed || !state.search) return;
-    if (event.isComposing) return;
+    if (event.defaultPrevented || event.isComposing) return;
     if (body.classList.contains(CLEAN_VIEW_CLASS)) return;
+    if (voiceLive()) return;
+    if (EXCLUSIVE_SURFACE_CLASSES.some((name) => body.classList.contains(name)))
+      return;
+    const modals = documentRef.querySelectorAll?.(
+      '[aria-modal="true"], dialog[open]',
+    );
+    if ([...(modals ?? [])].some((modal) => !!rectOf(modal))) return;
+    if (documentRef.activeElement?.closest?.('[role="dialog"], dialog')) return;
     const key = event.key;
     const expandKey =
       (key === 'k' || key === 'K') &&
-      (event.ctrlKey || event.metaKey) &&
+      (IS_MAC
+        ? event.metaKey && !event.ctrlKey
+        : event.ctrlKey && !event.metaKey) &&
       !event.altKey;
     const slashKey =
       key === '/' &&
       !event.ctrlKey &&
       !event.metaKey &&
       !event.altKey &&
-      !event.shiftKey &&
       !isTypingTarget(event.target);
     if (!expandKey && !slashKey) return;
     setSearchShrunk(false);
