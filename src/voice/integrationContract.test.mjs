@@ -765,13 +765,7 @@ test('the Realtime prompt stays within its size budget', () => {
   // There is no verbatim duplicated sentence to cut (0 duplicate sentences in
   // the 222-sentence instruction text), so the ceiling is raised by exactly the
   // growth: 76,884 + 355 = 77,239 default, 77,639 + 355 = 77,994 with Overpass.
-  //
-  // Byrd-IT fork ocean layers (src/byrdit/ocean/): five ids joined the layer
-  // manifest — the set_layer_visibility enum, get_entity_context enum and the
-  // spoken-alias hint grew by exactly 488 characters in both variants, no
-  // duplication to trim (measured 77,727 default and 78,482 with Overpass), so
-  // the ceiling is raised by that growth.
-  const MAX_REALTIME_PROMPT_CHARS = { default: 77_727, overpass: 78_482 };
+  const MAX_REALTIME_PROMPT_CHARS = { default: 77_239, overpass: 77_994 };
   const size = (overpass) =>
     realtimeInstructions(undefined, { overpass }).length +
     JSON.stringify(realtimeTools({ overpass })).length;

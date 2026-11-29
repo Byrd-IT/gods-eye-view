@@ -155,7 +155,7 @@ test('the complete Realtime tool payload pins the manifest-generated layer relea
     // this subset cannot check) becomes minimum: 0 (-9 characters).
     // Re-pinned at the 2026-11-28 upstream merge (7a09f7a36): drift is
     // upstream's air-quality/prompt changes plus the fork's own tools.
-    '3114dd665844a35d6cafeed89f9701228b81a790da2da2cca83c7249cdb04f99',
+    '961e3023351abd652c6a544957a4de6c6456dbd022a8ad71cfb8289420aa8118',
   );
 });
 
@@ -517,7 +517,7 @@ test('the complete current Realtime tool inventory is pinned', () => {
     // the pre-merge 79, so voice can ask for the raised gaze the slider reaches.
     // Re-pinned at the 2026-11-28 upstream merge (7a09f7a36): drift is
     // upstream's air-quality/prompt changes plus the fork's own tools.
-    '4e6cb95396c77bb16e26b065ebc50894a73968b9f5d82daea9de689de53ddf00',
+    'bcd6e10cf86d0e64fe7666759dfbcd969c3fbcc653a38493a756ad45da2871ad',
   );
 });
 

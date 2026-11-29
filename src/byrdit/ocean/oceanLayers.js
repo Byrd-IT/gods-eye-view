@@ -28,7 +28,7 @@
  */
 import { createLocalGeoJsonLayer } from '../../data/localGeojsonCore.js';
 import { viewBoxDegrees } from '../usgsWater.js';
-import { cesiumViewerFor } from '../cesiumViewer.js';
+import { findCamera } from '../../render/rendererOf.js';
 import { dedupeAgainstShipwrecks } from './dedupe.js';
 
 /** The fork's ocean data routes (CONTRACT: /api/byrdit/ocean). */
@@ -395,21 +395,21 @@ export function createOceanLayers(
     layer.enable = async (viewer) => {
       lastViewer = viewer ?? lastViewer;
       await baseEnable(viewer);
-      const scene = cesiumViewerFor(viewer);
       if (spec.viewport) {
-        const moveEnd = scene?.camera?.moveEnd;
-        if (moveRemover || typeof moveEnd?.addEventListener !== 'function')
-          return;
-        moveRemover = moveEnd.addEventListener(() => {
-          clearTimeout(reloadTimer);
-          // Settle briefly so a fling does not fetch every intermediate view.
-          reloadTimer = setTimeout(() => {
-            reloadTimer = null;
-            const next = roundBox(viewBoxDegrees(viewer));
-            if (!viewChangedEnough(lastBox, next, spec.maxViewDeg)) return;
-            layer.reload(viewer);
-          }, SETTLE_MS);
-        });
+        // The renderer's camera port, not the engine's scene: `on` returns
+        // the remover `stopTracking` calls on disable/destroy.
+        if (moveRemover) return;
+        moveRemover =
+          findCamera(viewer)?.on('moveEnd', () => {
+            clearTimeout(reloadTimer);
+            // Settle briefly so a fling does not fetch every intermediate view.
+            reloadTimer = setTimeout(() => {
+              reloadTimer = null;
+              const next = roundBox(viewBoxDegrees(viewer));
+              if (!viewChangedEnough(lastBox, next, spec.maxViewDeg)) return;
+              layer.reload(viewer);
+            }, SETTLE_MS);
+          }) ?? null;
         return;
       }
       if (refreshTimer) return;

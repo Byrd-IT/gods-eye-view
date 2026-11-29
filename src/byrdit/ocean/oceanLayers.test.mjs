@@ -2,7 +2,8 @@
 // "source unavailable" row text, the data date stamp, and the buoy refresh.
 import '../../render/cesium/unbound.js';
 import { fakeInput } from '../../input/testDoubles.mjs';
-import { bindFakeDraw } from '../../testSupport/fakeDrawPort.mjs';
+import { bindFakeCesiumCamera } from '../../testSupport/fakeCameraPort.mjs';
+import { fakeDrawPort } from '../../testSupport/fakeDrawPort.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as Cesium from 'cesium';
@@ -144,7 +145,12 @@ function fakeViewer(boxRef) {
       },
     },
   };
-  viewer.draw = bindFakeDraw(viewer).draw;
+  // The renderer over this fake, as the application binds it: the camera
+  // port reads the fake camera and hears the fake's own moveEnd event (the
+  // one the test raises), and the layer draws through the renderer's draw
+  // port. One renderer per viewer, so both come with this bind.
+  viewer.draw = fakeDrawPort();
+  bindFakeCesiumCamera(viewer, { draw: viewer.draw });
   fakeInput(viewer);
   return viewer;
 }

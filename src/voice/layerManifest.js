@@ -486,37 +486,6 @@ const layers = [
     context: false,
     noQuery: 'USGS gauge readings are shown on cards, not loaded for queries',
   },
-  // --- Byrd-IT fork: ocean layers (src/byrdit/ocean/oceanLayers.js) ---
-  {
-    id: 'byrdit-ocean-wrecks',
-    aliases: ['wrecks', 'obstructions', 'charted wrecks'],
-    context: false,
-    noQuery: 'charted wrecks load per view; not loaded for queries',
-  },
-  {
-    id: 'byrdit-ocean-reefs',
-    aliases: ['reefs', 'artificial reefs', 'fishing reefs'],
-    context: false,
-    noQuery: 'artificial reefs load per view; not loaded for queries',
-  },
-  {
-    id: 'byrdit-ocean-platforms',
-    aliases: ['oil rigs', 'platforms', 'oil platforms'],
-    context: false,
-    noQuery: 'platforms load per view; not loaded for queries',
-  },
-  {
-    id: 'byrdit-ocean-pipelines',
-    aliases: ['pipelines'],
-    context: false,
-    noQuery: 'pipeline routes load per view; not loaded for queries',
-  },
-  {
-    id: 'byrdit-ocean-buoys',
-    aliases: ['weather buoys', 'wave height', 'ndbc buoys'],
-    context: false,
-    noQuery: 'buoy reports are shown on cards, not loaded for queries',
-  },
   {
     // Results of the last osm_query ("hospitals in Kathmandu").
     id: 'osm-places',
@@ -564,6 +533,18 @@ export const VOICE_OFF_LAYERS = Object.freeze({
   'wildlife-sightings':
     'community observation layer; no room in the prompt budget',
   rail: 'train layer; no room in the prompt budget, and "trains" still names transit',
+  // Byrd-IT ocean layers: same budget. The five load per view and are
+  // reachable from the layer panel, not the voice tool enums.
+  'byrdit-ocean-wrecks':
+    'Byrd-IT ocean data layer; no room in the prompt budget',
+  'byrdit-ocean-reefs':
+    'Byrd-IT ocean data layer; no room in the prompt budget',
+  'byrdit-ocean-platforms':
+    'Byrd-IT ocean data layer; no room in the prompt budget',
+  'byrdit-ocean-pipelines':
+    'Byrd-IT ocean data layer; no room in the prompt budget',
+  'byrdit-ocean-buoys':
+    'Byrd-IT ocean data layer; no room in the prompt budget',
 });
 
 const TYPE_NAMES = Object.freeze({
