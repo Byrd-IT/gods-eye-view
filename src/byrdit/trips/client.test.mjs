@@ -378,6 +378,57 @@ test('a failing list is an error in the hint, not a broken list', async () => {
   assert.ok(hints.some((text) => typeof text === 'string' && text.length));
 });
 
+test('a list error goes away when the list loads again', async () => {
+  let fail = true;
+  const session = createTripsSession({
+    client: {
+      async me() {
+        return { user: 'alice', admin: false };
+      },
+      async list() {
+        if (fail) throw new TripsError('offline');
+        return [TRIP];
+      },
+    },
+    geoImport: fakeImport(),
+    present: () => {},
+  });
+  await session.load();
+  assert.match(session.state().hint, /could not be reached/);
+  fail = false;
+  await session.refresh();
+  assert.equal(session.state().hint, '', 'the recovered list stops apologising');
+  assert.equal(session.rows().length, 1);
+});
+
+test('opening a trip that is gone reloads the list, as the hint says', async () => {
+  const trips = [TRIP];
+  let lists = 0;
+  const session = createTripsSession({
+    client: {
+      async me() {
+        return { user: 'alice', admin: false };
+      },
+      async list() {
+        lists += 1;
+        return trips;
+      },
+      async get() {
+        throw new TripsError('not-found', 404);
+      },
+    },
+    geoImport: fakeImport(),
+    present: () => {},
+  });
+  await session.load();
+  assert.equal(lists, 1);
+  trips.length = 0;
+  assert.equal(await session.open(TRIP.id), null);
+  assert.equal(lists, 2, 'the list is reloaded');
+  assert.deepEqual(session.rows(), [], 'the vanished row is gone');
+  assert.match(session.state().hint, /gone/);
+});
+
 test('the actions the Import list dispatches are the session methods', async () => {
   const geoImport = fakeImport();
   const client = fakeClient();
@@ -504,6 +555,12 @@ test('trips styling: colours to KML, every kind sized, lines solid in colour', (
   assert.match(kml, /<name>Track out<\/name>.*?<LineStyle><color>ffffe98b<\/color><width>3<\/width><\/LineStyle>/);
   // An arrow keeps its heading, inside IconStyle.
   assert.match(kml, /<name>Arrow<\/name>.*?<IconStyle><heading>120<\/heading><scale>/);
+  // A point carries no colour of its own: the pin is the default bitmap.
+  assert.match(kml, /<name>Launch<\/name>.*?<IconStyle><scale>1.1<\/scale><\/IconStyle>/);
+  const iconStyles = kml.match(/<IconStyle>[\s\S]*?<\/IconStyle>/g) ?? [];
+  assert.equal(iconStyles.length, 5);
+  for (const block of iconStyles)
+    assert.doesNotMatch(block, /<color>/, 'no per-pin colour');
   // A MultiPoint becomes one Placemark with both points.
   assert.match(kml, /<name>Scout<\/name>.*?<coordinates>-88.92,30.42<\/coordinates><\/Point><Point>/);
   // Names are escaped.

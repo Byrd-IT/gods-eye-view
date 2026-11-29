@@ -3,7 +3,7 @@
  *
  *   initSavedTrips({geoImport})   the Import list's saved-trip section
  *   saveTripFromGeoJSON(name, geojson, meta)   save a GeoJSON as a trip
- *   listTrips()                   every saved trip (v1: every user's)
+ *   listTrips()                   the trips this caller may see (own + shared)
  *   openTrip(id)                  draw a saved trip through the file import
  *
  * See README.md in this directory.
@@ -54,7 +54,8 @@ export function initSavedTrips({
 }
 
 /**
- * Every saved trip, newest update first. Any user may list them all.
+ * The trips this caller may see (their own and the ones shared with them),
+ * newest update first.
  * @returns {Promise<object[]>}
  */
 export function listTrips({ client = createTripsClient() } = {}) {

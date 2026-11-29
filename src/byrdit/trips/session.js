@@ -186,6 +186,9 @@ export function createTripsSession({
   let trips = [];
   let logins = [];
   let hint = '';
+  // Whether the hint is the list's own error: it goes away when the list
+  // loads again, so a recovered server stops apologising.
+  let listFailed = false;
   let destroyed = false;
   let loading = null;
 
@@ -289,8 +292,14 @@ export function createTripsSession({
       trips = await client.list();
     } catch (error) {
       trips = [];
+      listFailed = true;
       setHint(errorText(error?.code ?? 'http'));
       return trips;
+    }
+    if (listFailed) {
+      // The list works again: drop its own error, keep any other hint.
+      listFailed = false;
+      hint = '';
     }
     present();
     return trips;
@@ -325,14 +334,20 @@ export function createTripsSession({
 
   async function openMany(ids) {
     const files = [];
+    let gone = false;
     for (const id of ids) {
       try {
         const { trip, content } = await client.get(id);
         files.push(fileForTrip(trip, content).file);
       } catch (error) {
+        // A trip that vanished (deleted by its owner while this page was
+        // open) is not an error worth keeping: reload the list so the row
+        // goes, as the hint promises.
+        if (error?.code === 'not-found') gone = true;
         setHint(errorText(error?.code ?? 'http'));
       }
     }
+    if (gone) await refresh();
     if (!files.length) return [];
     return geoImport.importFiles(files);
   }

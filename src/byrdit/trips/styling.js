@@ -175,12 +175,10 @@ function geometryXml(geometry) {
 }
 
 function styleXml(style, color) {
-  const parts = [];
-  parts.push(
-    `<IconStyle><scale>${style.scale}</scale>${
-      color ? `<color>${color}</color>` : ''
-    }</IconStyle>`,
-  );
+  // A per-pin colour is not written: KML pins fall back to the default pin
+  // bitmap, which the renderer tints, so an IconStyle colour would come out
+  // wrong. The line (and the polygon outline) carries the feature's colour.
+  const parts = [`<IconStyle><scale>${style.scale}</scale></IconStyle>`];
   parts.push(
     `<LineStyle>${color ? `<color>${color}</color>` : ''}<width>${style.width}</width></LineStyle>`,
   );
