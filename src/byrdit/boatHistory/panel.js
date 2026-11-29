@@ -765,10 +765,9 @@ export function initBoatHistory({
     // previous run's spots on the map, so the map disagreed with the card.
     // With nothing to draw the old layer goes, rather than staying as if it
     // were this run's answer. A track alone still means "nothing to draw":
-    // the spots file carries it, so with no spots there is no file.
-    const track = state.result?.track;
-    const hasTrack = Array.isArray(track) ? track.length > 0 : Boolean(track);
-    if (!state.spots.length && !hasTrack) {
+    // the spots file carries it, so with no spots there is no file, and the
+    // old file (an earlier run's spots and track) goes too.
+    if (!state.spots.length) {
       if (state.drawnId != null && typeof removeLayer === 'function') {
         removeLayer(state.drawnId);
       }

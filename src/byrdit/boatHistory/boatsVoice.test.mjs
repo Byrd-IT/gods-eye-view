@@ -470,6 +470,8 @@ test('spots answers a named boat and hands the range to the card', async () => {
     visits: 4,
     hours: 2.3,
     boats: 1,
+    first: '2026-01-01',
+    last: '2026-01-02',
   });
   assert.deepEqual(reply.boats, [
     { mmsi: '369112000', name: 'Annie Girl', reports: 120, visits: 4 },
@@ -666,4 +668,26 @@ test('a bad MMSI is refused before any request', async () => {
   assert.equal(reply.code, 'BAD_VALUE');
   assert.match(reply.say, /nine digits/);
   assert.deepEqual(client.calls.search, []);
+});
+
+test('a facets answer that is still loading is not kept for the next find', async () => {
+  let status = 'loading';
+  const { voice, client } = voiceOf({
+    client: clientOf({
+      facets: () => ({
+        status,
+        types: status === 'ready' ? [{ name: 'Cargo', count: 1 }] : [],
+        flags: [],
+      }),
+    }),
+  });
+  const first = await voice.find({ type: 'cargo' });
+  assert.equal(first.ok, false);
+  assert.equal(first.code, 'DIRECTORY_LOADING');
+  status = 'ready';
+  const second = await voice.find({ type: 'cargo' });
+  assert.equal(second.ok, true, 'the ready answer is read, not the stale one');
+  assert.equal(client.calls.facets, 2);
+  await voice.find({ type: 'cargo' });
+  assert.equal(client.calls.facets, 2, 'a ready answer is kept');
 });

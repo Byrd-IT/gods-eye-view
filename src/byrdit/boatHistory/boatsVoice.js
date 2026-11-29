@@ -253,17 +253,21 @@ export function createBoatsVoice({
     }
   }
 
-  /** The facets, read once and kept for the life of this adapter. */
+  /**
+   * The facets, kept once the directory answers 'ready'. A loading or
+   * unreadable answer is not kept, so a find made once the index is built
+   * reads the real types and flags instead of a stale "still loading".
+   */
   let facetsOnce = null;
   async function facets() {
-    if (!facetsOnce) {
-      const answer = await client.facets();
-      facetsOnce =
-        answer && typeof answer === 'object'
-          ? answer
-          : { status: 'off', types: [], flags: [] };
-    }
-    return facetsOnce;
+    if (facetsOnce) return facetsOnce;
+    const answer = await client.facets();
+    const read =
+      answer && typeof answer === 'object'
+        ? answer
+        : { status: 'off', types: [], flags: [] };
+    if (read.status === 'ready') facetsOnce = read;
+    return read;
   }
 
   /** The type facet's own spelling of a case-insensitive name, or null. */
@@ -693,6 +697,8 @@ export function createBoatsVoice({
           const lon = number(spot?.lon);
           // A spot without a position cannot be shown or flown to: leave it.
           if (lat === null || lon === null) continue;
+          const first = dateOnly(spot?.first);
+          const last = dateOnly(spot?.last);
           top.push({
             rank: Math.trunc(number(spot?.rank) ?? top.length + 1),
             lat: round(lat, 4),
@@ -703,6 +709,10 @@ export function createBoatsVoice({
               number(spot?.boatCount) ??
                 (Array.isArray(spot?.boats) ? spot.boats.length : 0),
             ),
+            // When the boats were there: the person asked "when", not only
+            // "where".
+            ...(first ? { first } : {}),
+            ...(last ? { last } : {}),
           });
         }
         const boats = (Array.isArray(answer.boats) ? answer.boats : []).map(

@@ -781,18 +781,17 @@ test('a run that finds no spots takes the previous layer off the map', async () 
   assert.equal(panel.state.drawnId, null);
 });
 
-test('a run with no spots but a track keeps the old layer, as the card always did', async () => {
+test('a run with no spots but a track also takes the previous layer off', async () => {
+  // The spots file carries the track, so with no spots nothing new is drawn;
+  // the earlier run's layer must not stay behind as if it were this answer.
   let answer = historyAnswer();
-  const { calls, run } = setup({ history: () => answer });
+  const { calls, panel, run } = setup({ history: () => answer });
   await wait();
   await run();
   answer = historyAnswer({ spots: [], boats: [] });
   await run();
-  assert.deepEqual(
-    calls.draw,
-    [GEO_FILE_NAME],
-    'no spots means no second file, and nothing to remove it in favour of',
-  );
+  assert.deepEqual(calls.draw, [GEO_FILE_NAME, 'remove:import-1']);
+  assert.equal(panel.state.drawnId, null);
 });
 
 test('open expands the card through its header control and isOpen reads it back', async () => {
