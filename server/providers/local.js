@@ -47,6 +47,7 @@ import { acartiaProxy } from './acartia.js';
 import { cycloneProxy } from './cyclones.js';
 import { windProxy } from './wind.js';
 import { keyIsolationProxy } from '../byrdit/keyIsolation/plugin.js';
+import { byrditOceanProxy } from '../byrdit/ocean/plugin.js';
 import { libraryProxy } from './library.js';
 import { layerCountsEndpoint } from './common/layerCounts.js';
 
@@ -115,6 +116,7 @@ function localProviderPlugins({
     libraryProxy(),
     ghostMapsProxy(),
     shipwrecksProxy(),
+    byrditOceanProxy(),
     droneAirspaceProxy(),
     newsProxy(),
     inaturalistProxy(),
