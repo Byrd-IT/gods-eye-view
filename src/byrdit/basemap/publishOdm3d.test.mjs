@@ -433,21 +433,27 @@ print(json.dumps({
   assert.match(text, /--id must look like/);
 });
 
-test('GEV_PUBLISH_NO_SYSLOG=1 skips the syslog line; unset keeps logging (stdout unchanged)', () => {
+test('GEV_PUBLISH_NO_SYSLOG=1 skips the syslog line; unset or 0 keeps logging (stdout/stderr unchanged)', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'gev-nosyslog-'));
-  const marker = path.join(dir, 'logger-called');
-  writeFileSync(path.join(dir, 'logger'), `#!/bin/sh\necho "$@" >> ${marker}\n`, { mode: 0o755 });
-  const run = (extra) => spawnSync('python3', ['-c',
-    `import sys; sys.path.insert(0, ${JSON.stringify(path.dirname(script))}); import publish_odm_3d as p; p.log("info", "hello")`], {
-    encoding: 'utf8',
-    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, GEV_PUBLISH_NO_SYSLOG: '', ...extra },
-  });
-  const off = run({ GEV_PUBLISH_NO_SYSLOG: '1' });
-  assert.equal(off.status, 0, off.stderr);
-  assert.match(off.stdout, /INFO hello/);
-  assert.equal(existsSync(marker), false, 'logger must not run when the switch is set');
-  const on = run({});
-  assert.equal(on.status, 0, on.stderr);
-  assert.equal(existsSync(marker), true, 'logger still runs by default');
-  rmSync(dir, { recursive: true, force: true });
+  try {
+    const marker = path.join(dir, 'logger-called');
+    writeFileSync(path.join(dir, 'logger'), `#!/bin/sh\necho "$@" >> ${marker}\n`, { mode: 0o755 });
+    const program = `import sys; sys.path.insert(0, ${JSON.stringify(path.dirname(script))}); import publish_odm_3d as p; p.log("info", "hello"); p.log("error", "boom")`;
+    const runWith = (value) => {
+      rmSync(marker, { force: true });
+      const env = { ...process.env, PATH: `${dir}:${process.env.PATH}` };
+      delete env.GEV_PUBLISH_NO_SYSLOG;
+      if (value !== undefined) env.GEV_PUBLISH_NO_SYSLOG = value;
+      const r = spawnSync('python3', ['-c', program], { encoding: 'utf8', env });
+      assert.equal(r.status, 0, r.stderr);
+      assert.match(r.stdout, /INFO hello/);
+      assert.match(r.stderr, /ERROR boom/);
+      return existsSync(marker);
+    };
+    assert.equal(runWith('1'), false, 'logger must not run when the switch is 1');
+    assert.equal(runWith(undefined), true, 'logger runs when unset');
+    assert.equal(runWith('0'), true, 'logger runs when 0');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
