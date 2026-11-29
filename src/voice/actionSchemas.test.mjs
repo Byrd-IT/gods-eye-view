@@ -525,7 +525,9 @@ test('the complete current Realtime tool inventory is pinned', () => {
     // upstream's air-quality/prompt changes plus the fork's own tools.
     // Re-pinned for the BOAT HISTORY voice tool (control_boats, appended last;
     // the legacy-argument pin above is unchanged because it is excluded there).
-    '29b4ed50fede9dd15ba48df9bde9f9cee676b36dbb13d4db87aafbd918f819c2',
+    // Re-pinned again (review r7): control_boats query capped at the
+    // directory's own 40 and its filter arguments described.
+    'f9c8387d60c00d78ad6602ca720c162b5b168c5b994a190e49d94f13a0f1da81',
   );
 });
 

@@ -66,6 +66,8 @@ export const SAY = Object.freeze({
   NOT_ON_LIST: 'That boat is not on the shared list yet; add it first.',
   DIRECTORY_LOADING:
     'The boat directory is still loading; try again in a minute.',
+  DIRECTORY_OFF:
+    'The boat directory is not available on this server right now.',
   BAD_QUERY: 'Name a boat, or give a type, a flag or a length to search for.',
   BAD_MMSI: 'An MMSI is nine digits.',
   BAD_TYPE:
@@ -88,8 +90,21 @@ export const SAY = Object.freeze({
 
 /** A failure reply: a short code, a fixed sentence, and nothing else. */
 function fail(code, message, extra = null) {
-  const reply = { ok: false, code, say: message ?? SAY[code] ?? SAY.FAILED };
+  const say = message ?? SAY[code] ?? SAY.FAILED;
+  // `error` and `say` carry the same fixed sentence, as the sibling
+  // adapters' refusals do (overlaysVoice), so the model reads one shape.
+  const reply = { ok: false, code, error: say, say };
   return extra && typeof extra === 'object' ? { ...reply, ...extra } : reply;
+}
+
+/**
+ * A directory that is not 'ready': still building says so; switched off or
+ * not readable is said plainly, never as "still loading".
+ */
+function directoryFailure(status) {
+  return status === 'loading'
+    ? fail('DIRECTORY_LOADING')
+    : fail('UNAVAILABLE', SAY.DIRECTORY_OFF);
 }
 
 /** The client's own code, when it is short and shaped like one. */
@@ -100,7 +115,7 @@ function safeCode(value) {
 /** A thrown error becomes FAILED; its message is never read into the reply. */
 function failure(error) {
   const code = safeCode(error?.code);
-  return code ? { ...fail('FAILED'), error: code } : fail('FAILED');
+  return code ? { ...fail('FAILED'), reason: code } : fail('FAILED');
 }
 
 /** A plain object from whatever a caller passed. */
@@ -344,7 +359,7 @@ export function createBoatsVoice({
       limit: RESOLVE_LIMIT,
     });
     if (!answer || answer.status !== 'ready') {
-      return { failure: fail('DIRECTORY_LOADING') };
+      return { failure: directoryFailure(answer?.status) };
     }
     const rows = Array.isArray(answer.boats) ? answer.boats : [];
     if (!rows.length) return { failure: fail('NOT_FOUND') };
@@ -455,7 +470,7 @@ export function createBoatsVoice({
         let flagPick = null;
         if (type || flag) {
           const f = await facets();
-          if (!f || f.status !== 'ready') return fail('DIRECTORY_LOADING');
+          if (!f || f.status !== 'ready') return directoryFailure(f?.status);
           if (type) {
             typePick = typeName(type, f.types);
             if (!typePick) {
@@ -482,7 +497,7 @@ export function createBoatsVoice({
           limit: limitOf(a.limit),
         });
         if (!answer || answer.status !== 'ready') {
-          return fail('DIRECTORY_LOADING');
+          return directoryFailure(answer?.status);
         }
         const list = await sharedList();
         const rows = (Array.isArray(answer.boats) ? answer.boats : []).map(

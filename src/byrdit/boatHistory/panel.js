@@ -526,15 +526,34 @@ export function initBoatHistory({
     }, SELECT_DELAY_MS);
   }
 
-  async function saveSelection() {
+  /**
+   * Save the ticks. Answers whether the server took them. With `previous`
+   * (the ticks before this change) a refused save puts those back, so the
+   * card and a voice caller never show a tick the server does not hold.
+   */
+  async function saveSelection(previous = null) {
     const mmsi = [...state.selected];
     try {
       const answer = await boats.select(mmsi);
       state.selected = new Set(answer.selected);
       setSharedStatus(`Ticks saved (${answer.selected.length})`);
+      return true;
     } catch (error) {
+      if (previous) {
+        state.selected = new Set(previous);
+        renderShared();
+      }
       setSharedStatus(`Ticks not saved (${error?.code ?? 'error'})`);
+      return false;
     }
+  }
+
+  /** Save a tick still waiting in the debounce, before anything re-reads. */
+  async function flushSelection() {
+    if (selectTimer == null) return;
+    win.clearTimeout?.(selectTimer);
+    selectTimer = null;
+    await saveSelection();
   }
 
   async function removeBoat(mmsi) {
@@ -571,6 +590,9 @@ export function initBoatHistory({
   }
 
   async function loadShared() {
+    // A tick a person made in the last half second is saved first, so this
+    // read (a voice refresh, say) cannot put the old ticks back over it.
+    await flushSelection();
     try {
       const me = await boats.me();
       state.me = me;
@@ -1044,13 +1066,17 @@ export function initBoatHistory({
     const wanted = (Array.isArray(mmsiList) ? mmsiList : [mmsiList]).map(
       (mmsi) => String(mmsi ?? ''),
     );
+    await flushSelection();
+    const previous = [...state.selected];
     for (const mmsi of wanted) {
       if (!state.boats.some((boat) => boat.mmsi === mmsi)) continue;
       if (on) state.selected.add(mmsi);
       else state.selected.delete(mmsi);
     }
     renderShared();
-    await saveSelection();
+    // What comes back is what the server holds: a refused save restores
+    // the ticks from before, and the caller sees that the change did not land.
+    await saveSelection(previous);
     return [...state.selected];
   }
 
@@ -1059,11 +1085,13 @@ export function initBoatHistory({
     const wanted = (Array.isArray(mmsiList) ? mmsiList : [mmsiList]).map(
       (mmsi) => String(mmsi ?? ''),
     );
+    await flushSelection();
+    const previous = [...state.selected];
     state.selected = new Set(
       wanted.filter((mmsi) => state.boats.some((boat) => boat.mmsi === mmsi)),
     );
     renderShared();
-    await saveSelection();
+    await saveSelection(previous);
     return [...state.selected];
   }
 

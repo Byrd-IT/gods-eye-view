@@ -642,10 +642,15 @@ test('a caught error never puts its message, a URL or a header in the reply', as
   for (const piece of ['SYNTH', 'abc123', 'user:pw', 'es.example', 'Bearer']) {
     assert.equal(text.includes(piece), false, piece);
   }
-  assert.equal(Object.hasOwn(reply, 'error'), false, 'no code that is not one');
+  assert.equal(
+    Object.hasOwn(reply, 'reason'),
+    false,
+    'no code that is not one',
+  );
+  assert.equal(reply.error, reply.say, 'error is the same fixed sentence');
 });
 
-test('a short client code is passed through as `error`', async () => {
+test('a short client code is passed through as `reason`', async () => {
   const client = clientOf({
     search: async () => {
       const error = new Error('es 504 at proxy gev-history-vessels-noaa');
@@ -657,7 +662,8 @@ test('a short client code is passed through as `error`', async () => {
   const reply = await voice.find({ query: 'Salty' });
   assert.equal(reply.ok, false);
   assert.equal(reply.code, 'FAILED');
-  assert.equal(reply.error, 'es-timeout');
+  assert.equal(reply.reason, 'es-timeout');
+  assert.equal(reply.error, reply.say);
   assert.equal(
     JSON.stringify(reply).includes('gev-history-vessels-noaa'),
     false,
@@ -788,4 +794,31 @@ test('rows carry the call sign so same-name boats can be told apart', async () =
     reply.candidates.map((row) => row.callSign),
     ['WDG7499', 'WXY1234'],
   );
+});
+
+test('a directory that is off or unreadable is not called "still loading"', async () => {
+  for (const status of ['off', 'unreadable']) {
+    const { voice } = voiceOf({ client: clientOf({ status }) });
+    const reply = await voice.find({ query: 'Salty' });
+    assert.equal(reply.ok, false);
+    assert.equal(reply.code, 'UNAVAILABLE', status);
+    assert.equal(
+      reply.say,
+      'The boat directory is not available on this server right now.',
+    );
+    assert.equal(reply.error, reply.say);
+  }
+});
+
+test('every refusal carries error and say as the same fixed sentence', async () => {
+  const { voice } = voiceOf();
+  for (const reply of [
+    await voice.find({}),
+    await voice.tick({ query: 'Nobody At All' }),
+    await voice.spots({ from: '2026-13-01', to: '2026-12-01' }),
+  ]) {
+    assert.equal(reply.ok, false);
+    assert.equal(typeof reply.say, 'string');
+    assert.equal(reply.error, reply.say);
+  }
 });

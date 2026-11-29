@@ -814,3 +814,41 @@ test('open clears the collapsed class itself when the card has no header control
   assert.equal(panel.open(), true);
   assert.equal(card.classList.contains('collapsed'), false);
 });
+
+test('a tick the server refuses is put back, and the caller sees the old ticks', async () => {
+  const { panel, document } = setup({
+    select: () => {
+      throw Object.assign(new Error('synthetic'), { code: 'http' });
+    },
+  });
+  await wait();
+  const after = await panel.tick(['369112000'], false);
+  assert.deepEqual(after, ['369112000'], 'the untick did not land');
+  assert.equal(panel.state.selected.has('369112000'), true);
+  const box = document.querySelector('[data-bh-tick="369112000"]');
+  assert.equal(box.checked, true, 'the checkbox shows what the server holds');
+});
+
+test('a selection the server refuses is put back too', async () => {
+  const { panel } = setup({
+    select: () => {
+      throw Object.assign(new Error('synthetic'), { code: 'http' });
+    },
+  });
+  await wait();
+  const after = await panel.setSelection([]);
+  assert.deepEqual(after, ['369112000']);
+});
+
+test('a tick still waiting in the debounce is saved before a reload reads the list', async () => {
+  const { panel, document, calls } = setup();
+  await wait();
+  const box = document.querySelector('[data-bh-tick="369112000"]');
+  box.checked = false;
+  box.dispatchEvent(new document.defaultView.Event('change'));
+  assert.equal(calls.select.length, 0, 'still in the debounce');
+  await panel.load();
+  assert.deepEqual(calls.select, [[]], 'saved before the list was read');
+  await new Promise((resolve) => setTimeout(resolve, 700));
+  assert.equal(calls.select.length, 1, 'and not saved a second time');
+});

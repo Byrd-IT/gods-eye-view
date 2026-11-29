@@ -1560,7 +1560,8 @@ const schemas = [
           type: 'string',
           enum: ['find', 'list', 'add', 'tick', 'spots', 'fly', 'open'],
         },
-        query: { type: 'string', minLength: 1, maxLength: 60 },
+        // 40: the directory search's own cap on q (esQueries DIRECTORY_MAX_Q).
+        query: { type: 'string', minLength: 1, maxLength: 40 },
         mmsi: { type: 'string', pattern: '^[0-9]{9}$' },
         ticked: { type: 'boolean' },
         type: { type: 'string', minLength: 1, maxLength: 40 },

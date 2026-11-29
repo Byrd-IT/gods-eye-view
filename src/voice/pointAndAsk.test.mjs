@@ -368,7 +368,8 @@ test('deixis prompt lint: one short rule, and every sentinel it names exists in 
   // 2026-11-28 BOAT HISTORY voice tool: +2,112 characters, exactly the one new
   // tool (+1,944 schema, +168 one routing instruction), the same growth as the
   // Realtime budget test: 77,834 + 2,112 = 79,946.
-  assert.ok(size <= 79_946, `prompt size ${size}`);
+  // +434 for the control_boats argument descriptions (review r7).
+  assert.ok(size <= 80_380, `prompt size ${size}`);
 });
 
 test('after-tool speech allows returned items to answer requested lists and rankings', () => {

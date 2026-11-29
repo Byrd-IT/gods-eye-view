@@ -1253,9 +1253,22 @@ export const ACTION_DESCRIPTIONS = {
         },
         query: { description: 'Boat name (prefix), call sign or MMSI.' },
         mmsi: { description: 'Nine-digit MMSI, from a find result.' },
+        type: {
+          description: 'find: boat type, e.g. Fishing (a refusal lists them).',
+        },
+        flag: { description: 'find: two-letter flag country, e.g. US.' },
+        minFt: { description: 'find: shortest length, feet.' },
+        maxFt: { description: 'find: longest length, feet.' },
+        limit: { description: 'find: most rows (default 5).' },
         ticked: { description: 'For tick and add: true ticks, false unticks.' },
         mode: {
           description: 'spots: stopped (default) or band (minKn-maxKn).',
+        },
+        minKn: { description: 'spots band: lowest speed, knots.' },
+        maxKn: { description: 'spots band: highest speed, knots.' },
+        stopMaxKn: {
+          description:
+            'spots stopped: top speed that counts as stopped (0.25 kn).',
         },
         from: { description: 'spots: first day YYYY-MM-DD.' },
         to: { description: 'spots: last day YYYY-MM-DD.' },

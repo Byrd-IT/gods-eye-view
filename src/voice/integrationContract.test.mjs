@@ -773,7 +773,11 @@ test('the Realtime prompt stays within its size budget', () => {
   // (one routing rule). No other text changed, so the ceilings are raised by
   // exactly that growth: 77,239 + 2,112 = 79,351 default and
   // 77,994 + 2,112 = 80,106 with Overpass.
-  const MAX_REALTIME_PROMPT_CHARS = { default: 79_351, overpass: 80_106 };
+  // Review r7 of the same tool: +434 in both configurations, all in
+  // control_boats (descriptions for its type, flag, length, limit and speed
+  // arguments, and query capped at 40): 79,351 + 434 = 79,785 default and
+  // 80,106 + 434 = 80,540 with Overpass.
+  const MAX_REALTIME_PROMPT_CHARS = { default: 79_785, overpass: 80_540 };
   const size = (overpass) =>
     realtimeInstructions(undefined, { overpass }).length +
     JSON.stringify(realtimeTools({ overpass })).length;
