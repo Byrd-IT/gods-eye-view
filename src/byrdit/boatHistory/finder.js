@@ -591,6 +591,12 @@ export function openBoatFinder({
     select.addEventListener('change', () => void search());
   }
   seenSince.addEventListener('change', () => void search());
+  // The length bounds are typed, so they wait for the same pause as the query
+  // box; the spinner's input+change pair collapses into one search.
+  for (const input of [lenMin, lenMax]) {
+    input.addEventListener('input', () => scheduleSearch());
+    input.addEventListener('change', () => scheduleSearch());
+  }
 
   function close() {
     if (closed) return;

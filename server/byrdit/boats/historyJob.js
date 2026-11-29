@@ -270,6 +270,11 @@ export function createHistoryJob({
 
   function admitRate(user) {
     const at = now();
+    // Drop every user whose minute has passed, so the map does not keep one
+    // entry per user for the life of the process.
+    for (const [name, list] of stamps) {
+      if (!list.some((t) => at - t < 60_000)) stamps.delete(name);
+    }
     const recent = (stamps.get(user) ?? []).filter((t) => at - t < 60_000);
     stamps.set(user, recent);
     if (recent.length >= HISTORY_LIMITS.perUserPerMinute) {
@@ -477,5 +482,7 @@ export function createHistoryJob({
     run,
     /** Test helper: how many results are held. */
     cacheSize: () => cache.size,
+    /** Test helper: how many users have runs inside the rate window. */
+    rateWindowSize: () => stamps.size,
   };
 }

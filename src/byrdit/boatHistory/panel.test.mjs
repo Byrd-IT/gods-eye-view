@@ -384,6 +384,20 @@ test('the run draws one GeoJSON file and removes the previous one', async () => 
   ]);
 });
 
+test('pressing Find boats twice leaves exactly one finder on the page', async () => {
+  const { document } = setup();
+  await wait();
+  const find = document.querySelector('[data-bh-action="find"]');
+  find.click();
+  find.click();
+  assert.equal(
+    document.querySelectorAll('[data-bh-finder-dialog]').length,
+    1,
+    'the first pop-up was taken away, not left behind',
+  );
+  assert.equal(document.querySelectorAll('[data-bh-finder]').length, 1);
+});
+
 test('use as marks sets the window handle, fires the event and counts the spots', async () => {
   const { window, document, run } = setup();
   await wait();
@@ -566,6 +580,23 @@ test('destroy empties the card and takes its window handle away', async () => {
   );
   assert.equal(document.getElementById(BODY_ID).textContent, '');
   panel.destroy();
+});
+
+test('destroy takes the drawn layer off the map as well', async () => {
+  const { document, panel, calls, run } = setup();
+  await wait();
+  await run();
+  assert.deepEqual(calls.draw, [GEO_FILE_NAME], 'one layer is drawn');
+  panel.destroy();
+  assert.deepEqual(
+    calls.draw,
+    [GEO_FILE_NAME, 'remove:import-1'],
+    'the drawn layer was removed, not just forgotten',
+  );
+  assert.equal(panel.state.drawnId, null);
+  // Nothing drawn, nothing to remove: a second destroy is harmless.
+  panel.destroy();
+  assert.equal(calls.draw.length, 2);
 });
 
 test('the honest lines are the design’s own words', () => {

@@ -59,6 +59,24 @@ export const REPORT_SEARCHES_PER_MINUTE = 20;
 
 const UNAVAILABLE = 'Boat history is not available right now';
 const SHORT_CODE = /^[a-z0-9_]{1,40}$/;
+/** A directory row is only usable when it names a real vessel. */
+const MMSI = /^\d{9}$/;
+/** The rate windows are one minute wide. */
+const RATE_WINDOW_MS = 60_000;
+
+/**
+ * Drop every window with nothing left inside it: a caller who stops asking
+ * must not be remembered for ever, or the map only grows.
+ * @param {Map<string, number[]>} windows
+ * @param {number} at
+ */
+function pruneWindows(windows, at) {
+  for (const [user, stamps] of windows) {
+    const kept = stamps.filter((stamp) => at - stamp < RATE_WINDOW_MS);
+    if (!kept.length) windows.delete(user);
+    else if (kept.length !== stamps.length) windows.set(user, kept);
+  }
+}
 
 function send(res, status, body) {
   const text = JSON.stringify(body);
@@ -246,11 +264,9 @@ export function createBoatsHandler({
   /** Refuse a user's 21st `reports=1` search inside one minute (429 rate). */
   function admitReportSearch(user) {
     const at = now();
-    const recent = (reportStamps.get(user) ?? []).filter(
-      (t) => at - t < 60_000,
-    );
+    pruneWindows(reportStamps, at);
+    const recent = reportStamps.get(user) ?? [];
     if (recent.length >= REPORT_SEARCHES_PER_MINUTE) {
-      reportStamps.set(user, recent);
       throw new BoatsError(
         'rate',
         'Too many directory searches with the reports check: try again in a minute',
@@ -308,7 +324,11 @@ export function createBoatsHandler({
       return { status: 'loading', boats: [], total: 0 };
     }
     const normalizeHit = await getNormalize();
-    let found = (answer?.hits?.hits ?? []).map((hit) => normalizeHit(hit));
+    // A hit without a nine-digit mmsi is no vessel: it cannot be counted, shown
+    // or asked about, so it never reaches the report pass or the answer.
+    let found = (answer?.hits?.hits ?? [])
+      .map((hit) => normalizeHit(hit))
+      .filter((boat) => MMSI.test(String(boat?.mmsi ?? '')));
     if (query.reports && query.area) {
       const counts = await reportCounts(
         found.map((boat) => boat.mmsi),
@@ -439,7 +459,7 @@ export function createBoatsHandler({
     throw new BoatsError('not-found', 'No such route', 404);
   }
 
-  return function boatsHandler(req, res, next) {
+  function boatsHandler(req, res, next) {
     const url = parseTarget(req);
     if (url === null) {
       if (req.url !== '//' && !isBoatsTarget(req.url)) return next();
@@ -479,5 +499,9 @@ export function createBoatsHandler({
         message: 'The boat service failed',
       });
     });
-  };
+  }
+
+  /** Test helper: how many callers hold a `reports=1` rate window. */
+  boatsHandler.reportStampSize = () => reportStamps.size;
+  return boatsHandler;
 }

@@ -556,6 +556,9 @@ export function initBoatHistory({
   }
 
   function openFinder() {
+    // A second press must not stack a second modal over the first: the one we
+    // hold is closed (its overlay removed, its keys and timers dropped) first.
+    state.finder?.destroy?.();
     state.finder = openBoatFinder({
       document: doc,
       client: boats,
@@ -953,10 +956,13 @@ export function initBoatHistory({
       }
       state.finder?.destroy?.();
       state.finder = null;
+      if (state.drawnId != null && typeof removeLayer === 'function') {
+        removeLayer(state.drawnId);
+      }
+      state.drawnId = null;
       body.textContent = '';
       state.result = null;
       state.spots = [];
-      state.drawnId = null;
     },
   };
 }

@@ -260,6 +260,34 @@ test('typing searches after the pause, with the area and the map view box', asyn
   assert.deepEqual(withArea[1].bbox, [-88.5, 29.5, -87.5, 30.5]);
 });
 
+test('a length bound searches after the pause, with the bound in the query', async () => {
+  const { document, calls, fire } = setup();
+  await wait();
+  calls.length = 0;
+  const min = document.querySelector('[data-bh-len-min]');
+  min.value = '30';
+  fire(min, 'input');
+  await wait(SEARCH_DELAY_MS - 100);
+  assert.deepEqual(
+    calls.filter(([name]) => name === 'search'),
+    [],
+    'nothing before the pause',
+  );
+  await wait(220);
+  const first = calls.filter(([name]) => name === 'search').at(-1);
+  assert.ok(first, 'the shortest-length change searched the directory');
+  assert.equal(first[1].lenMin, '30');
+  assert.equal(first[1].lenMax, undefined);
+
+  const max = document.querySelector('[data-bh-len-max]');
+  max.value = '60';
+  fire(max, 'change');
+  await wait(SEARCH_DELAY_MS + 120);
+  const second = calls.filter(([name]) => name === 'search').at(-1);
+  assert.equal(second[1].lenMin, '30');
+  assert.equal(second[1].lenMax, '60');
+});
+
 test('Escape closes the pop-up and focus returns to the opener', async () => {
   const { document, finder, fire, focused } = setup();
   await wait();

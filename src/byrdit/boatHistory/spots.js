@@ -253,7 +253,8 @@ function reportEntries(reportsByMmsi) {
  * Cluster every boat's visits into ranked spots.
  *
  * Each boat's home is computed from its STOPPED visits whatever band is under
- * test, and visits within `homeNm` of it are dropped (GEV has no harbour
+ * test (with the band's own `stopMaxKn` when it is a stopped band, else the
+ * option's), and visits within `homeNm` of it are dropped (GEV has no harbour
  * polygons). The survivors are leader-clustered: sorted by minutes desc, a
  * visit joins the first spot whose leader is within `clusterNm`, else it starts
  * a spot. Score is the formula the panel states:
@@ -275,10 +276,18 @@ export function computeSpots(reportsByMmsi, params = {}) {
       : { mode: 'stopped', stopMaxKn: options.stopMaxKn };
   const boats = {};
   const kept = [];
+  // Home is always found from STOPPED visits; when the caller asked for a
+  // stopped band, its own stopMaxKn is the honest threshold for "moored" — a
+  // boat reporting 0.4 kn at her berth is home under a 0.5 kn band, and the
+  // default 0.25 kn must not quietly decide otherwise.
+  const homeOptions =
+    band.mode === 'stopped' && Number.isFinite(band.stopMaxKn)
+      ? { ...options, stopMaxKn: band.stopMaxKn }
+      : options;
   for (const [rawMmsi, reports] of reportEntries(reportsByMmsi)) {
     const mmsi = String(rawMmsi);
     const rows = normalizeReports(reports);
-    const home = homePosition(rows, options);
+    const home = homePosition(rows, homeOptions);
     const visits = segmentVisits(rows, band, options);
     let keptVisits = 0;
     let excludedHome = 0;

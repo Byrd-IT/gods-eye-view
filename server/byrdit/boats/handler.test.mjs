@@ -62,12 +62,14 @@ function makeHandler({
   es,
   normalizeDoc,
   history,
+  now,
 } = {}) {
   return createBoatsHandler({
     store: createStore({ root }),
     env: { GEV_TRUSTED_PROXIES: TRUSTED, GEV_BOATS_DIR: root, ...env },
     es,
     history,
+    now,
     normalizeDoc: normalizeDoc ?? MODULES.normalizeDoc,
     loadModules: async () => MODULES,
   });
@@ -747,5 +749,86 @@ test('reports=1 with no directory hits makes no position-stream query', async ()
     es.calls.filter((call) => call.kind === 'search' && call.index !== DIR)
       .length,
     0,
+  );
+});
+
+test('a directory hit with a missing or broken mmsi is never answered', async () => {
+  const es = fakeEs({
+    search: (index) =>
+      index === DIR
+        ? {
+            _shards: { total: 1 },
+            hits: {
+              total: { value: 3 },
+              hits: [
+                { _source: { mmsi: '369112000', name: 'Annie Girl' } },
+                { _source: { name: 'No MMSI At All' } },
+                { _source: { mmsi: '369-112-000', name: 'Hyphens' } },
+              ],
+            },
+          }
+        : {
+            aggregations: {
+              boats: { buckets: [{ key: '369112000', doc_count: 3 }] },
+            },
+          },
+  });
+  const handler = makeHandler({ es });
+  const plain = await request(handler, {
+    url: '/api/byrdit/boats/directory/search?q=a',
+  });
+  assert.equal(plain.status, 200);
+  assert.deepEqual(
+    plain.json.boats.map((boat) => boat.mmsi),
+    ['369112000'],
+    'only a nine-digit mmsi is an answer',
+  );
+  assert.equal(plain.json.total, 3, 'the index total is still the index total');
+
+  es.calls.length = 0;
+  const counted = await request(handler, {
+    url: '/api/byrdit/boats/directory/search?area=gulf&reports=1',
+  });
+  assert.equal(counted.status, 200);
+  assert.deepEqual(
+    counted.json.boats.map((boat) => [boat.mmsi, boat.reportCount]),
+    [['369112000', 6]],
+    'the two streams are counted separately and added up',
+  );
+  const countCalls = es.calls.filter((call) => call.index !== DIR);
+  assert.equal(countCalls.length, 2, 'one count query per stream');
+  for (const call of countCalls) {
+    const terms = call.body.query.bool.filter.find((filter) =>
+      Array.isArray(filter?.terms?.mmsi),
+    );
+    assert.deepEqual(
+      terms.terms.mmsi,
+      ['369112000'],
+      'only the usable mmsi reaches the position streams',
+    );
+  }
+});
+
+test('a reports=1 stamp with nothing left in the window is dropped', async () => {
+  let clock = 1_000_000;
+  const es = fakeEs({
+    search: (index) =>
+      index === DIR
+        ? { _shards: { total: 1 }, hits: { total: { value: 0 }, hits: [] } }
+        : { aggregations: { boats: { buckets: [] } } },
+  });
+  const handler = makeHandler({ es, now: () => clock });
+  const url = '/api/byrdit/boats/directory/search?area=gulf&reports=1';
+  const ask = (user) =>
+    request(handler, { url, headers: { 'x-gev-user': user } });
+  assert.equal((await ask('alice')).status, 200);
+  assert.equal((await ask('bob')).status, 200);
+  assert.equal(handler.reportStampSize(), 2);
+  clock += 61_000;
+  assert.equal((await ask('alice')).status, 200);
+  assert.equal(
+    handler.reportStampSize(),
+    1,
+    'a window with nothing inside it is not kept for ever',
   );
 });

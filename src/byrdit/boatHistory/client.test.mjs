@@ -162,6 +162,27 @@ test('a body that is not a short code becomes "http", and an unparsable body nev
   }
 });
 
+test('addMany names each refused row by the server reason, never by its text', async () => {
+  const { impl } = fakeFetch(() => ({
+    json: {
+      added: [],
+      existed: [],
+      refused: [
+        { mmsi: '1234', reason: 'bad-mmsi' },
+        { mmsi: '369112000', error: 'not-found' },
+        { mmsi: '367162710', reason: 'bad <script>alert(1)</script>' },
+      ],
+    },
+  }));
+  const client = createBoatsClient({ fetchImpl: impl });
+  const answer = await client.addMany([{ mmsi: '1234' }]);
+  assert.deepEqual(answer.refused, [
+    { mmsi: '1234', error: 'bad-mmsi' },
+    { mmsi: '369112000', error: 'not-found' },
+    { mmsi: '367162710', error: '' },
+  ]);
+});
+
 test('offline: a fetch that throws and a missing fetch both answer "offline"', async () => {
   const throwing = createBoatsClient({
     fetchImpl: async () => {

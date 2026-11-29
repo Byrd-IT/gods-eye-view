@@ -187,6 +187,21 @@ test('the eleventh run in a minute is refused with 429 rate', async () => {
   assert.ok(later, 'a minute later the window is clear');
 });
 
+test('a rate window with nothing left inside it is dropped', async () => {
+  let clock = 1_000_000;
+  const job = createHistoryJob({ es: fakeEs(), ...MODULES, now: () => clock });
+  await job.run(BODY, { user: 'alice' });
+  await job.run(BODY, { user: 'bob' });
+  assert.equal(job.rateWindowSize(), 2);
+  clock += 61_000;
+  await job.run(BODY, { user: 'alice' });
+  assert.equal(
+    job.rateWindowSize(),
+    1,
+    'a user whose minute has passed is not remembered for ever',
+  );
+});
+
 test('a second run for the same user is 429 busy until the first finishes', async () => {
   let release;
   const gate = new Promise((resolve) => {

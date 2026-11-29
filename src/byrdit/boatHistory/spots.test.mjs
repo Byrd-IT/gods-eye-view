@@ -29,7 +29,9 @@ function report(t, lat, lon, sog) {
 function stoppedRun(startMs, count, stepMinutes, place = DOCK, sog = 0) {
   const rows = [];
   for (let i = 0; i < count; i += 1) {
-    rows.push(report(startMs + i * stepMinutes * MIN, place.lat, place.lon, sog));
+    rows.push(
+      report(startMs + i * stepMinutes * MIN, place.lat, place.lon, sog),
+    );
   }
   return rows;
 }
@@ -166,7 +168,11 @@ test('segmentVisits: unsorted input gives the same answer', () => {
   // The caller's array is not reordered in place.
   assert.deepEqual(shuffled, [rows[3], rows[0], rows[4], rows[2], rows[1]]);
   // Reports without a usable position or time are dropped, not fatal.
-  const dirty = [...rows, report(T0 + 5 * MIN, null, -87, 0), { lat: 1, lon: 2 }];
+  const dirty = [
+    ...rows,
+    report(T0 + 5 * MIN, null, -87, 0),
+    { lat: 1, lon: 2 },
+  ];
   assert.equal(segmentVisits(dirty, { mode: 'stopped' }).length, 2);
 });
 
@@ -179,12 +185,10 @@ test('segmentVisits: a single in-band report is no visit', () => {
 
 test('homePosition: 20 h at the dock beats 2 h offshore', () => {
   const dock = stoppedRun(T0, 61, 20); // 0 .. 20 h, every 20 min
-  const offshore = stoppedRun(
-    T0 + 30 * HOUR,
-    7,
-    20,
-    { lat: DOCK.lat + 3 * NM, lon: DOCK.lon },
-  );
+  const offshore = stoppedRun(T0 + 30 * HOUR, 7, 20, {
+    lat: DOCK.lat + 3 * NM,
+    lon: DOCK.lon,
+  });
   const home = homePosition([...dock, ...offshore]);
   assert.ok(home, 'two hours offshore plus twenty at the dock is enough');
   assert.ok(Math.abs(home.lat - DOCK.lat) < 1e-4);
@@ -229,6 +233,32 @@ test('computeSpots: visits within homeNm of home are excluded and counted', () =
   assert.equal(short.boats['369112000'].home, null);
   assert.equal(short.boats['369112000'].excludedHome, 0);
   assert.equal(short.spots.length, 2);
+});
+
+test('computeSpots: a stopped band uses its own stopMaxKn to find home', () => {
+  // Moored at the dock but reporting 0.4 kn: outside the 0.25 kn default.
+  const dock = stoppedRun(T0, 61, 20, DOCK, 0.4); // 20 h at the dock
+  const trip = stoppedRun(T0 + 30 * HOUR, 3, 20, DRIFT); // 40 min offshore
+  const rows = { 369112000: [...dock, ...trip] };
+
+  const wide = computeSpots(rows, {
+    band: { mode: 'stopped', stopMaxKn: 0.5 },
+  });
+  const boat = wide.boats['369112000'];
+  assert.ok(boat.home, 'the wider stopped band finds the dock');
+  assert.equal(boat.home.hours, 20);
+  assert.ok(Math.abs(boat.home.lat - DOCK.lat) < 1e-9);
+  assert.equal(boat.excludedHome, 1, 'the dock stay is left out');
+  assert.equal(boat.visits, 1);
+  assert.equal(wide.spots.length, 1);
+  assert.ok(Math.abs(wide.spots[0].lat - DRIFT.lat) < 1e-9);
+
+  // The default 0.25 kn band calls neither stay a stop, so there is no home.
+  const tight = computeSpots(rows, { band: { mode: 'stopped' } });
+  assert.equal(tight.boats['369112000'].home, null);
+  assert.equal(tight.boats['369112000'].excludedHome, 0);
+  assert.equal(tight.boats['369112000'].visits, 1);
+  assert.equal(tight.spots.length, 1);
 });
 
 test('computeSpots: two boats at one hole outrank a busier single boat', () => {
@@ -441,7 +471,11 @@ test('thinTrack: breaks at gaps, caps points, keeps each segment ends', () => {
   });
   assert.equal(segments.length, 3, 'two gaps of hours break the track');
   assert.deepEqual(segments[0][0], [-87.5, 30.2, T0]);
-  assert.deepEqual(segments[0][segments[0].length - 1], [-87.5, 30.2 + 39 * 0.001, T0 + 78 * MIN]);
+  assert.deepEqual(segments[0][segments[0].length - 1], [
+    -87.5,
+    30.2 + 39 * 0.001,
+    T0 + 78 * MIN,
+  ]);
   assert.deepEqual(segments[1][0], [-87.4, 30.3, T0 + 5 * HOUR]);
   assert.deepEqual(segments[2][segments[2].length - 1], [
     -87.3,

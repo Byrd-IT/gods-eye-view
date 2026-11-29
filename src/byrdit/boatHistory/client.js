@@ -191,10 +191,14 @@ export function createBoatsClient({ fetchImpl = globalThis.fetch } = {}) {
         added: rows(json.added),
         existed: rows(json.existed),
         refused: Array.isArray(json.refused)
-          ? json.refused.map((row) => ({
-              mmsi: String(row?.mmsi ?? ''),
-              error: String(row?.error ?? ''),
-            }))
+          ? json.refused.map((row) => {
+              // The server names a refusal in `reason`; older rows said `error`.
+              const code = String(row?.reason ?? row?.error ?? '');
+              return {
+                mmsi: String(row?.mmsi ?? ''),
+                error: CODE.test(code) ? code : '',
+              };
+            })
           : [],
       };
     },
