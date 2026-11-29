@@ -44,6 +44,8 @@ const APPENDED_TOOLS = [
   // to be able to use the ai to search for boats by name"). It is pinned by
   // its own assertions below and removed here so the legacy digest holds.
   'control_boats',
+  // Byrd-IT dock shrink: the search + AI bar's fold, appended after clean view.
+  'set_search_bar',
 ];
 const NEW_PANEL_TARGETS = [
   'time-travel-panel',
@@ -270,6 +272,8 @@ test('all legacy action arguments are byte-identical after removing the delibera
         'control_ghostmaps',
         // BOAT HISTORY voice: a tool this release appends, not a legacy one.
         'control_boats',
+        // Byrd-IT dock shrink: the search + AI bar's fold, a later tool.
+        'set_search_bar',
       ].includes(tool.name),
   );
   // Layer enums are generated from the voice layer manifest and pinned by
@@ -527,7 +531,9 @@ test('the complete current Realtime tool inventory is pinned', () => {
     // the legacy-argument pin above is unchanged because it is excluded there).
     // Re-pinned again (review r7): control_boats query capped at the
     // directory's own 40 and its filter arguments described.
-    'f9c8387d60c00d78ad6602ca720c162b5b168c5b994a190e49d94f13a0f1da81',
+    // Re-pinned for the Byrd-IT dock shrink: one fork tool, set_search_bar
+    // (visible: boolean), placed after set_clean_view.
+    'eda601b7e5c0af40b01867b6815e21901e2d862fd719546d83a3999410d079e2',
   );
 });
 
@@ -535,15 +541,16 @@ test('the clean view and layer opacity tools are appended after control_dronepla
   const names = GEV_REALTIME_TOOLS.map((tool) => tool.name);
   // The navigation, solunar, map overlay and BOAT HISTORY voice tools this
   // release appends land after the clean-view and opacity pair, so the pair is
-  // no longer the tail.
+  // no longer the tail; the fork's set_search_bar sits between them.
   assert.equal(names.at(-1), 'control_boats');
   assert.equal(names.at(-2), 'control_ghostmaps');
   assert.equal(names.at(-3), 'control_overlays');
   assert.equal(names.at(-4), 'control_solunar');
   assert.equal(names.at(-5), 'control_nav');
   assert.equal(names.at(-6), 'set_layer_opacity');
-  assert.equal(names.at(-7), 'set_clean_view');
-  assert.equal(names.at(-8), 'control_droneplan');
+  assert.equal(names.at(-7), 'set_search_bar');
+  assert.equal(names.at(-8), 'set_clean_view');
+  assert.equal(names.at(-9), 'control_droneplan');
 
   const clean = GEV_REALTIME_TOOLS.find(
     (tool) => tool.name === 'set_clean_view',

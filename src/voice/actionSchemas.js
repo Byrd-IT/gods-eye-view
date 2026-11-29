@@ -1428,6 +1428,20 @@ const schemas = [
     },
   },
   {
+    name: 'set_search_bar',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        // True shows the bar; false shrinks it to a movable button.
+        visible: {
+          type: 'boolean',
+        },
+      },
+      required: ['visible'],
+    },
+  },
+  {
     name: 'set_layer_opacity',
     parameters: {
       type: 'object',

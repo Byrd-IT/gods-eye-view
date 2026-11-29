@@ -11,6 +11,10 @@ import VoiceControl from './panels/VoiceControl.vue';
 // search that upstream's Omnibar rebuild removed. This import and the element
 // below are the whole seam: re-apply them after an upstream merge.
 import { LocationBarView } from '../../byrdit/locationBar/index.js';
+// Byrd-IT fork (card t_bc751834): the buttons that fold this dock to a
+// movable button and bring it back (src/byrdit/dockShrink/, teleported to
+// <body>). Re-apply this import and the element below after an upstream merge.
+import DockShrinkButtons from '../../byrdit/dockShrink/DockShrinkButtons.vue';
 
 // The voice control, while a voice session presents one. The Omnibar sits
 // in its row between the microphone and chat (omnibar-dock.css).
@@ -26,6 +30,7 @@ const { reticles } = storeToRefs(usePointerReticleStore());
   <!-- The Omnibar's stylesheet selects on the voice control in the dock, and on voice being live, through classes on the page root (src/ui/rail/rootClass.js). -->
   <!-- Byrd-IT fork: the restored LOCATION bar, above the dock and its Omnibar. -->
   <LocationBarView />
+  <DockShrinkButtons />
   <VoiceControl v-if="voice" :key="voice.id" :view="voice" v-root-class="{ 'dock-has-voice': true, 'assistant-voice-mode': voice.root.assistantMode === 'voice' }" />
   <PhoneTabBar />
   <Teleport to="body">

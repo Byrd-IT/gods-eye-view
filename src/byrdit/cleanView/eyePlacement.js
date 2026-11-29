@@ -84,10 +84,10 @@ function validAnchor(value) {
   );
 }
 
-/** The remembered anchor, or null (none, broken, or storage blocked). */
-export function readEyePlacement(storage) {
+/** The remembered anchor for `key`, or null (none, broken, or storage blocked). */
+export function readEyePlacement(storage, key = EYE_PLACEMENT_STORAGE_KEY) {
   try {
-    const raw = storage?.getItem?.(EYE_PLACEMENT_STORAGE_KEY);
+    const raw = storage?.getItem?.(key);
     if (!raw) return null;
     const value = JSON.parse(raw);
     return validAnchor(value)
@@ -98,12 +98,16 @@ export function readEyePlacement(storage) {
   }
 }
 
-/** Remember an anchor; a failing write is ignored. */
-export function writeEyePlacement(storage, anchor) {
+/** Remember an anchor under `key`; a failing write is ignored. */
+export function writeEyePlacement(
+  storage,
+  anchor,
+  key = EYE_PLACEMENT_STORAGE_KEY,
+) {
   if (!storage?.setItem) return false;
   try {
     storage.setItem(
-      EYE_PLACEMENT_STORAGE_KEY,
+      key,
       JSON.stringify({ h: anchor.h, x: anchor.x, v: anchor.v, y: anchor.y }),
     );
     return true;
@@ -112,10 +116,10 @@ export function writeEyePlacement(storage, anchor) {
   }
 }
 
-/** Forget the remembered spot; a failing remove is ignored. */
-export function clearEyePlacement(storage) {
+/** Forget the remembered spot under `key`; a failing remove is ignored. */
+export function clearEyePlacement(storage, key = EYE_PLACEMENT_STORAGE_KEY) {
   try {
-    storage?.removeItem?.(EYE_PLACEMENT_STORAGE_KEY);
+    storage?.removeItem?.(key);
   } catch {
     // storage unavailable
   }
@@ -137,6 +141,8 @@ function storageOf(windowRef) {
  * @param {Storage|null} [options.storage] Defaults to windowRef.localStorage.
  * @param {{setTimeout: Function, clearTimeout: Function}} [options.timers]
  * @param {() => number} [options.now] Clock in ms.
+ * @param {string} [options.storageKey] Where the spot is remembered
+ *   (default the eye's own key; the dock-shrink buttons pass their own).
  * @returns {{apply(): void, reset(): void, destroy(): void}}
  */
 export function bindEyePlacement({
@@ -148,6 +154,7 @@ export function bindEyePlacement({
   threshold = EYE_DRAG_THRESHOLD_PX,
   longPressMs = EYE_LONG_PRESS_MS,
   margin = EYE_EDGE_MARGIN_PX,
+  storageKey = EYE_PLACEMENT_STORAGE_KEY,
 } = {}) {
   const noop = { apply() {}, reset() {}, destroy() {} };
   if (!button || !windowRef) return noop;
@@ -177,10 +184,10 @@ export function bindEyePlacement({
   };
   // The spot this binding last placed the eye on: kept even when storage
   // refuses the write, so a resize never throws a dragged eye back.
-  let current = readEyePlacement(storage);
+  let current = readEyePlacement(storage, storageKey);
   const apply = () => {
     if (destroyed) return;
-    const anchor = current ?? readEyePlacement(storage);
+    const anchor = current ?? readEyePlacement(storage, storageKey);
     if (!anchor) {
       unplace();
       return;
@@ -190,7 +197,7 @@ export function bindEyePlacement({
   const reset = () => {
     if (destroyed) return;
     current = null;
-    clearEyePlacement(storage);
+    clearEyePlacement(storage, storageKey);
     unplace();
   };
   const remember = () => {
@@ -200,7 +207,7 @@ export function bindEyePlacement({
       size(),
       view(),
     );
-    writeEyePlacement(storage, current);
+    writeEyePlacement(storage, current, storageKey);
   };
   const cancelLongPress = () => {
     if (press?.timer == null) return;

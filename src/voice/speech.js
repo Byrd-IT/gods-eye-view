@@ -1081,6 +1081,7 @@ const STEP_TITLES = Object.freeze({
   // so the step label needs no new msg() key.
   control_boats: msg('Boat History'),
   set_clean_view: msg('Control clean view'),
+  set_search_bar: msg('Control search bar'),
   set_layer_opacity: msg('Set layer opacity'),
   control_cctv: msg('Control CCTV'),
   control_radio: msg('Control radio'),

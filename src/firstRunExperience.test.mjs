@@ -1089,6 +1089,8 @@ test('the voice TOOL SCHEMA matches the pinned contract — the mission mapping 
         // Clean view and layer opacity voice: two later, separate tools.
         'set_clean_view',
         'set_layer_opacity',
+        // Byrd-IT dock shrink: the search + AI bar's fold, a later tool.
+        'set_search_bar',
         // Navigation and solunar voice: two later, separate tools.
         'control_nav',
         'control_solunar',

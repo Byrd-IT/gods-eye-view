@@ -2002,6 +2002,10 @@ export function createGevActionRunner({
       return setCleanView(styleManager, args);
     }
 
+    if (name === 'set_search_bar') {
+      return setSearchBar(styleManager, args);
+    }
+
     if (name === 'set_layer_opacity') {
       return setLayerOpacity(opacityModel(), args);
     }
@@ -5315,6 +5319,100 @@ function setCleanView(styleManager, args = {}) {
     say,
     ...(applied ? {} : { error: say }),
   };
+}
+
+/**
+ * The search + AI bar (the fork's dock-shrink controller) over the shell's
+ * own control.
+ *
+ * The shell owns the state: `setSearchBarVisible` folds the bar or shows it
+ * and the control snapshot reports it back as `dockShrink.search`. The tool
+ * therefore acts and then READS the state, so the answer is what the app
+ * actually shows rather than what was asked for. Folding never ends a live
+ * voice session.
+ * @param {object} styleManager The application shell (its control facade).
+ * @param {object} args Tool arguments: visible (boolean).
+ * @returns {object} The tool result.
+ */
+function setSearchBar(styleManager, args = {}) {
+  // The visible flag is a decision, not a hint: anything but a boolean is a
+  // malformed call and must not silently become "hidden".
+  if (typeof args.visible !== 'boolean') {
+    const error = 'The search bar needs visible to be true or false.';
+    return {
+      ok: false,
+      action: 'set_search_bar',
+      applied: false,
+      error,
+      say: error,
+    };
+  }
+  const visible = args.visible;
+  if (typeof styleManager?.setSearchBarVisible !== 'function') {
+    const error = 'The search bar is unavailable in this host.';
+    return {
+      ok: false,
+      action: 'set_search_bar',
+      applied: false,
+      unavailable: true,
+      error,
+      say: error,
+    };
+  }
+  let shrunk;
+  try {
+    styleManager.setSearchBarVisible(visible);
+    shrunk = readSearchBarShrunk(styleManager);
+  } catch {
+    const error = 'The search bar could not be changed or read.';
+    return {
+      ok: false,
+      action: 'set_search_bar',
+      applied: null,
+      error,
+      say: error,
+    };
+  }
+  if (shrunk === null) {
+    const error = 'The search bar changed, but its state could not be read.';
+    return {
+      ok: false,
+      action: 'set_search_bar',
+      applied: null,
+      visible,
+      error,
+      say: error,
+    };
+  }
+  const applied = shrunk === !visible;
+  const say = shrunk
+    ? 'The search and AI bar is shrunk to a button.'
+    : 'The search and AI bar is showing.';
+  return {
+    ok: applied,
+    action: 'set_search_bar',
+    applied,
+    visible,
+    shrunk,
+    say,
+    ...(applied ? {} : { error: say }),
+  };
+}
+
+/**
+ * Whether the shell reports the search bar folded, or null when it cannot be
+ * read. The body class is the fallback (the controller's own marker).
+ * @param {object} styleManager The application shell.
+ * @returns {boolean|null} The current folded state.
+ */
+function readSearchBarShrunk(styleManager) {
+  const controls = styleManager?.getControlState?.();
+  const dock = controls?.dockShrink;
+  if (dock && typeof dock.search === 'boolean') return dock.search;
+  const body = globalThis.document?.body;
+  if (body?.classList?.contains)
+    return body.classList.contains('gev-search-shrunk');
+  return null;
 }
 
 /**

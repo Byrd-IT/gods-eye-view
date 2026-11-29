@@ -1,0 +1,220 @@
+/*
+ * Byrd-IT: fold the search + AI bar to a movable button (card t_bc751834).
+ *
+ * The controller (dockShrink.js) owns the state and writes the body classes
+ * below; this sheet only says what a folded bar and the four buttons look
+ * like. Visibility (not display) hides the dock so its layout, and the map,
+ * do not reflow while it is folded.
+ */
+
+/* ── the folded search + AI bar ─────────────────────────────────────────── */
+
+body.gev-search-shrunk #command-dock,
+body.gev-search-shrunk #command-dock * {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* The Omnibar is mounted outside the dock (SceneChromeView.vue) and only laid
+   into its row by omnibar-dock.css, so it folds with the dock by its own id. */
+body.gev-search-shrunk #gev-omnibar,
+body.gev-search-shrunk #gev-omnibar * {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* The phone tab bar is navigation, not the search bar. It is teleported to
+   <body> today (PhoneTabBar.vue), so this rule is a guard in case it is ever
+   rendered inside the dock again: it must stay while the bar is folded. */
+body.gev-search-shrunk #command-dock #mobile-tab-bar,
+body.gev-search-shrunk #command-dock #mobile-tab-bar * {
+  visibility: visible !important;
+  pointer-events: auto !important;
+}
+
+/* Folding the search half alone leaves an open assistant surface usable:
+   visibility can be turned back on for a child, and pointer events for it
+   and its descendants. */
+body.gev-search-shrunk:not(.gev-assistant-shrunk) #command-dock :is(#gev-chat-panel, #gev-voice-panel),
+body.gev-search-shrunk:not(.gev-assistant-shrunk) #command-dock :is(#gev-chat-panel, #gev-voice-panel) * {
+  visibility: visible !important;
+  pointer-events: auto !important;
+}
+
+/* Folding the assistant half hides an open chat or voice panel. */
+body.gev-assistant-shrunk #command-dock :is(#gev-chat-panel, #gev-voice-panel),
+body.gev-assistant-shrunk #command-dock :is(#gev-chat-panel, #gev-voice-panel) * {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* ── the four buttons ───────────────────────────────────────────────────── */
+
+/* Above the dock (149/150), below sheets (160), the phone tab bar (170) and
+   the clean-view eye (300). */
+:is(#gev-dock-shrink, #gev-search-restore, #gev-assistant-restore, #gev-assistant-shrink) {
+  position: fixed;
+  z-index: 151;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: 0;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 50%;
+  background: rgba(8, 10, 14, 0.72);
+  color: #d9f7ff;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+:is(#gev-dock-shrink, #gev-search-restore, #gev-assistant-restore, #gev-assistant-shrink) > svg {
+  display: block;
+  width: 52%;
+  height: 52%;
+  pointer-events: none;
+}
+
+/* The corner folds are small; the restores are a finger's width. */
+#gev-dock-shrink,
+#gev-assistant-shrink {
+  width: 28px;
+  height: 28px;
+}
+
+#gev-search-restore,
+#gev-assistant-restore {
+  width: 44px;
+  height: 44px;
+}
+
+/* JS owns visibility: a button its state does not apply to is hidden, never
+   faded, so it never swallows a tap. */
+:is(#gev-dock-shrink, #gev-search-restore, #gev-assistant-restore, #gev-assistant-shrink)[hidden] {
+  display: none !important;
+}
+
+:is(#gev-dock-shrink, #gev-search-restore, #gev-assistant-restore, #gev-assistant-shrink):hover {
+  background: rgba(18, 22, 30, 0.86);
+}
+
+:is(#gev-dock-shrink, #gev-search-restore, #gev-assistant-restore, #gev-assistant-shrink):focus-visible {
+  outline: 2px solid #7fdcff;
+  outline-offset: 2px;
+}
+
+#gev-search-restore > svg {
+  width: 46%;
+  height: 46%;
+}
+
+:is(#gev-dock-shrink, #gev-search-restore, #gev-assistant-restore, #gev-assistant-shrink)[data-dragging='true'] {
+  cursor: grabbing;
+}
+
+:is(#gev-dock-shrink, #gev-search-restore, #gev-assistant-restore, #gev-assistant-shrink)[data-reset-pending='true'] {
+  border-color: rgba(255, 255, 255, 0.65);
+}
+
+/* The corner fold rides the dock's top-right corner; JS replaces this with
+   the measured spot (and hides it when the dock is not on screen). */
+#gev-dock-shrink {
+  right: 6px;
+  bottom: calc(var(--omnibar-dock-raised, 74px) + 34px);
+}
+
+/* ── default spots ──────────────────────────────────────────────────────── */
+
+/* Desktop and tablet: the left end of where the dock row was. */
+body:not(.mobile-shell) #gev-search-restore {
+  left: calc(50% - var(--omnibar-dock-width, 460px) / 2 + 6px);
+  bottom: calc(var(--omnibar-dock-raised, 74px) + 6px);
+}
+
+body:not(.mobile-shell) #gev-assistant-restore {
+  left: calc(50% - var(--omnibar-dock-width, 460px) / 2 + 58px);
+  bottom: calc(var(--omnibar-dock-raised, 74px) + 6px);
+}
+
+/* With the bar still showing, the assistant's restore sits above the
+   location bar instead of beside the search one. */
+body:not(.mobile-shell):not(.gev-search-shrunk) #gev-assistant-restore {
+  bottom: calc(var(--omnibar-dock-raised, 74px) + 140px);
+}
+
+/* The phone shell: clear of the tab bar (and its safe area). */
+body.mobile-shell #gev-search-restore {
+  left: calc(12px + env(safe-area-inset-left, 0px));
+  bottom: calc(var(--mobile-tab-space, 58px) + 16px);
+}
+
+body.mobile-shell #gev-assistant-restore {
+  left: calc(64px + env(safe-area-inset-left, 0px));
+  bottom: calc(var(--mobile-tab-space, 58px) + 16px);
+}
+
+body.mobile-shell:not(.gev-search-shrunk) #gev-assistant-restore {
+  left: calc(12px + env(safe-area-inset-left, 0px));
+  bottom: calc(var(--mobile-tab-space, 58px) + 190px);
+}
+
+/* A landscape phone (667x375) has no room above the bar: that spot is the
+   clean-view eye's (left 12px, top 62px). Sit to the right of the eye. */
+@media (max-height: 480px) {
+  body.mobile-shell:not(.gev-search-shrunk) #gev-assistant-restore {
+    top: 62px;
+    bottom: auto;
+    left: calc(68px + env(safe-area-inset-left, 0px));
+  }
+}
+
+/* ── when the buttons are not wanted ────────────────────────────────────── */
+
+/* Clean view, recording, cockpit and scene playback do not show the dock;
+   an open phone sheet is modal. */
+body.ui-clean-view :is(#gev-dock-shrink, #gev-search-restore, #gev-assistant-restore, #gev-assistant-shrink),
+body.recording-mode :is(#gev-dock-shrink, #gev-search-restore, #gev-assistant-restore, #gev-assistant-shrink),
+body.cockpit-mode :is(#gev-dock-shrink, #gev-search-restore, #gev-assistant-restore, #gev-assistant-shrink),
+body.scene-playback-mode :is(#gev-dock-shrink, #gev-search-restore, #gev-assistant-restore, #gev-assistant-shrink),
+body.mobile-shell[data-mobile-sheet] :is(#gev-dock-shrink, #gev-search-restore, #gev-assistant-restore, #gev-assistant-shrink) {
+  display: none !important;
+}
+
+/* ── a live voice session ───────────────────────────────────────────────── */
+
+/* Shrinking never ends the session: the button says the microphone is on. */
+:is(#gev-dock-shrink, #gev-search-restore, #gev-assistant-restore, #gev-assistant-shrink)[data-listening='true']::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ff4d4d;
+  box-shadow: 0 0 0 2px rgba(8, 10, 14, 0.72);
+  animation: gev-dock-shrink-listening 1.4s ease-in-out infinite;
+}
+
+@keyframes gev-dock-shrink-listening {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.78);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(#gev-dock-shrink, #gev-search-restore, #gev-assistant-restore, #gev-assistant-shrink)[data-listening='true']::after {
+    animation: none;
+  }
+}

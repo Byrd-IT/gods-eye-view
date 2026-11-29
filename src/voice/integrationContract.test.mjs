@@ -777,7 +777,10 @@ test('the Realtime prompt stays within its size budget', () => {
   // control_boats (descriptions for its type, flag, length, limit and speed
   // arguments, and query capped at 40): 79,351 + 434 = 79,785 default and
   // 80,106 + 434 = 80,540 with Overpass.
-  const MAX_REALTIME_PROMPT_CHARS = { default: 79_785, overpass: 80_540 };
+  // Byrd-IT dock shrink: the fork's set_search_bar tool (one boolean) is the
+  // only further growth (+522 measured before the boat tool): ceilings
+  // re-measured on the combined head.
+  const MAX_REALTIME_PROMPT_CHARS = { default: 80_307, overpass: 81_062 };
   const size = (overpass) =>
     realtimeInstructions(undefined, { overpass }).length +
     JSON.stringify(realtimeTools({ overpass })).length;

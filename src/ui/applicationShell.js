@@ -18,6 +18,7 @@ import { NavigationController } from './navigationController.js';
 import { ShareRestoration } from './shareRestoration.js';
 import { DisplayBindings } from './displayBindings.js';
 import { bindCleanViewEye } from './cleanViewEye.js';
+import { bindDockShrink } from '../byrdit/dockShrink/dockShrink.js';
 import { createStateChannel } from '../app/stateChannel.js';
 import { UiLifetime } from './uiLifetime.js';
 import { RecordingControls } from './recordingControls.js';
@@ -739,6 +740,7 @@ export class StyleManager extends ShellFacade {
     this._initCameraOrientationControls();
     this._initNavControl();
     this._initCleanViewEye();
+    this._initDockShrink();
     this._initClearSelectedLayersButton();
     this._initHUDToggle();
     this._initModels3dToggle();
@@ -1420,6 +1422,31 @@ export class StyleManager extends ShellFacade {
     this._cleanViewEye.sync(document.body.classList.contains('ui-clean-view'));
   }
 
+  /**
+   * Byrd-IT: binds the controller that folds the search + AI bar to its
+   * movable buttons (src/byrdit/dockShrink/dockShrink.js). It owns its DOM
+   * and its stored state, so the shell only binds it, exposes
+   * `setSearchBarVisible` to voice, and destroys it with the page.
+   * @returns {void}
+   */
+  _initDockShrink() {
+    this._dockShrink?.destroy();
+    this._dockShrink = bindDockShrink({ documentRef: document });
+  }
+
+  /**
+   * Shows or folds the search + AI bar (the voice tool `set_search_bar`).
+   * Folded, the bar becomes a movable button; a live voice session keeps
+   * running and the button shows it.
+   * @param {boolean} visible
+   * @returns {{ok: boolean, visible: boolean|null}}
+   */
+  setSearchBarVisible(visible) {
+    if (!this._dockShrink) return { ok: false, visible: null };
+    this._dockShrink.setSearchShrunk(!visible);
+    return { ok: true, visible: !this._dockShrink.state().search };
+  }
+
   // ── Public control facade ──────────────────────────────────────────────
   // Deliberate API for voice tools and scripting. Every setter keeps the DOM
   // sliders, share-link state, and scene snapshots in sync, and returns
@@ -1672,6 +1699,11 @@ export class StyleManager extends ShellFacade {
         mode: this._models3dMode || 'proximity',
       },
       recording: !!this._recording._recordingMode,
+      // Byrd-IT: the search + AI bar's folded state (dockShrink.js).
+      dockShrink: this._dockShrink?.state() ?? {
+        search: false,
+        assistant: false,
+      },
       cleanView: document.body.classList.contains('ui-clean-view'),
     };
   }
@@ -2098,6 +2130,7 @@ export class StyleManager extends ShellFacade {
     this._solunar?.destroy();
     this._viewCapture?.destroy();
     this._cleanViewEye?.destroy();
+    this._dockShrink?.destroy();
     this._clearLayersControl?.destroy();
     this._releaseGlobeActions();
     this._cctvControls?.destroy();
