@@ -175,12 +175,16 @@ export function candidatesFor(source, { gpxMarks = [] } = {}) {
 /**
  * Wire the card. Returns null when the page has no card, and an object with
  * `build`, `draw`, `save`, `openTrip` and `destroy` otherwise.
- * @param {{ document?: Document, draw?: Function, mount?: Function }} [deps]
+ * @param {{ document?: Document, draw?: Function, promptText?: Function,
+ *   onSaved?: Function }} [deps]
+ *   `onSaved` is called with the stored trip after a save, so the shell can
+ *   refresh the Import list's own copy of the saved trips.
  */
 export function initTripPlanner({
   document: doc = globalThis.document,
   draw = null,
   promptText = globalThis.prompt?.bind(globalThis) ?? null,
+  onSaved = null,
 } = {}) {
   const panel = doc?.getElementById?.(PANEL_ID);
   const body = doc?.getElementById?.(BODY_ID);
@@ -754,6 +758,9 @@ export function initTripPlanner({
       const trip = await savePlan(name, plan);
       setStatus(`Saved as a trip: ${name}`);
       await refreshTrips();
+      // The Import list keeps its own copy of the saved trips, so a trip
+      // saved from this card is a row there only after it is told.
+      onSaved?.(trip);
       return trip;
     } catch (error) {
       setStatus(

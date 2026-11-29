@@ -81,3 +81,14 @@ test('every new module is declared in the package boundaries', () => {
     );
   }
 });
+
+test('a plan saved from the card refreshes the Import list saved rows', () => {
+  const panel = read('src/byrdit/tripPlanner/panel.js');
+  // Saving from the card is a save like any other: the card has to say so,
+  // because the Import list keeps its own copy of the saved trips and would
+  // otherwise show the new trip only after a page reload.
+  assert.match(panel, /onSaved = null,/);
+  assert.match(panel, /onSaved\?\.\(trip\);/);
+  const tools = read('src/app/tools.js');
+  assert.match(tools, /onSaved: \(\) => void savedTrips\?\.refresh\?\.\(\),/);
+});

@@ -209,6 +209,9 @@ export function createApplicationTools({
   // show/hide, fly to and remove work on it without new drawing code.
   const tripPlanner = initTripPlanner({
     draw: (file) => geoFileImport?.importFiles([file]) ?? null,
+    // A plan saved here is a saved trip like any other: refresh the Import
+    // list's copy so its row appears without a reload.
+    onSaved: () => void savedTrips?.refresh?.(),
   });
   if (tripPlanner) {
     window.__gevTripPlanner = tripPlanner;
