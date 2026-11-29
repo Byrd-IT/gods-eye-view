@@ -171,6 +171,8 @@ body.mobile-shell #right-context-rail > #news-panel,
 body.mobile-shell #right-context-rail > #recent-imagery-panel,
 body.mobile-shell #right-context-rail > #time-travel-panel,
 body.mobile-shell #right-context-rail > #drone-plan-panel,
+body.mobile-shell #right-context-rail > #trip-planner-panel,
+body.mobile-shell #right-context-rail > #boat-history-panel,
 body.mobile-shell #right-context-rail > #map-layers-panel,
 body.mobile-shell #right-context-rail > #ranch-maps-panel,
 body.mobile-shell #right-context-rail > #splat-tools-panel,
@@ -215,6 +217,12 @@ body.mobile-shell[data-mobile-sheet='context']
   > #drone-plan-panel:not([hidden]),
 body.mobile-shell[data-mobile-sheet='context']
   #right-context-rail
+  > #trip-planner-panel:not([hidden]),
+body.mobile-shell[data-mobile-sheet='context']
+  #right-context-rail
+  > #boat-history-panel:not([hidden]),
+body.mobile-shell[data-mobile-sheet='context']
+  #right-context-rail
   > #map-layers-panel:not([hidden]),
 body.mobile-shell[data-mobile-sheet='context']
   #right-context-rail
@@ -255,6 +263,12 @@ body.mobile-shell[data-mobile-sheet='context']
   > #drone-plan-panel:not([hidden]),
 body.mobile-shell[data-mobile-sheet='context']
   #right-context-rail
+  > #trip-planner-panel:not([hidden]),
+body.mobile-shell[data-mobile-sheet='context']
+  #right-context-rail
+  > #boat-history-panel:not([hidden]),
+body.mobile-shell[data-mobile-sheet='context']
+  #right-context-rail
   > #map-layers-panel:not([hidden]),
 body.mobile-shell[data-mobile-sheet='context']
   #right-context-rail
@@ -269,6 +283,28 @@ body.mobile-shell[data-mobile-sheet='context']
   #right-context-rail
   > #sky-view-panel:not([hidden]) {
   flex: 0 0 auto;
+}
+
+/* The Layers sheet scrolls as one column: an open Data layers, Utilities or
+   Authoring card keeps its content height. The desktop stack rules
+   (scenes.css) give an open card flex-shrink 1 and an allocated height the
+   phone never sets, so Data layers was squashed to the sheet height and its
+   rows (Local ADS-B, Live Vessels) ran on under the Utilities and Authoring
+   cards, where no scroll could reach them. */
+body.mobile-shell[data-mobile-sheet='layers']
+  #left-panel-stack
+  > :is(#data-panel, #utilities-panel, #scene-panel):not(.collapsed) {
+  flex: 0 0 auto;
+  height: auto;
+  max-height: none;
+}
+
+body.mobile-shell[data-mobile-sheet='layers']
+  #left-panel-stack
+  > :is(#data-panel, #utilities-panel, #scene-panel):not(.collapsed)
+  :is(.data-panel-inner, .utilities-panel-inner, .scene-panel-inner) {
+  height: auto;
+  max-height: none;
 }
 
 /* The sheet scrolls: News keeps its height instead of shrinking under the

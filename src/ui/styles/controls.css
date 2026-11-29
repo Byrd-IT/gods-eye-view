@@ -942,6 +942,25 @@ body.gev-drawing #cesiumContainer canvas {
   );
   box-shadow: inset 0 0 0 1px var(--text-dim);
 }
+/* Byrd-IT saved trips: the mark and the owner beside a saved trip's name. */
+.geo-import-heading {
+  flex: 1 1 auto;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.geo-import-row.geo-import-group {
+  margin-top: 6px;
+}
+.geo-import-saved {
+  flex: 0 0 auto;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
 .geo-import-name {
   flex: 1 1 auto;
   min-width: 0;

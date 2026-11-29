@@ -15,13 +15,19 @@ import {
   releasePointer,
 } from '../data/inputOwnership.js';
 import { initGeoFileImport } from '../ui/geoFileImport.js';
+import { initSavedTrips } from '../byrdit/trips/index.js';
 import { useDisplayStore } from '../ui/stores/display.js';
 import { applicationPinia } from '../ui/vueRuntime.js';
 import { createContextCardOpener } from '../ui/stores/entityCard.js';
 import { initImageryBoxTool } from '../ui/imageryBoxTool.js';
+import { initBoatHistory } from '../byrdit/boatHistory/panel.js';
+import { createBoatsClient } from '../byrdit/boatHistory/client.js';
+import { createBoatsVoice } from '../byrdit/boatHistory/boatsVoice.js';
+import { findCamera } from '../render/rendererOf.js';
 import { createBuildingFootprintProvider } from '../byrdit/dronePlan/buildingFootprints.js';
 import { fetchOpenObstacles } from '../byrdit/dronePlan/obstacleData.js';
 import { initDronePlan } from '../byrdit/dronePlan/panel.js';
+import { initTripPlanner } from '../byrdit/tripPlanner/panel.js';
 import { createDronePlanVoice } from '../byrdit/dronePlan/dronePlanVoice.js';
 import { createRecentImageryPanel } from '../ui/recentImagery.js';
 import { createDataLibrary } from '../library/controller.js';
@@ -51,6 +57,12 @@ import {
 import { entityRecord, readEntityRecord } from '../data/entityRecords.js';
 import { overlayHost } from './layers/overlayHost.js';
 import { overlaysVoiceFor } from '../byrdit/basemap/overlaysVoice.js';
+
+/**
+ * Half-width, in degrees, of the view a boat spot flies to: about 1.2 nm
+ * either side, close enough to read the harbour the spot sits in.
+ */
+const BOAT_SPOT_VIEW_DEG = 0.02;
 
 /**
  * Attach scene tools, rendering listeners and the application debug handle.
@@ -156,15 +168,36 @@ export function createApplicationTools({
   // UTILITIES ▸ Import: the person's own GeoJSON/KML/KMZ/GPX files, each its
   // own data source. They live for the page session, so the application
   // lifetime removes them and the drop listeners on the viewer container.
+  // Byrd-IT saved trips ride in the same list: the trips saved on the server
+  // under this session's own imports, marked and owned. The session is made
+  // once the import handle exists, so the first publish is already merged.
+  let savedTrips = null;
+  let lastImportView = { rows: [], hint: '' };
+  const publishImport = (view) => {
+    lastImportView = view;
+    displayStore.publishGeoImport(savedTrips ? savedTrips.merge(view) : view);
+  };
   const geoFileImport = initGeoFileImport({
     viewer,
     navigation: styleManager,
     ground: operations.surface?.groundFloor,
     subscribeMapSource: (listener) => mapStackController?.subscribe?.(listener),
-    publish: (view) => displayStore.publishGeoImport(view),
+    publish: publishImport,
     connect: connectDisplay,
   });
   defer(() => geoFileImport?.destroy());
+  if (geoFileImport) {
+    savedTrips = initSavedTrips({
+      geoImport: geoFileImport,
+      present: () =>
+        displayStore.publishGeoImport(
+          savedTrips ? savedTrips.merge(lastImportView) : lastImportView,
+        ),
+    });
+    const tripsToken = displayStore.connect(savedTrips.actions());
+    defer(() => displayStore.detach(tripsToken));
+    defer(() => savedTrips?.destroy());
+  }
   // DISPLAY ▸ Drone Flight Plan: draw a box, plan DJI Fly KMZ missions. Its
   // box and takeoff tools claim the pointer like Draw, so its teardown belongs
   // to the application lifetime too.
@@ -179,6 +212,72 @@ export function createApplicationTools({
     defer(() => {
       if (window.__gevDronePlan === dronePlan) delete window.__gevDronePlan;
       dronePlan.destroy();
+    });
+  }
+  // DISPLAY ▸ Trip Planner: the offshore plan menu (Byrd-IT). A finished plan
+  // is drawn through the file import — the same path a saved trip takes — so
+  // show/hide, fly to and remove work on it without new drawing code.
+  const tripPlanner = initTripPlanner({
+    draw: (file) => geoFileImport?.importFiles([file]) ?? null,
+    // A plan saved here is a saved trip like any other: refresh the Import
+    // list's copy so its row appears without a reload.
+    onSaved: () => void savedTrips?.refresh?.(),
+  });
+  if (tripPlanner) {
+    window.__gevTripPlanner = tripPlanner;
+    defer(() => {
+      if (window.__gevTripPlanner === tripPlanner) {
+        delete window.__gevTripPlanner;
+      }
+      tripPlanner.destroy();
+    });
+  }
+  // DISPLAY ▸ BOAT HISTORY: the shared boat list and the historical spot
+  // finder (Byrd-IT). A run's spots and track are one GeoJSON file drawn
+  // through the file import — the same path a person's own file takes — so
+  // show/hide, fly to and remove need no new drawing code.
+  // One client and one view for the card and its voice tool, so a spot the
+  // voice finds frames exactly what a person's own click frames.
+  const boatsClient = createBoatsClient();
+  const flyToBoatSpot = ({ lat, lon }) =>
+    flyToLibraryExtent(viewer, {
+      west: lon - BOAT_SPOT_VIEW_DEG,
+      south: lat - BOAT_SPOT_VIEW_DEG,
+      east: lon + BOAT_SPOT_VIEW_DEG,
+      north: lat + BOAT_SPOT_VIEW_DEG,
+    });
+  const boatHistory = initBoatHistory({
+    client: boatsClient,
+    draw: (file) => geoFileImport?.importFiles([file]) ?? null,
+    removeLayer: (id) => geoFileImport?.remove?.(id) ?? false,
+    flyTo: flyToBoatSpot,
+    viewRect: () => {
+      // Through the renderer seam's camera port (degrees), not the Cesium
+      // viewer: the port answers null (and, high over the horizon, may
+      // refuse outright) when the view holds no ground, and the card then
+      // says the map view is unknown and uses the Gulf.
+      let rect = null;
+      try {
+        rect = findCamera(viewer)?.viewRectangle?.() ?? null;
+      } catch {
+        rect = null;
+      }
+      return rect ? [rect.west, rect.south, rect.east, rect.north] : null;
+    },
+  });
+  if (boatHistory) {
+    // The voice/chat adapter (control_boats) over the same client and view as
+    // the card; the voice options below read it through the published handle.
+    boatHistory.voice = createBoatsVoice({
+      panel: () => window.__gevBoatHistory ?? null,
+      client: boatsClient,
+      flyTo: flyToBoatSpot,
+    });
+    window.__gevBoatHistory = boatHistory;
+    defer(() => {
+      if (window.__gevBoatHistory === boatHistory)
+        delete window.__gevBoatHistory;
+      boatHistory.destroy();
     });
   }
   if (library !== false) {
@@ -394,6 +493,9 @@ export function createApplicationTools({
     // while it is mounted; without it the voice reports the overlays as
     // unavailable instead of pretending they were changed.
     overlays: () => overlaysVoiceFor(window.__gevOverlays ?? null),
+    // BOAT HISTORY (control_boats). The card publishes its adapter while it
+    // is mounted; without it the voice reports boat history as unavailable.
+    boats: () => window.__gevBoatHistory?.voice ?? null,
     // The map stack controller, so the view state can say whether the
     // automatic basemap switch owns the stack. Its own state answers that;
     // a controller without the automatic switch says nothing.

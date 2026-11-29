@@ -522,9 +522,9 @@ export const VOICE_OFF_LAYERS = Object.freeze({
   'bhote-koshi-2026': 'scene-driven event layer (control_scene)',
   'bhote-koshi-locator': 'scene-driven event layer (control_scene)',
   // The combined Realtime instructions and tool payload have a regression
-  // ceiling pinned to the measured size: 76,884 characters by default and
-  // 77,639 with the optional Overpass tool (MAX_REALTIME_PROMPT_CHARS in
-  // integrationContract.test.mjs); this layer waits until there is room.
+  // ceiling pinned to the measured size (MAX_REALTIME_PROMPT_CHARS in
+  // integrationContract.test.mjs, which records each raise); this layer
+  // waits until there is room.
   'drone-airspace':
     'informational airspace layer; no room in the prompt budget',
   // Same budget: a historical wreck archive waits for room too.

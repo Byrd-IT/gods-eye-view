@@ -35,6 +35,12 @@ export const HISTORY_INDICES = Object.freeze({
   launches: 'gev-history-launches,gev-history-launches-hist-*',
   // B10: AISStream recorder + the NOAA MarineCadastre archive (B18)
   vessels: 'gev-history-vessels,gev-history-vessels-noaa',
+  // t_18bdc983: the boat history tool queries each AIS stream ALONE (the
+  // comma pair above 504s at the proxy on big aggregations) and reads the
+  // vessel directory the ops card t_d4b326f7 builds.
+  vesselsLive: 'gev-history-vessels',
+  vesselsNoaa: 'gev-history-vessels-noaa',
+  vesselDirectory: 'gev-history-vessel-directory',
   vesselStatic: 'gev-history-vessel-static',
   transit: 'gev-history-transit',
   bikeshare: 'gev-history-bikeshare',

@@ -1547,6 +1547,39 @@ const schemas = [
       required: [],
     },
   },
+  {
+    // BOAT HISTORY (Byrd-IT): the shared boat list and past AIS positions.
+    // Actions and argument bounds follow the boat history voice adapter; a
+    // query is a name prefix or call sign, never a guess at an MMSI.
+    name: 'control_boats',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        action: {
+          type: 'string',
+          enum: ['find', 'list', 'add', 'tick', 'spots', 'fly', 'open'],
+        },
+        // 40: the directory search's own cap on q (esQueries DIRECTORY_MAX_Q).
+        query: { type: 'string', minLength: 1, maxLength: 40 },
+        mmsi: { type: 'string', pattern: '^[0-9]{9}$' },
+        ticked: { type: 'boolean' },
+        type: { type: 'string', minLength: 1, maxLength: 40 },
+        flag: { type: 'string', minLength: 2, maxLength: 2 },
+        minFt: { type: 'number', minimum: 0, maximum: 1500 },
+        maxFt: { type: 'number', minimum: 0, maximum: 1500 },
+        limit: { type: 'integer', minimum: 1, maximum: 10 },
+        from: { type: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' },
+        to: { type: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' },
+        mode: { type: 'string', enum: ['stopped', 'band'] },
+        minKn: { type: 'number', minimum: 0, maximum: 60 },
+        maxKn: { type: 'number', minimum: 0, maximum: 60 },
+        stopMaxKn: { type: 'number', minimum: 0, maximum: 5 },
+        area: { type: 'string', enum: ['view', 'gulf'] },
+      },
+      required: ['action'],
+    },
+  },
 ];
 
 function freeze(value) {

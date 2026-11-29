@@ -40,6 +40,10 @@ const APPENDED_TOOLS = [
   'control_solunar',
   'control_overlays',
   'control_ghostmaps',
+  // BOAT HISTORY voice: control_boats, appended last (owner request "we want
+  // to be able to use the ai to search for boats by name"). It is pinned by
+  // its own assertions below and removed here so the legacy digest holds.
+  'control_boats',
 ];
 const NEW_PANEL_TARGETS = [
   'time-travel-panel',
@@ -264,6 +268,8 @@ test('all legacy action arguments are byte-identical after removing the delibera
         'control_solunar',
         'control_overlays',
         'control_ghostmaps',
+        // BOAT HISTORY voice: a tool this release appends, not a legacy one.
+        'control_boats',
       ].includes(tool.name),
   );
   // Layer enums are generated from the voice layer manifest and pinned by
@@ -517,22 +523,27 @@ test('the complete current Realtime tool inventory is pinned', () => {
     // the pre-merge 79, so voice can ask for the raised gaze the slider reaches.
     // Re-pinned at the 2026-11-28 upstream merge (7a09f7a36): drift is
     // upstream's air-quality/prompt changes plus the fork's own tools.
-    'bcd6e10cf86d0e64fe7666759dfbcd969c3fbcc653a38493a756ad45da2871ad',
+    // Re-pinned for the BOAT HISTORY voice tool (control_boats, appended last;
+    // the legacy-argument pin above is unchanged because it is excluded there).
+    // Re-pinned again (review r7): control_boats query capped at the
+    // directory's own 40 and its filter arguments described.
+    'f9c8387d60c00d78ad6602ca720c162b5b168c5b994a190e49d94f13a0f1da81',
   );
 });
 
 test('the clean view and layer opacity tools are appended after control_droneplan', () => {
   const names = GEV_REALTIME_TOOLS.map((tool) => tool.name);
-  // The navigation, solunar and map overlay voice tools this release appends
-  // land after the clean-view and opacity pair, so the pair is no longer the
-  // tail.
-  assert.equal(names.at(-1), 'control_ghostmaps');
-  assert.equal(names.at(-2), 'control_overlays');
-  assert.equal(names.at(-3), 'control_solunar');
-  assert.equal(names.at(-4), 'control_nav');
-  assert.equal(names.at(-5), 'set_layer_opacity');
-  assert.equal(names.at(-6), 'set_clean_view');
-  assert.equal(names.at(-7), 'control_droneplan');
+  // The navigation, solunar, map overlay and BOAT HISTORY voice tools this
+  // release appends land after the clean-view and opacity pair, so the pair is
+  // no longer the tail.
+  assert.equal(names.at(-1), 'control_boats');
+  assert.equal(names.at(-2), 'control_ghostmaps');
+  assert.equal(names.at(-3), 'control_overlays');
+  assert.equal(names.at(-4), 'control_solunar');
+  assert.equal(names.at(-5), 'control_nav');
+  assert.equal(names.at(-6), 'set_layer_opacity');
+  assert.equal(names.at(-7), 'set_clean_view');
+  assert.equal(names.at(-8), 'control_droneplan');
 
   const clean = GEV_REALTIME_TOOLS.find(
     (tool) => tool.name === 'set_clean_view',
@@ -638,6 +649,31 @@ test('the appended map overlay voice tool is pinned', () => {
   assert.deepEqual(overlays.parameters.required, ['action']);
   assert.equal(overlays.parameters.additionalProperties, false);
   assert.ok(overlays.description);
+});
+
+test('the appended boat history voice tool is pinned', () => {
+  const boats = GEV_REALTIME_TOOLS.find(
+    (tool) => tool.name === 'control_boats',
+  );
+  assert.ok(boats, 'the control_boats tool is published');
+  // A boat is found by name, call sign or MMSI, so the action order is the
+  // adapter's own find/list/add/tick/spots/fly/open.
+  assert.deepEqual(boats.parameters.properties.action.enum, [
+    'find',
+    'list',
+    'add',
+    'tick',
+    'spots',
+    'fly',
+    'open',
+  ]);
+  // The MMSI is the only identifier the directory accepts verbatim; a
+  // nine-digit pattern stops the model inventing a shorter one.
+  assert.equal(boats.parameters.properties.mmsi.type, 'string');
+  assert.equal(boats.parameters.properties.mmsi.pattern, '^[0-9]{9}$');
+  assert.deepEqual(boats.parameters.required, ['action']);
+  assert.equal(boats.parameters.additionalProperties, false);
+  assert.ok(boats.description);
 });
 
 test("the opacity tool takes only whole percents inside the app's range", () => {
