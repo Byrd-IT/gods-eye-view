@@ -285,6 +285,28 @@ body.mobile-shell[data-mobile-sheet='context']
   flex: 0 0 auto;
 }
 
+/* The Layers sheet scrolls as one column: an open Data layers, Utilities or
+   Authoring card keeps its content height. The desktop stack rules
+   (scenes.css) give an open card flex-shrink 1 and an allocated height the
+   phone never sets, so Data layers was squashed to the sheet height and its
+   rows (Local ADS-B, Live Vessels) ran on under the Utilities and Authoring
+   cards, where no scroll could reach them. */
+body.mobile-shell[data-mobile-sheet='layers']
+  #left-panel-stack
+  > :is(#data-panel, #utilities-panel, #scene-panel):not(.collapsed) {
+  flex: 0 0 auto;
+  height: auto;
+  max-height: none;
+}
+
+body.mobile-shell[data-mobile-sheet='layers']
+  #left-panel-stack
+  > :is(#data-panel, #utilities-panel, #scene-panel):not(.collapsed)
+  :is(.data-panel-inner, .utilities-panel-inner, .scene-panel-inner) {
+  height: auto;
+  max-height: none;
+}
+
 /* The sheet scrolls: News keeps its height instead of shrinking under the
    panel below it, as the rail makes it do on a desktop. */
 body.mobile-shell #right-context-rail > #news-panel:not(.collapsed) {
