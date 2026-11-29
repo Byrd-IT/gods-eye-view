@@ -107,9 +107,15 @@ test('the card is started and torn down with the application', () => {
     tools,
     /removeLayer: \(id\) => geoFileImport\?\.remove\?\.\(id\)/,
   );
-  assert.match(tools, /flyTo: \(\{ lat, lon \}\) =>/);
+  // One fly-to for the card and its voice tool (control_boats).
+  assert.match(tools, /const flyToBoatSpot = \(\{ lat, lon \}\) =>/);
+  assert.match(tools, /flyTo: flyToBoatSpot,/);
+  assert.match(tools, /boatHistory\.voice = createBoatsVoice\(\{/);
   assert.match(tools, /flyToLibraryExtent\(viewer, \{/);
-  assert.match(tools, /computeViewRectangle\?\.\(\)/);
+  // The view box comes through the renderer seam's camera port, never the
+  // Cesium viewer (src/render/viewerAccess.test.mjs).
+  assert.match(tools, /findCamera\(viewer\)\?\.viewRectangle\?\.\(\)/);
+  assert.doesNotMatch(tools, /computeViewRectangle/);
 });
 
 test('the card is mounted after the drone plan, not before it', () => {

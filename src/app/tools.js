@@ -22,6 +22,7 @@ import { initImageryBoxTool } from '../ui/imageryBoxTool.js';
 import { initBoatHistory } from '../byrdit/boatHistory/panel.js';
 import { createBoatsClient } from '../byrdit/boatHistory/client.js';
 import { createBoatsVoice } from '../byrdit/boatHistory/boatsVoice.js';
+import { findCamera } from '../render/rendererOf.js';
 import { createBuildingFootprintProvider } from '../byrdit/dronePlan/buildingFootprints.js';
 import { fetchOpenObstacles } from '../byrdit/dronePlan/obstacleData.js';
 import { initDronePlan } from '../byrdit/dronePlan/panel.js';
@@ -210,20 +211,17 @@ export function createApplicationTools({
     removeLayer: (id) => geoFileImport?.remove?.(id) ?? false,
     flyTo: flyToBoatSpot,
     viewRect: () => {
-      // The camera answers undefined (and, high over the horizon, may refuse
-      // outright) when the view holds no ground: the card then says the map
-      // view is unknown and uses the Gulf.
+      // Through the renderer seam's camera port (degrees), not the Cesium
+      // viewer: the port answers null (and, high over the horizon, may
+      // refuse outright) when the view holds no ground, and the card then
+      // says the map view is unknown and uses the Gulf.
       let rect = null;
       try {
-        rect = window.__godsEyeView?.viewer?.camera?.computeViewRectangle?.();
+        rect = findCamera(viewer)?.viewRectangle?.() ?? null;
       } catch {
         rect = null;
       }
-      return rect
-        ? [rect.west, rect.south, rect.east, rect.north].map(
-            (value) => (value * 180) / Math.PI,
-          )
-        : null;
+      return rect ? [rect.west, rect.south, rect.east, rect.north] : null;
     },
   });
   if (boatHistory) {
