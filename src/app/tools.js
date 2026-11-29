@@ -15,6 +15,7 @@ import {
   releasePointer,
 } from '../data/inputOwnership.js';
 import { initGeoFileImport } from '../ui/geoFileImport.js';
+import { initSavedTrips } from '../byrdit/trips/index.js';
 import { useDisplayStore } from '../ui/stores/display.js';
 import { applicationPinia } from '../ui/vueRuntime.js';
 import { createContextCardOpener } from '../ui/stores/entityCard.js';
@@ -156,15 +157,36 @@ export function createApplicationTools({
   // UTILITIES ▸ Import: the person's own GeoJSON/KML/KMZ/GPX files, each its
   // own data source. They live for the page session, so the application
   // lifetime removes them and the drop listeners on the viewer container.
+  // Byrd-IT saved trips ride in the same list: the trips saved on the server
+  // under this session's own imports, marked and owned. The session is made
+  // once the import handle exists, so the first publish is already merged.
+  let savedTrips = null;
+  let lastImportView = { rows: [], hint: '' };
+  const publishImport = (view) => {
+    lastImportView = view;
+    displayStore.publishGeoImport(savedTrips ? savedTrips.merge(view) : view);
+  };
   const geoFileImport = initGeoFileImport({
     viewer,
     navigation: styleManager,
     ground: operations.surface?.groundFloor,
     subscribeMapSource: (listener) => mapStackController?.subscribe?.(listener),
-    publish: (view) => displayStore.publishGeoImport(view),
+    publish: publishImport,
     connect: connectDisplay,
   });
   defer(() => geoFileImport?.destroy());
+  if (geoFileImport) {
+    savedTrips = initSavedTrips({
+      geoImport: geoFileImport,
+      present: () =>
+        displayStore.publishGeoImport(
+          savedTrips ? savedTrips.merge(lastImportView) : lastImportView,
+        ),
+    });
+    const tripsToken = displayStore.connect(savedTrips.actions());
+    defer(() => displayStore.detach(tripsToken));
+    defer(() => savedTrips?.destroy());
+  }
   // DISPLAY ▸ Drone Flight Plan: draw a box, plan DJI Fly KMZ missions. Its
   // box and takeoff tools claim the pointer like Draw, so its teardown belongs
   // to the application lifetime too.
