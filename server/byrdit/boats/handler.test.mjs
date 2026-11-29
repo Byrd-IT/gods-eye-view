@@ -474,6 +474,7 @@ test('a history run answers the contract shape and queries each stream alone', a
       reports: { noaa: 5, live: 0, inArea: 3 },
       visits: 0,
       excludedHome: 0,
+      outsideArea: 0,
       home: null,
     },
   ]);
@@ -794,6 +795,11 @@ test('a directory hit with a missing or broken mmsi is never answered', async ()
     counted.json.boats.map((boat) => [boat.mmsi, boat.reportCount]),
     [['369112000', 6]],
     'the two streams are counted separately and added up',
+  );
+  assert.equal(
+    counted.json.total,
+    1,
+    'after the reports check the total is what is left, not the index total',
   );
   const countCalls = es.calls.filter((call) => call.index !== DIR);
   assert.equal(countCalls.length, 2, 'one count query per stream');

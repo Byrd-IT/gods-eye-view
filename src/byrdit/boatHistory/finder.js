@@ -321,8 +321,12 @@ export function openBoatFinder({
     controls.hidden = !searchable;
     table.hidden = !searchable;
     actions.hidden = !searchable;
+    // Adding by MMSI needs only the boat list, so it is offered whenever the
+    // directory cannot be searched.
     const manualUseful =
-      state.directory === 'loading' || state.directory === 'unreadable';
+      state.directory === 'loading' ||
+      state.directory === 'unreadable' ||
+      state.directory === 'off';
     manual.hidden = !manualUseful;
   }
 

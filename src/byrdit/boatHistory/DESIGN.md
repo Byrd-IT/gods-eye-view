@@ -167,3 +167,8 @@ timings: { esMs, computeMs, totalMs, rows } }`. ES failure -> 503 `history_unava
   `candidatesFor('boatWatch')` reads `globalThis.__gevBoatWatch?.marks()`.
 - Save as trip: `POST /api/byrdit/trips` `{ name, format: 'gpx', content }` with the trips
   client's headers; 404 -> "Saved trips are not on this server yet" (planner branch not merged).
+
+## Review follow-ups (round 2, 2026-11-28)
+- A map view inside the Gulf pulls the Gulf's reports (still mmsi + time bounded), so each boat's home dock is found even when the view leaves it out; only visits whose centre is inside the view become spots (`computeSpots` `areaBox`, counted as `outsideArea` otherwise). A view outside the Gulf is pulled as it is.
+- `reports=1` directory answers give `total` = the boats left after the reports check.
+- The card refuses more than 10 ticked boats before calling the server; a failed map draw keeps the previous layer; the finder offers add-by-MMSI whenever the directory cannot be searched (loading, unreadable, off).

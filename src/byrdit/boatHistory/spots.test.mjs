@@ -517,3 +517,49 @@ test('defaults and the Gulf bbox are the contract values', () => {
   assert.ok(Object.isFrozen(DEFAULTS));
   assert.deepEqual(GULF_BBOX, [-98.0, 17.5, -80.0, 31.0]);
 });
+
+test('computeSpots: areaBox keeps only visits inside it, but home is found from every report', () => {
+  // A long stay at the dock (outside the box) and a shorter offshore stop
+  // inside it: the dock is still home, the offshore stop is the one spot.
+  const dock = stoppedRun(T0, 40, 15, DOCK); // ~10 h at the dock
+  const offshore = { lat: 29.9, lon: -87.6 };
+  const fishing = stoppedRun(T0 + 12 * HOUR, 6, 10, offshore); // 50 min
+  const box = [-87.8, 29.8, -87.4, 30.0]; // around the offshore stop only
+  const out = computeSpots(
+    { 369112000: [...dock, ...fishing] },
+    { band: { mode: 'stopped', stopMaxKn: 0.25 }, areaBox: box },
+  );
+  assert.equal(out.spots.length, 1);
+  assert.ok(Math.abs(out.spots[0].lat - offshore.lat) < 1e-6);
+  const boat = out.boats['369112000'];
+  assert.ok(boat.home, 'home found from the dock outside the box');
+  assert.ok(
+    distanceNm(boat.home.lat, boat.home.lon, DOCK.lat, DOCK.lon) < 0.05,
+  );
+  assert.equal(boat.excludedHome, 1);
+  assert.equal(boat.outsideArea, 0);
+
+  // With only the box's own reports the offshore stop would be "home" and
+  // vanish: the reason the job pulls the Gulf for a view inside it.
+  const boxOnly = computeSpots(
+    { 369112000: fishing },
+    { band: { mode: 'stopped', stopMaxKn: 0.25 }, areaBox: box, homeNm: 1 },
+  );
+  assert.equal(boxOnly.spots.length, 1, 'under an hour of stops is no home');
+
+  // a visit outside the box is counted, never a spot
+  const far = computeSpots(
+    { 369112000: [...stoppedRun(T0, 6, 10, DRIFT)] },
+    { band: { mode: 'stopped', stopMaxKn: 0.25 }, areaBox: box },
+  );
+  assert.equal(far.spots.length, 0);
+  assert.equal(far.boats['369112000'].outsideArea, 1);
+});
+
+test('computeSpots: an unusable areaBox is ignored rather than dropping everything', () => {
+  const out = computeSpots(
+    { 369112000: stoppedRun(T0, 6, 10, DRIFT) },
+    { band: { mode: 'stopped', stopMaxKn: 0.25 }, areaBox: [1, 2, 0, 3] },
+  );
+  assert.equal(out.spots.length, 1);
+});

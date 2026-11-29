@@ -92,6 +92,7 @@ function setup({
   viewRect,
   fetchImpl,
   prompt,
+  draw,
 } = {}) {
   const window = new Window({ url: 'http://localhost/' });
   const document = window.document;
@@ -133,6 +134,7 @@ function setup({
     draw: async (file) => {
       drawCalls.push(file);
       calls.draw.push(file.name);
+      if (draw) return draw(file);
       return [{ name: file.name, ok: true, id: `import-${nextId++}` }];
     },
     removeLayer:
@@ -377,12 +379,63 @@ test('the run draws one GeoJSON file and removes the previous one', async () => 
   assert.equal(drawCalls[0].name, GEO_FILE_NAME);
   const geo = JSON.parse(await drawCalls[1].text());
   assert.equal(geo.type, 'FeatureCollection');
+  // review r2: the new layer is drawn before the old one is taken away
   assert.deepEqual(calls.draw, [
     GEO_FILE_NAME,
-    'remove:import-1',
     GEO_FILE_NAME,
+    'remove:import-1',
   ]);
 });
+
+test('a failed draw keeps the previous layer and says the map could not draw', async () => {
+  let fail = false;
+  const { calls, run, pick } = setup({
+    draw: async (file) =>
+      fail
+        ? [{ name: file.name, ok: false, error: 'too-many' }]
+        : [{ name: file.name, ok: true, id: 'import-a' }],
+  });
+  await wait();
+  await run();
+  fail = true;
+  await run();
+  assert.deepEqual(calls.draw, [GEO_FILE_NAME, GEO_FILE_NAME]);
+  assert.match(
+    pick('[data-bh-status]')?.textContent ?? document_status(pick),
+    /could not draw/,
+  );
+});
+
+test('more than ten ticked boats are refused before any request, with the count', async () => {
+  const boats = Array.from({ length: 11 }, (_, i) => ({
+    ...BOAT,
+    mmsi: String(369112000 + i),
+    name: `Boat ${i}`,
+  }));
+  const { calls, run, pick } = setup({
+    list: {
+      boats,
+      selected: boats.map((boat) => boat.mmsi),
+      removed: [],
+    },
+  });
+  await wait();
+  await run();
+  assert.equal(calls.history.length, 0);
+  assert.match(
+    pick('[data-bh-status]')?.textContent ?? document_status(pick),
+    /at most 10 boats.*11 ticked/,
+  );
+});
+
+/** The card's status line, wherever the card keeps it. */
+function document_status(pick) {
+  return (
+    pick('.gev-bh-status')?.textContent ??
+    pick('[data-bh-run-status]')?.textContent ??
+    ''
+  );
+}
 
 test('pressing Find boats twice leaves exactly one finder on the page', async () => {
   const { document } = setup();

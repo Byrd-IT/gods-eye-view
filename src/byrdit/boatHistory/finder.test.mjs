@@ -214,7 +214,7 @@ test('an unreadable directory states its line', async () => {
   assert.equal(document.querySelector('[data-bh-finder-table]').hidden, true);
 });
 
-test('an off server states it is not configured and offers nothing', async () => {
+test('an off server states it is not configured and still adds a typed MMSI', async () => {
   const { document } = setup({
     me: { user: 'brandon', admin: false, directory: 'off' },
   });
@@ -224,7 +224,9 @@ test('an off server states it is not configured and offers nothing', async () =>
     DIRECTORY_LINES.off,
   );
   assert.equal(document.querySelector('.gev-bh-finder-controls').hidden, true);
-  assert.equal(document.querySelector('.gev-bh-finder-manual').hidden, true);
+  // review r2: the boat list works without the directory, so the MMSI box
+  // stays (it was hidden here before, which left no way to add a boat)
+  assert.equal(document.querySelector('.gev-bh-finder-manual').hidden, false);
   assert.equal(document.querySelector('[data-bh-finder-table]').hidden, true);
 });
 

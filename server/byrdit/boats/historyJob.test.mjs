@@ -277,3 +277,53 @@ test('the run refuses an over-long mmsi list, an over-long span and to before fr
   assert.equal(job.cacheSize(), 0);
   assert.equal(es.calls.length, 0, 'a refused body never reaches ES');
 });
+
+test('a map view inside the Gulf pulls the Gulf (to find home) and asks spots for the view only', async () => {
+  const seen = [];
+  const es = fakeEs();
+  const job = createHistoryJob({
+    es,
+    computeSpots: (rows, params) => {
+      seen.push(params);
+      return { spots: [], boats: {} };
+    },
+    thinTrack: () => [],
+  });
+  const view = [-88.0, 29.5, -87.0, 30.2];
+  await job.run(
+    { ...BODY, area: { kind: 'view', bbox: view } },
+    { user: 'alice' },
+  );
+  const box = (call) =>
+    call.body.query.bool.filter.find((filter) => filter.geo_bounding_box)
+      ?.geo_bounding_box?.location;
+  for (const call of es.calls.filter((c) => c.kind === 'positions')) {
+    assert.deepEqual(box(call), {
+      top_left: { lat: 31, lon: -98 },
+      bottom_right: { lat: 17.5, lon: -80 },
+    });
+  }
+  for (const call of es.calls.filter((c) => c.kind === 'count')) {
+    const inArea =
+      call.body.aggs.boats.aggs.inArea.filter.geo_bounding_box.location;
+    assert.deepEqual(inArea, {
+      top_left: { lat: 30.2, lon: -88 },
+      bottom_right: { lat: 29.5, lon: -87 },
+    });
+  }
+  assert.deepEqual(seen[0].areaBox, view);
+
+  // a view outside the Gulf is pulled as it is
+  es.calls.length = 0;
+  const atlantic = [-76, 34, -75, 35];
+  await job.run(
+    { ...BODY, area: { kind: 'view', bbox: atlantic } },
+    { user: 'bob' },
+  );
+  for (const call of es.calls.filter((c) => c.kind === 'positions')) {
+    assert.deepEqual(box(call), {
+      top_left: { lat: 35, lon: -76 },
+      bottom_right: { lat: 34, lon: -75 },
+    });
+  }
+});

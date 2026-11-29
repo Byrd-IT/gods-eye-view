@@ -342,7 +342,12 @@ export function createBoatsHandler({
     return {
       status: 'ready',
       boats: found,
-      total: answer?.hits?.total?.value ?? found.length,
+      // After the reports check the page is what is left: the index total
+      // would read as "N of T" boats that reported there, which it is not.
+      total:
+        query.reports && query.area
+          ? found.length
+          : (answer?.hits?.total?.value ?? found.length),
     };
   }
 

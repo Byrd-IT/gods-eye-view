@@ -230,6 +230,16 @@ function areaBox(area) {
   return area.kind === 'gulf' ? [...GULF_BBOX] : [...area.bbox];
 }
 
+/** Whether box `inner` [w, s, e, n] lies wholly inside box `outer`. */
+function within(inner, outer) {
+  return (
+    inner[0] >= outer[0] &&
+    inner[1] >= outer[1] &&
+    inner[2] <= outer[2] &&
+    inner[3] <= outer[3]
+  );
+}
+
 /** Two reports of one boat closer than `dedupeMs` are one report. */
 function dedupe(reports) {
   const sorted = [...reports].sort((a, b) => a.t - b.t);
@@ -347,6 +357,13 @@ export function createHistoryJob({
 
   async function collect(p) {
     const box = areaBox(p.area);
+    // The reports are pulled over the whole Gulf when the map view lies inside
+    // it, so each boat's home dock is found even when the view leaves it out
+    // (otherwise the most-used offshore spot would be taken for the dock and
+    // dropped). Only visits inside the view become spots (computeSpots
+    // areaBox); the counts below still use the view.
+    const fetchBox =
+      p.area.kind === 'view' && within(box, GULF_BBOX) ? [...GULF_BBOX] : box;
     const rows = new Map(p.mmsi.map((mmsi) => [mmsi, []]));
     const counts = new Map(
       p.mmsi.map((mmsi) => [mmsi, { noaa: 0, live: 0, inArea: 0 }]),
@@ -360,7 +377,7 @@ export function createHistoryJob({
           mmsi: p.mmsi,
           fromMs: p.fromMs,
           toMs: p.toMs,
-          bbox: box,
+          bbox: fetchBox,
         }),
         _source: [...HISTORY_SOURCE],
         sort: [{ '@timestamp': 'asc' }],
@@ -413,6 +430,7 @@ export function createHistoryJob({
       minMinutes: p.minMinutes,
       clusterNm: p.clusterNm,
       homeNm: p.homeNm,
+      areaBox: areaBox(p.area),
       maxGapMinutes: RULE_DEFAULTS.maxGapMinutes,
       driftSplitNm: RULE_DEFAULTS.driftSplitNm,
     });
@@ -437,6 +455,7 @@ export function createHistoryJob({
           },
           visits: row.visits ?? 0,
           excludedHome: row.excludedHome ?? 0,
+          outsideArea: row.outsideArea ?? 0,
           home: row.home ?? null,
         };
       }),
@@ -450,7 +469,7 @@ export function createHistoryJob({
         clusterNm: p.clusterNm,
         homeNm: p.homeNm,
         score: '(visits + hours) x (1 + 0.5 x (boats - 1))',
-        harbour: `Stops within ${p.homeNm} nm of each boat's most-used stopped spot are left out (GEV has no harbour polygons)`,
+        harbour: `Stops within ${p.homeNm} nm of each boat's most-used stopped spot are left out (GEV has no harbour polygons); that spot is found over the whole Gulf when the map view is inside it`,
       },
       timings: { esMs, computeMs, totalMs: now() - started, rows: rowCount },
     };

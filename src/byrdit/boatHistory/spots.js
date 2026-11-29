@@ -242,6 +242,19 @@ export function homePosition(reports, opts = {}) {
   };
 }
 
+/** A usable [west, south, east, north] box, or null. */
+function validArea(box) {
+  if (!Array.isArray(box) || box.length !== 4) return null;
+  const [w, s, e, n] = box.map(Number);
+  if (![w, s, e, n].every(Number.isFinite) || w >= e || s >= n) return null;
+  return [w, s, e, n];
+}
+
+/** Whether a visit's centre lies inside a [west, south, east, north] box. */
+function insideBox(visit, [w, s, e, n]) {
+  return visit.lat >= s && visit.lat <= n && visit.lon >= w && visit.lon <= e;
+}
+
 /** `Map` or plain object of mmsi -> reports, as `[mmsi, reports]` pairs. */
 function reportEntries(reportsByMmsi) {
   if (!reportsByMmsi) return [];
@@ -284,6 +297,10 @@ export function computeSpots(reportsByMmsi, params = {}) {
     band.mode === 'stopped' && Number.isFinite(band.stopMaxKn)
       ? { ...options, stopMaxKn: band.stopMaxKn }
       : options;
+  // `areaBox` [w, s, e, n]: the reports may cover more than the area asked
+  // about (so home can be found at a dock outside a map view); only visits
+  // whose centre lies inside it become spots.
+  const area = validArea(options.areaBox);
   for (const [rawMmsi, reports] of reportEntries(reportsByMmsi)) {
     const mmsi = String(rawMmsi);
     const rows = normalizeReports(reports);
@@ -291,12 +308,17 @@ export function computeSpots(reportsByMmsi, params = {}) {
     const visits = segmentVisits(rows, band, options);
     let keptVisits = 0;
     let excludedHome = 0;
+    let outsideArea = 0;
     for (const visit of visits) {
       if (
         home &&
         distanceNm(visit.lat, visit.lon, home.lat, home.lon) <= options.homeNm
       ) {
         excludedHome += 1;
+        continue;
+      }
+      if (area && !insideBox(visit, area)) {
+        outsideArea += 1;
         continue;
       }
       keptVisits += 1;
@@ -306,6 +328,7 @@ export function computeSpots(reportsByMmsi, params = {}) {
       reports: rows.length,
       visits: keptVisits,
       excludedHome,
+      outsideArea,
       home,
     };
   }

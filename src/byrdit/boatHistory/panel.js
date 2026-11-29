@@ -39,6 +39,8 @@ export const WATCH_HANDLE = '__gevBoatWatch';
 
 /** Where a saved trip is posted (the planner branch's own API). */
 export const TRIPS_URL = '/api/byrdit/trips';
+/** Boats one history run may ask about (the server's limit). */
+export const MAX_HISTORY_BOATS = 10;
 
 /** How long ticks rest before the selection is saved. */
 export const SELECT_DELAY_MS = 500;
@@ -604,6 +606,13 @@ export function initBoatHistory({
       setStatus('Tick at least one boat in Shared boats', 'bad');
       return null;
     }
+    if (values.mmsi.length > MAX_HISTORY_BOATS) {
+      setStatus(
+        `Tick at most ${MAX_HISTORY_BOATS} boats for one history run (${values.mmsi.length} ticked)`,
+        'bad',
+      );
+      return null;
+    }
     const { body, note } = historyBody(values, viewRect);
     mapNote.textContent = note;
     return body;
@@ -625,7 +634,10 @@ export function initBoatHistory({
       renderResults();
       await drawResult();
       setStatus(
-        `${state.spots.length} spot${state.spots.length === 1 ? '' : 's'} in ${request.from} to ${request.to}`,
+        state.drawFailed
+          ? `${state.spots.length} spot${state.spots.length === 1 ? '' : 's'} found; the map could not draw them (they are listed below)`
+          : `${state.spots.length} spot${state.spots.length === 1 ? '' : 's'} in ${request.from} to ${request.to}`,
+        state.drawFailed ? 'bad' : undefined,
       );
       return answer;
     } catch (error) {
@@ -652,7 +664,7 @@ export function initBoatHistory({
       const reports = line.reports ?? {};
       const total = (Number(reports.noaa) || 0) + (Number(reports.live) || 0);
       el_('p', boatLines, {
-        text: `${boatName(line.mmsi)}: ${total} reports (noaa ${Number(reports.noaa) || 0}, live ${Number(reports.live) || 0}), ${Number(reports.inArea) || 0} in area, ${Number(line.visits) || 0} visits, ${Number(line.excludedHome) || 0} left out at home`,
+        text: `${boatName(line.mmsi)}: ${total} reports (noaa ${Number(reports.noaa) || 0}, live ${Number(reports.live) || 0}), ${Number(reports.inArea) || 0} in area, ${Number(line.visits) || 0} visits, ${Number(line.excludedHome) || 0} left out at home${Number(line.outsideArea) > 0 ? `, ${Number(line.outsideArea)} outside the area` : ''}`,
         cls: 'gev-bh-line',
         attrs: { 'data-bh-boat-line': line.mmsi },
       });
@@ -748,11 +760,8 @@ export function initBoatHistory({
 
   // ------------------------------------------------------------------ map --
   async function drawResult() {
+    state.drawFailed = false;
     if (typeof draw !== 'function' || !state.spots.length) return null;
-    if (state.drawnId != null && typeof removeLayer === 'function') {
-      removeLayer(state.drawnId);
-      state.drawnId = null;
-    }
     const geo = spotsToGeoJson(state.spots, {
       track: state.result?.track ?? null,
       boatNames: boatNames(),
@@ -762,9 +771,25 @@ export function initBoatHistory({
     const file = new FileCtor([JSON.stringify(geo)], GEO_FILE_NAME, {
       type: 'application/geo+json',
     });
-    const outcome = await draw(file);
+    // The new layer is drawn first; the old one goes only once the new one
+    // is on the map, so a failed import never leaves the map empty.
+    let outcome = null;
+    try {
+      outcome = await draw(file);
+    } catch {
+      outcome = null;
+    }
     const first = Array.isArray(outcome) ? outcome[0] : outcome;
-    state.drawnId = typeof first?.id === 'string' ? first.id : null;
+    const id =
+      first?.ok !== false && typeof first?.id === 'string' ? first.id : null;
+    if (id === null) {
+      state.drawFailed = true;
+      return null;
+    }
+    if (state.drawnId != null && typeof removeLayer === 'function') {
+      removeLayer(state.drawnId);
+    }
+    state.drawnId = id;
     return file;
   }
 
