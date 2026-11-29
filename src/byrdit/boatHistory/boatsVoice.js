@@ -5,8 +5,10 @@
  * drawn spots. This module adds no state of its own: every action calls the
  * same handle the buttons call, so voice and mouse cannot drift apart.
  *
- * Seven actions, and the order is pinned — the tool schema is built from
- * BOATS_VOICE_ACTIONS and another module reads it:
+ * Seven actions, and the order is pinned. The same list is written out in
+ * the tool schema (src/voice/actionSchemas.js) and the router
+ * (src/voice/gevActions.js BOAT_ACTIONS); boatsVoice.test.mjs checks all
+ * three agree, so they cannot drift:
  *
  *   find   the boat directory by name / call sign / MMSI, or by type, flag
  *          and length
@@ -84,6 +86,10 @@ export const SAY = Object.freeze({
   TOO_MANY_BOATS: `One history run reads at most ${MAX_HISTORY_BOATS} boats.`,
   NO_POSITION: 'No last position is known for that boat.',
   TICK_FAILED: 'The tick did not save; the card shows why.',
+  ADDED_NOT_TICKED:
+    'The boat is on the shared list, but the tick did not save; tick it on the card.',
+  NOT_RESTORED:
+    'Your earlier ticks could not be put back after this run; tick them again on the card.',
   RUN_FAILED: 'The history run did not finish; the card shows why.',
   FAILED: 'Boat history could not answer that request.',
 });
@@ -372,6 +378,15 @@ export function createBoatsVoice({
           .toLowerCase() === wanted,
     );
     if (exact.length === 1) return { boat: exact[0] };
+    // A call sign or a full MMSI names one boat even when a name prefix
+    // matches others too.
+    const byId = rows.filter(
+      (row) =>
+        String(row?.callSign ?? '')
+          .trim()
+          .toLowerCase() === wanted || String(row?.mmsi ?? '') === wanted,
+    );
+    if (byId.length === 1) return { boat: byId[0] };
     const onList = new Set(list.boats.map((row) => String(row?.mmsi ?? '')));
     const ticked = new Set(list.selected);
     return {
@@ -584,11 +599,15 @@ export function createBoatsVoice({
             ticked = false;
           }
         }
+        const tickMissed = a.ticked !== false && !ticked;
         return {
           ok: true,
           boat: boatRow(added, { onList: true, ticked }),
           existed: answer?.existed === true,
           ticked,
+          // The boat is on the list; only the tick failed. Say so, so the
+          // model never claims the boat is ticked.
+          ...(tickMissed ? { say: SAY.ADDED_NOT_TICKED } : {}),
         };
       });
     },
@@ -739,10 +758,17 @@ export function createBoatsVoice({
         }
 
         let answer = null;
+        let restored = true;
         try {
           answer = await card.run();
         } finally {
-          if (previous) await card.setSelection(previous);
+          if (previous) {
+            const back = await card.setSelection(previous);
+            const held = new Set((Array.isArray(back) ? back : []).map(String));
+            restored =
+              held.size === previous.length &&
+              previous.every((mmsi) => held.has(mmsi));
+          }
         }
         if (!answer) return fail('FAILED', SAY.RUN_FAILED);
         const spots = Array.isArray(answer.spots) ? answer.spots : [];
@@ -800,6 +826,7 @@ export function createBoatsVoice({
           spots: top,
           boats,
           note: SPOTS_NOTE,
+          ...(restored ? {} : { ticksRestored: false, say: SAY.NOT_RESTORED }),
         };
       });
     },

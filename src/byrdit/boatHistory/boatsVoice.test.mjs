@@ -822,3 +822,89 @@ test('every refusal carries error and say as the same fixed sentence', async () 
     assert.equal(reply.error, reply.say);
   }
 });
+
+test('the action list, the tool schema and the router agree', async () => {
+  const { GEV_ACTION_SCHEMAS } = await import('../../voice/actionSchemas.js');
+  const fs = await import('node:fs');
+  const tool = GEV_ACTION_SCHEMAS.find((item) => item.name === 'control_boats');
+  assert.deepEqual(tool.parameters.properties.action.enum, [
+    ...BOATS_VOICE_ACTIONS,
+  ]);
+  const router = fs.readFileSync(
+    new URL('../../voice/gevActions.js', import.meta.url),
+    'utf8',
+  );
+  const listed = router.match(/const BOAT_ACTIONS = \[([^\]]*)\]/)?.[1] ?? '';
+  assert.deepEqual(
+    [...listed.matchAll(/'([a-z]+)'/g)].map((m) => m[1]),
+    [...BOATS_VOICE_ACTIONS],
+  );
+});
+
+test('a call sign picks one boat even when a name prefix matches several', async () => {
+  const client = clientOf({
+    directory: [
+      { ...ANNIE, callSign: 'WDG7499' },
+      { ...ANNIE_TWO, callSign: 'WXY1234' },
+    ],
+    search: async (params) => {
+      // The directory matches a call sign exactly, as esQueries does.
+      const rows = [
+        { ...ANNIE, callSign: 'WDG7499' },
+        { ...ANNIE_TWO, callSign: 'WXY1234' },
+      ];
+      const q = String(params.q ?? '').toLowerCase();
+      const hits = rows.filter(
+        (row) =>
+          row.callSign.toLowerCase() === q ||
+          row.name.toLowerCase().startsWith(q) ||
+          row.mmsi === q,
+      );
+      return { status: 'ready', boats: hits, total: hits.length };
+    },
+  });
+  const { voice, flown } = voiceOf({ client });
+  const found = await voice.find({ query: 'wdg7499' });
+  assert.equal(found.ok, true);
+  assert.deepEqual(
+    found.boats.map((row) => row.callSign),
+    ['WDG7499'],
+  );
+  const fly = await voice.fly({ query: 'WDG7499' });
+  assert.equal(fly.ok, true);
+  assert.equal(fly.boat.mmsi, ANNIE.mmsi);
+  assert.deepEqual(flown, [{ lat: 29.5, lon: -88.2 }]);
+});
+
+test('add says so when the boat went on the list but the tick did not save', async () => {
+  // The card cannot tick a boat its list does not hold (no load fills it).
+  const { voice } = voiceOf({ card: cardOf({ boats: [], selected: [] }) });
+  const reply = await voice.add({ query: 'Northern Light' });
+  assert.equal(reply.ok, true);
+  assert.equal(reply.ticked, false);
+  assert.equal(
+    reply.say,
+    'The boat is on the shared list, but the tick did not save; tick it on the card.',
+  );
+});
+
+test('a named run whose ticks cannot be put back says so', async () => {
+  const card = cardOf();
+  const real = card.setSelection.bind(card);
+  let calls = 0;
+  card.setSelection = async (mmsi) => {
+    calls += 1;
+    // The first call (the named boat) lands; the restore is refused and the
+    // card keeps the one-boat ticks.
+    if (calls === 1) return real(mmsi);
+    return [...card.state.selected];
+  };
+  const { voice } = voiceOf({ card });
+  const reply = await voice.spots({ query: 'Salty Dog' });
+  assert.equal(reply.ok, true);
+  assert.equal(reply.ticksRestored, false);
+  assert.equal(
+    reply.say,
+    'Your earlier ticks could not be put back after this run; tick them again on the card.',
+  );
+});
