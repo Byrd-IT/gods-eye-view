@@ -5314,5 +5314,16 @@
   "CABLE · {name}": "海缆 · {name}",
   "LANDING POINT · {name}": "登陆点 · {name}",
   "{network}: cached copy unavailable": "{network}：缓存副本不可用",
-  "Our air quality copy is unavailable": "我们的空气质量副本不可用"
+  "Our air quality copy is unavailable": "我们的空气质量副本不可用",
+  "wreck": "沉船",
+  "artificial reef": "人工鱼礁",
+  "platform": "平台",
+  "pipeline": "管道",
+  "weather buoy": "气象浮标",
+  "US Wrecks & Obstructions": "美国沉船与障碍物",
+  "Artificial Reefs": "人工鱼礁",
+  "Gulf Oil & Gas Platforms": "墨西哥湾油气平台",
+  "Gulf Pipelines": "墨西哥湾管道",
+  "Weather Buoys (NOAA)": "气象浮标（NOAA）",
+  "Ocean": "海洋"
 }

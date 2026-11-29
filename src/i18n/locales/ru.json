@@ -5668,5 +5668,16 @@
   "CABLE · {name}": "КАБЕЛЬ · {name}",
   "LANDING POINT · {name}": "ТОЧКА ВЫХОДА НА БЕРЕГ · {name}",
   "{network}: cached copy unavailable": "{network}: кэшированная копия недоступна",
-  "Our air quality copy is unavailable": "Наша копия данных о качестве воздуха недоступна"
+  "Our air quality copy is unavailable": "Наша копия данных о качестве воздуха недоступна",
+  "wreck": "затонувшее судно",
+  "artificial reef": "искусственный риф",
+  "platform": "платформа",
+  "pipeline": "трубопровод",
+  "weather buoy": "метеобуй",
+  "US Wrecks & Obstructions": "Затонувшие суда и препятствия США",
+  "Artificial Reefs": "Искусственные рифы",
+  "Gulf Oil & Gas Platforms": "Нефтегазовые платформы Мексиканского залива",
+  "Gulf Pipelines": "Трубопроводы Мексиканского залива",
+  "Weather Buoys (NOAA)": "Метеобуи (NOAA)",
+  "Ocean": "Океан"
 }

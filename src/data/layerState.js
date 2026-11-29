@@ -665,6 +665,32 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
     disposition: 'enabled-only',
   }),
   Object.freeze({ id: 'bikeshare', token: 'b', disposition: 'enabled-only' }),
+  // Byrd-IT fork ocean layers (src/byrdit/ocean/oceanLayers.js).
+  Object.freeze({
+    id: 'byrdit-ocean-buoys',
+    token: 'zr',
+    disposition: 'enabled-only',
+  }),
+  Object.freeze({
+    id: 'byrdit-ocean-pipelines',
+    token: 'zs',
+    disposition: 'enabled-only',
+  }),
+  Object.freeze({
+    id: 'byrdit-ocean-platforms',
+    token: 'zt',
+    disposition: 'enabled-only',
+  }),
+  Object.freeze({
+    id: 'byrdit-ocean-reefs',
+    token: 'zu',
+    disposition: 'enabled-only',
+  }),
+  Object.freeze({
+    id: 'byrdit-ocean-wrecks',
+    token: 'zv',
+    disposition: 'enabled-only',
+  }),
   Object.freeze({
     id: 'cctv',
     token: 'c',

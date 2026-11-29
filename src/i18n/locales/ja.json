@@ -5314,5 +5314,16 @@
   "CABLE · {name}": "ケーブル · {name}",
   "LANDING POINT · {name}": "陸揚げ地点 · {name}",
   "{network}: cached copy unavailable": "{network}: キャッシュされたコピーを利用できません",
-  "Our air quality copy is unavailable": "当方の大気質コピーを利用できません"
+  "Our air quality copy is unavailable": "当方の大気質コピーを利用できません",
+  "wreck": "沈没船",
+  "artificial reef": "人工魚礁",
+  "platform": "プラットフォーム",
+  "pipeline": "パイプライン",
+  "weather buoy": "気象ブイ",
+  "US Wrecks & Obstructions": "米国 沈没船・障害物",
+  "Artificial Reefs": "人工魚礁",
+  "Gulf Oil & Gas Platforms": "メキシコ湾 石油・ガス プラットフォーム",
+  "Gulf Pipelines": "メキシコ湾 パイプライン",
+  "Weather Buoys (NOAA)": "気象ブイ (NOAA)",
+  "Ocean": "海洋"
 }

@@ -89,6 +89,17 @@ const PANEL_GROUPS = [
     ],
   },
   {
+    // Byrd-IT fork ocean layers (src/byrdit/ocean/oceanLayers.js)
+    label: msg('Ocean'),
+    ids: [
+      'byrdit-ocean-wrecks',
+      'byrdit-ocean-reefs',
+      'byrdit-ocean-platforms',
+      'byrdit-ocean-pipelines',
+      'byrdit-ocean-buoys',
+    ],
+  },
+  {
     label: msg('Events'),
     ids: [
       'rocket-launches',

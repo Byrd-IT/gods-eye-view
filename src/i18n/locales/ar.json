@@ -5904,5 +5904,16 @@
   "CABLE · {name}": "كابل · {name}",
   "LANDING POINT · {name}": "نقطة إنزال · {name}",
   "{network}: cached copy unavailable": "{network}: النسخة المخزَّنة غير متوفرة",
-  "Our air quality copy is unavailable": "نسخة جودة الهواء الخاصة بنا غير متوفرة"
+  "Our air quality copy is unavailable": "نسخة جودة الهواء الخاصة بنا غير متوفرة",
+  "wreck": "حطام سفينة",
+  "artificial reef": "شعاب اصطناعية",
+  "platform": "منصة",
+  "pipeline": "خط أنابيب",
+  "weather buoy": "عوامة أرصاد جوية",
+  "US Wrecks & Obstructions": "حطام وعوائق الولايات المتحدة",
+  "Artificial Reefs": "شعاب اصطناعية",
+  "Gulf Oil & Gas Platforms": "منصات النفط والغاز في الخليج",
+  "Gulf Pipelines": "أنابيب الخليج",
+  "Weather Buoys (NOAA)": "عوامات أرصاد جوية (NOAA)",
+  "Ocean": "المحيط"
 }

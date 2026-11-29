@@ -672,6 +672,36 @@ export const DATA_CREDITS = [
       'constellation lines &amp; names: Stellarium sky cultures (western) — ' +
       '<a href="https://github.com/Stellarium/stellarium-skycultures" target="_blank" rel="noopener">Stellarium team</a> (CC BY-SA)',
   },
+  // ── Byrd-IT fork: ocean layers (src/byrdit/ocean/) ──────────────
+  {
+    key: 'ocean-wrecks',
+    html:
+      'Wrecks &amp; obstructions: NOAA Office of Coast Survey, ' +
+      '<a href="https://nauticalcharts.noaa.gov/learn/encdirect/" target="_blank" rel="noopener">ENC Direct to GIS</a> ' +
+      '(U.S. public domain; not for navigation)',
+  },
+  {
+    key: 'ocean-reefs',
+    html:
+      'Artificial reefs: Alabama DCNR Marine Resources, Florida FWC, Mississippi DMR, Louisiana DWF (via NOAA NCCOS), Texas Parks &amp; Wildlife — ' +
+      '<a href="https://www.outdooralabama.com/saltwater-fishing/artificial-reefs" target="_blank" rel="noopener">Alabama</a>, ' +
+      '<a href="https://myfwc.com/conservation/marine/artificial-reefs/" target="_blank" rel="noopener">Florida</a>, ' +
+      '<a href="https://dmr.ms.gov/artificial-reef/" target="_blank" rel="noopener">Mississippi</a>, ' +
+      '<a href="https://www.wlf.louisiana.gov/page/artificial-reefs" target="_blank" rel="noopener">Louisiana</a>, ' +
+      '<a href="https://tpwd.texas.gov/landwater/water/habitats/artificial_reef/" target="_blank" rel="noopener">Texas</a>',
+  },
+  {
+    key: 'ocean-platforms-pipelines',
+    html:
+      'Platforms &amp; pipelines: ' +
+      '<a href="https://www.data.boem.gov/Main/Platform.aspx" target="_blank" rel="noopener">BOEM / BSEE</a> (U.S. public domain)',
+  },
+  {
+    key: 'ocean-buoys',
+    html:
+      'Weather buoys: ' +
+      '<a href="https://www.ndbc.noaa.gov/" target="_blank" rel="noopener">NOAA National Data Buoy Center</a> (U.S. public domain)',
+  },
 ];
 
 /**

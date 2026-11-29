@@ -486,6 +486,37 @@ const layers = [
     context: false,
     noQuery: 'USGS gauge readings are shown on cards, not loaded for queries',
   },
+  // --- Byrd-IT fork: ocean layers (src/byrdit/ocean/oceanLayers.js) ---
+  {
+    id: 'byrdit-ocean-wrecks',
+    aliases: ['wrecks', 'obstructions', 'charted wrecks'],
+    context: false,
+    noQuery: 'charted wrecks load per view; not loaded for queries',
+  },
+  {
+    id: 'byrdit-ocean-reefs',
+    aliases: ['reefs', 'artificial reefs', 'fishing reefs'],
+    context: false,
+    noQuery: 'artificial reefs load per view; not loaded for queries',
+  },
+  {
+    id: 'byrdit-ocean-platforms',
+    aliases: ['oil rigs', 'platforms', 'oil platforms'],
+    context: false,
+    noQuery: 'platforms load per view; not loaded for queries',
+  },
+  {
+    id: 'byrdit-ocean-pipelines',
+    aliases: ['pipelines'],
+    context: false,
+    noQuery: 'pipeline routes load per view; not loaded for queries',
+  },
+  {
+    id: 'byrdit-ocean-buoys',
+    aliases: ['weather buoys', 'wave height', 'ndbc buoys'],
+    context: false,
+    noQuery: 'buoy reports are shown on cards, not loaded for queries',
+  },
   {
     // Results of the last osm_query ("hospitals in Kathmandu").
     id: 'osm-places',
