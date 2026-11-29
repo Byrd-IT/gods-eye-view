@@ -390,9 +390,18 @@ test('the application composition wires the import and owns its teardown', () =>
   assert.ok(tools.indexOf('defer(() => geoFileImport?.destroy());') > importAt);
   // The list renders from the store and its controls answer through it.
   assert.match(
-    tools.slice(importAt, importAt + 400),
-    /publish: \(view\) => displayStore\.publishGeoImport\(view\),\s*connect: connectDisplay,/,
+    tools.slice(importAt, importAt + 600),
+    /publish: publishImport,\s*connect: connectDisplay,/,
   );
+  // The saved trips ride in the same list: the import's view is merged with
+  // the session's rows before it reaches the store, and the session is built
+  // from the import handle.
+  assert.match(
+    tools,
+    /displayStore\.publishGeoImport\(savedTrips \? savedTrips\.merge\(view\) : view\)/,
+  );
+  assert.match(tools, /initSavedTrips\(\{\s*geoImport: geoFileImport,/);
+  assert.match(tools, /displayStore\.connect\(savedTrips\.actions\(\)\)/);
   const markup = fs.readFileSync(
     new URL('./views/panels/GeoImport.vue', import.meta.url),
     'utf8',
