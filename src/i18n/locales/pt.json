@@ -5568,5 +5568,7 @@
   "{owner}'s version of {name}": "Versão de {name} de {owner}",
   "That name is not a login on this server": "Esse nome não é um início de sessão deste servidor",
   "A trip saved without a login cannot be shared": "Uma viagem guardada sem sessão não pode ser partilhada",
-  "No logins to share with yet": "Ainda não há inícios de sessão para partilhar"
+  "No logins to share with yet": "Ainda não há inícios de sessão para partilhar",
+  "TRIP PLANNER": "PLANEJADOR DE SAÍDA",
+  "Trip Planner": "Planejador de saída"
 }

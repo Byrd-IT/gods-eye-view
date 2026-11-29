@@ -5568,5 +5568,7 @@
   "{owner}'s version of {name}": "Version de {name} par {owner}",
   "That name is not a login on this server": "Ce nom n'est pas un identifiant sur ce serveur",
   "A trip saved without a login cannot be shared": "Un trajet enregistré sans identifiant ne peut pas être partagé",
-  "No logins to share with yet": "Aucun identifiant avec qui partager pour l'instant"
+  "No logins to share with yet": "Aucun identifiant avec qui partager pour l'instant",
+  "TRIP PLANNER": "PLANIFICATEUR DE SORTIE",
+  "Trip Planner": "Planificateur de sortie"
 }

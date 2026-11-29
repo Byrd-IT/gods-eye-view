@@ -5568,5 +5568,7 @@
   "{owner}'s version of {name}": "הגרסה של {owner} ל-{name}",
   "That name is not a login on this server": "השם הזה אינו כניסה בשרת הזה",
   "A trip saved without a login cannot be shared": "טיול שנשמר בלי כניסה לא יכול להיות משותף",
-  "No logins to share with yet": "אין עדיין כניסות לשתף איתן"
+  "No logins to share with yet": "אין עדיין כניסות לשתף איתן",
+  "TRIP PLANNER": "מתכנן יציאות",
+  "Trip Planner": "מתכנן יציאות"
 }

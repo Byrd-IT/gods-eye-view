@@ -23,6 +23,7 @@ import { initImageryBoxTool } from '../ui/imageryBoxTool.js';
 import { createBuildingFootprintProvider } from '../byrdit/dronePlan/buildingFootprints.js';
 import { fetchOpenObstacles } from '../byrdit/dronePlan/obstacleData.js';
 import { initDronePlan } from '../byrdit/dronePlan/panel.js';
+import { initTripPlanner } from '../byrdit/tripPlanner/panel.js';
 import { createDronePlanVoice } from '../byrdit/dronePlan/dronePlanVoice.js';
 import { createRecentImageryPanel } from '../ui/recentImagery.js';
 import { createDataLibrary } from '../library/controller.js';
@@ -201,6 +202,21 @@ export function createApplicationTools({
     defer(() => {
       if (window.__gevDronePlan === dronePlan) delete window.__gevDronePlan;
       dronePlan.destroy();
+    });
+  }
+  // DISPLAY ▸ Trip Planner: the offshore plan menu (Byrd-IT). A finished plan
+  // is drawn through the file import — the same path a saved trip takes — so
+  // show/hide, fly to and remove work on it without new drawing code.
+  const tripPlanner = initTripPlanner({
+    draw: (file) => geoFileImport?.importFiles([file]) ?? null,
+  });
+  if (tripPlanner) {
+    window.__gevTripPlanner = tripPlanner;
+    defer(() => {
+      if (window.__gevTripPlanner === tripPlanner) {
+        delete window.__gevTripPlanner;
+      }
+      tripPlanner.destroy();
     });
   }
   if (library !== false) {

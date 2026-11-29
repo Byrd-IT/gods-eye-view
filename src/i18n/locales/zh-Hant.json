@@ -5332,5 +5332,7 @@
   "{owner}'s version of {name}": "{owner} 的 {name} 版本",
   "That name is not a login on this server": "該名稱不是此服務器上的登錄名",
   "A trip saved without a login cannot be shared": "未登錄保存的行程無法共享",
-  "No logins to share with yet": "暫無可共享的登錄名"
+  "No logins to share with yet": "暫無可共享的登錄名",
+  "TRIP PLANNER": "行程規劃",
+  "Trip Planner": "行程規劃"
 }

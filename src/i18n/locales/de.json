@@ -5450,5 +5450,7 @@
   "{owner}'s version of {name}": "Version von {name} von {owner}",
   "That name is not a login on this server": "Dieser Name ist keine Anmeldung auf diesem Server",
   "A trip saved without a login cannot be shared": "Ein ohne Anmeldung gespeicherter Ausflug kann nicht geteilt werden",
-  "No logins to share with yet": "Noch keine Anmeldungen zum Teilen"
+  "No logins to share with yet": "Noch keine Anmeldungen zum Teilen",
+  "TRIP PLANNER": "TÖRNPLANER",
+  "Trip Planner": "Törnplaner"
 }

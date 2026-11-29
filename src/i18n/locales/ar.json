@@ -5922,5 +5922,7 @@
   "{owner}'s version of {name}": "نسخة {owner} من {name}",
   "That name is not a login on this server": "هذا الاسم ليس عملية دخول على هذا الخادم",
   "A trip saved without a login cannot be shared": "لا يمكن مشاركة رحلة محفوظة دون تسجيل دخول",
-  "No logins to share with yet": "لا توجد عمليات دخول للمشاركة بعد"
+  "No logins to share with yet": "لا توجد عمليات دخول للمشاركة بعد",
+  "TRIP PLANNER": "مخطط الرحلة",
+  "Trip Planner": "مخطط الرحلة"
 }
