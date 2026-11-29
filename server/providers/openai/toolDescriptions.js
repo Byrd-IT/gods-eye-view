@@ -1241,4 +1241,26 @@ export const ACTION_DESCRIPTIONS = {
       },
     },
   },
+  control_boats: {
+    description:
+      "BOAT HISTORY: shared boat list and past AIS positions (fishing spots). find searches the boat directory by name prefix, call sign or MMSI and/or type, flag, length; list reads the shared list; add puts a boat on it and ticks it; tick ticks or unticks; spots runs stopped or speed-band spots for ticked or named boats; fly goes to a boat's last position; open shows the card. NEEDS_CLARIFICATION: read the candidates and ask which. Say the real counts; data is US waters only before 2026-10-12.",
+    $position: 1,
+    parameters: {
+      properties: {
+        action: {
+          description: 'find, list, add, tick, spots, fly or open.',
+          $position: 1,
+        },
+        query: { description: 'Boat name (prefix), call sign or MMSI.' },
+        mmsi: { description: 'Nine-digit MMSI, from a find result.' },
+        ticked: { description: 'For tick and add: true ticks, false unticks.' },
+        mode: {
+          description: 'spots: stopped (default) or band (minKn-maxKn).',
+        },
+        from: { description: 'spots: first day YYYY-MM-DD.' },
+        to: { description: 'spots: last day YYYY-MM-DD.' },
+        area: { description: 'spots: view (map view) or gulf.' },
+      },
+    },
+  },
 };

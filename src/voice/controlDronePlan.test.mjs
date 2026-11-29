@@ -58,10 +58,10 @@ function harness(dronePlan) {
 
 test('control_droneplan stays before the appended view tools without reordering imagery', () => {
   const names = GEV_REALTIME_TOOLS.map((tool) => tool.name);
-  // The navigation, solunar and map overlay voice tools this release appends
-  // land after the clean-view and opacity pair, so the tail is now ten
-  // tools long.
-  assert.deepEqual(names.slice(-10), [
+  // The navigation, solunar, map overlay and BOAT HISTORY voice tools this
+  // release appends land after the clean-view and opacity pair, so the tail is
+  // now eleven tools long.
+  assert.deepEqual(names.slice(-11), [
     'control_history',
     'control_sky',
     'control_imagery',
@@ -72,6 +72,7 @@ test('control_droneplan stays before the appended view tools without reordering 
     'control_solunar',
     'control_overlays',
     'control_ghostmaps',
+    'control_boats',
   ]);
   const tool = GEV_REALTIME_TOOLS.find(
     (item) => item.name === 'control_droneplan',
@@ -453,8 +454,8 @@ test('the drone plan schema states no bound the panel does not have', () => {
     'a two-point path is a real panel action',
   );
   assert.ok(
-    validateArgs(params, { action: 'path', ring: twoPoints.slice(0, 1) }).length >
-      0,
+    validateArgs(params, { action: 'path', ring: twoPoints.slice(0, 1) })
+      .length > 0,
     'one point is not a path',
   );
   const many = Array.from({ length: 120 }, (_, i) => ({

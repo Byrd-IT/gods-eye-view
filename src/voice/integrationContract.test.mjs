@@ -765,7 +765,15 @@ test('the Realtime prompt stays within its size budget', () => {
   // There is no verbatim duplicated sentence to cut (0 duplicate sentences in
   // the 222-sentence instruction text), so the ceiling is raised by exactly the
   // growth: 76,884 + 355 = 77,239 default, 77,639 + 355 = 77,994 with Overpass.
-  const MAX_REALTIME_PROMPT_CHARS = { default: 77_239, overpass: 77_994 };
+  //
+  // 2026-11-28 BOAT HISTORY voice tool (owner request "we want to be able to
+  // use the ai to search for boats by name"): +2,112 characters in both
+  // configurations, exactly the one new tool — +1,944 tool schema
+  // (control_boats: 15 arguments and its description) and +168 instructions
+  // (one routing rule). No other text changed, so the ceilings are raised by
+  // exactly that growth: 77,239 + 2,112 = 79,351 default and
+  // 77,994 + 2,112 = 80,106 with Overpass.
+  const MAX_REALTIME_PROMPT_CHARS = { default: 79_351, overpass: 80_106 };
   const size = (overpass) =>
     realtimeInstructions(undefined, { overpass }).length +
     JSON.stringify(realtimeTools({ overpass })).length;

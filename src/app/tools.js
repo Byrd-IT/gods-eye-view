@@ -21,6 +21,7 @@ import { createContextCardOpener } from '../ui/stores/entityCard.js';
 import { initImageryBoxTool } from '../ui/imageryBoxTool.js';
 import { initBoatHistory } from '../byrdit/boatHistory/panel.js';
 import { createBoatsClient } from '../byrdit/boatHistory/client.js';
+import { createBoatsVoice } from '../byrdit/boatHistory/boatsVoice.js';
 import { createBuildingFootprintProvider } from '../byrdit/dronePlan/buildingFootprints.js';
 import { fetchOpenObstacles } from '../byrdit/dronePlan/obstacleData.js';
 import { initDronePlan } from '../byrdit/dronePlan/panel.js';
@@ -193,17 +194,21 @@ export function createApplicationTools({
   // finder (Byrd-IT). A run's spots and track are one GeoJSON file drawn
   // through the file import — the same path a person's own file takes — so
   // show/hide, fly to and remove need no new drawing code.
+  // One client and one view for the card and its voice tool, so a spot the
+  // voice finds frames exactly what a person's own click frames.
+  const boatsClient = createBoatsClient();
+  const flyToBoatSpot = ({ lat, lon }) =>
+    flyToLibraryExtent(viewer, {
+      west: lon - BOAT_SPOT_VIEW_DEG,
+      south: lat - BOAT_SPOT_VIEW_DEG,
+      east: lon + BOAT_SPOT_VIEW_DEG,
+      north: lat + BOAT_SPOT_VIEW_DEG,
+    });
   const boatHistory = initBoatHistory({
-    client: createBoatsClient(),
+    client: boatsClient,
     draw: (file) => geoFileImport?.importFiles([file]) ?? null,
     removeLayer: (id) => geoFileImport?.remove?.(id) ?? false,
-    flyTo: ({ lat, lon }) =>
-      flyToLibraryExtent(viewer, {
-        west: lon - BOAT_SPOT_VIEW_DEG,
-        south: lat - BOAT_SPOT_VIEW_DEG,
-        east: lon + BOAT_SPOT_VIEW_DEG,
-        north: lat + BOAT_SPOT_VIEW_DEG,
-      }),
+    flyTo: flyToBoatSpot,
     viewRect: () => {
       // The camera answers undefined (and, high over the horizon, may refuse
       // outright) when the view holds no ground: the card then says the map
@@ -222,6 +227,13 @@ export function createApplicationTools({
     },
   });
   if (boatHistory) {
+    // The voice/chat adapter (control_boats) over the same client and view as
+    // the card; the voice options below read it through the published handle.
+    boatHistory.voice = createBoatsVoice({
+      panel: () => window.__gevBoatHistory ?? null,
+      client: boatsClient,
+      flyTo: flyToBoatSpot,
+    });
     window.__gevBoatHistory = boatHistory;
     defer(() => {
       if (window.__gevBoatHistory === boatHistory)
@@ -442,6 +454,9 @@ export function createApplicationTools({
     // while it is mounted; without it the voice reports the overlays as
     // unavailable instead of pretending they were changed.
     overlays: () => overlaysVoiceFor(window.__gevOverlays ?? null),
+    // BOAT HISTORY (control_boats). The card publishes its adapter while it
+    // is mounted; without it the voice reports boat history as unavailable.
+    boats: () => window.__gevBoatHistory?.voice ?? null,
     // The map stack controller, so the view state can say whether the
     // automatic basemap switch owns the stack. Its own state answers that;
     // a controller without the automatic switch says nothing.
