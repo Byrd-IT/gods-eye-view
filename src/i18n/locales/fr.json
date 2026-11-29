@@ -5570,5 +5570,7 @@
   "A trip saved without a login cannot be shared": "Un trajet enregistré sans identifiant ne peut pas être partagé",
   "No logins to share with yet": "Aucun identifiant avec qui partager pour l'instant",
   "TRIP PLANNER": "PLANIFICATEUR DE SORTIE",
-  "Trip Planner": "Planificateur de sortie"
+  "Trip Planner": "Planificateur de sortie",
+  "BOAT HISTORY": "HISTORIQUE DES BATEAUX",
+  "Boat History": "Historique des bateaux"
 }

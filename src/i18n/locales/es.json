@@ -5570,5 +5570,7 @@
   "A trip saved without a login cannot be shared": "Un viaje guardado sin sesión no se puede compartir",
   "No logins to share with yet": "Aún no hay usuarios con quienes compartir",
   "TRIP PLANNER": "PLANIFICADOR DE SALIDA",
-  "Trip Planner": "Planificador de salida"
+  "Trip Planner": "Planificador de salida",
+  "BOAT HISTORY": "HISTORIAL DE BARCOS",
+  "Boat History": "Historial de barcos"
 }

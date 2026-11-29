@@ -20,6 +20,8 @@ import { useDisplayStore } from '../ui/stores/display.js';
 import { applicationPinia } from '../ui/vueRuntime.js';
 import { createContextCardOpener } from '../ui/stores/entityCard.js';
 import { initImageryBoxTool } from '../ui/imageryBoxTool.js';
+import { initBoatHistory } from '../byrdit/boatHistory/panel.js';
+import { createBoatsClient } from '../byrdit/boatHistory/client.js';
 import { createBuildingFootprintProvider } from '../byrdit/dronePlan/buildingFootprints.js';
 import { fetchOpenObstacles } from '../byrdit/dronePlan/obstacleData.js';
 import { initDronePlan } from '../byrdit/dronePlan/panel.js';
@@ -53,6 +55,12 @@ import {
 import { entityRecord, readEntityRecord } from '../data/entityRecords.js';
 import { overlayHost } from './layers/overlayHost.js';
 import { overlaysVoiceFor } from '../byrdit/basemap/overlaysVoice.js';
+
+/**
+ * Half-width, in degrees, of the view a boat spot flies to: about 1.2 nm
+ * either side, close enough to read the harbour the spot sits in.
+ */
+const BOAT_SPOT_VIEW_DEG = 0.02;
 
 /**
  * Attach scene tools, rendering listeners and the application debug handle.
@@ -220,6 +228,46 @@ export function createApplicationTools({
         delete window.__gevTripPlanner;
       }
       tripPlanner.destroy();
+    });
+  }
+  // DISPLAY ▸ BOAT HISTORY: the shared boat list and the historical spot
+  // finder (Byrd-IT). A run's spots and track are one GeoJSON file drawn
+  // through the file import — the same path a person's own file takes — so
+  // show/hide, fly to and remove need no new drawing code.
+  const boatHistory = initBoatHistory({
+    client: createBoatsClient(),
+    draw: (file) => geoFileImport?.importFiles([file]) ?? null,
+    removeLayer: (id) => geoFileImport?.remove?.(id) ?? false,
+    flyTo: ({ lat, lon }) =>
+      flyToLibraryExtent(viewer, {
+        west: lon - BOAT_SPOT_VIEW_DEG,
+        south: lat - BOAT_SPOT_VIEW_DEG,
+        east: lon + BOAT_SPOT_VIEW_DEG,
+        north: lat + BOAT_SPOT_VIEW_DEG,
+      }),
+    viewRect: () => {
+      // The camera answers undefined (and, high over the horizon, may refuse
+      // outright) when the view holds no ground: the card then says the map
+      // view is unknown and uses the Gulf.
+      let rect = null;
+      try {
+        rect = window.__godsEyeView?.viewer?.camera?.computeViewRectangle?.();
+      } catch {
+        rect = null;
+      }
+      return rect
+        ? [rect.west, rect.south, rect.east, rect.north].map(
+            (value) => (value * 180) / Math.PI,
+          )
+        : null;
+    },
+  });
+  if (boatHistory) {
+    window.__gevBoatHistory = boatHistory;
+    defer(() => {
+      if (window.__gevBoatHistory === boatHistory)
+        delete window.__gevBoatHistory;
+      boatHistory.destroy();
     });
   }
   if (library !== false) {

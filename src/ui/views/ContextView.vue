@@ -389,6 +389,22 @@ watch(
         :aria-label="t('Trip Planner')"
       ></div>
     </RailPanel>
+    <!-- byrdit/boatHistory/panel.js fills the body: the shared boat list and
+         the historical spot finder. -->
+    <RailPanel
+      id="boat-history-panel"
+      start-collapsed
+      :title="t('BOAT HISTORY')"
+      sideways
+      rail-scroller
+    >
+      <div
+        id="boat-history-panel-body"
+        class="gev-bh-body"
+        role="group"
+        :aria-label="t('Boat History')"
+      ></div>
+    </RailPanel>
     <RailPanel id="global-context-panel" start-collapsed v-class-toggle="{ ...(ctx && { 'context-enabled': ctx.enabled }) }" :data-context-mode="ctx?.mode" :data-context-tab="activeTab" :title="t('CONTEXT')" sideways scroll rail-scroller>
         <template #actions>
           <UiButton class="context-dock-btn" :pressed="Boolean(contextSearchOpen)" :aria-label="contextSearchOpen ? t('Close Context search') : t('Search in Context')" :title="contextSearchOpen ? t('Close search') : t('Search in Context')" @click="toggleSearch">

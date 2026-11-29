@@ -5688,5 +5688,7 @@
   "A trip saved without a login cannot be shared": "Поїздку, збережену без логіна, не можна передати",
   "No logins to share with yet": "Поки немає логінів, з якими можна поділитися",
   "TRIP PLANNER": "ПЛАНУВАЛЬНИК ВИЇЗДІВ",
-  "Trip Planner": "Планувальник виїздів"
+  "Trip Planner": "Планувальник виїздів",
+  "BOAT HISTORY": "ІСТОРІЯ СУДЕН",
+  "Boat History": "Історія суден"
 }
