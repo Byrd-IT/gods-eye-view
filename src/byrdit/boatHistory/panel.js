@@ -761,6 +761,20 @@ export function initBoatHistory({
   // ------------------------------------------------------------------ map --
   async function drawResult() {
     state.drawFailed = false;
+    // Review P3: a run that found nothing used to return here and leave the
+    // previous run's spots on the map, so the map disagreed with the card.
+    // With nothing to draw the old layer goes, rather than staying as if it
+    // were this run's answer. A track alone still means "nothing to draw":
+    // the spots file carries it, so with no spots there is no file.
+    const track = state.result?.track;
+    const hasTrack = Array.isArray(track) ? track.length > 0 : Boolean(track);
+    if (!state.spots.length && !hasTrack) {
+      if (state.drawnId != null && typeof removeLayer === 'function') {
+        removeLayer(state.drawnId);
+      }
+      state.drawnId = null;
+      return null;
+    }
     if (typeof draw !== 'function' || !state.spots.length) return null;
     const geo = spotsToGeoJson(state.spots, {
       track: state.result?.track ?? null,
@@ -959,6 +973,101 @@ export function initBoatHistory({
   renderResults();
   void loadShared();
 
+  // ------------------------------------------------------- voice handles --
+  // The rail's card: expanding it is what a click on its header does, so the
+  // voice adapter goes through the same collapse control, never a second
+  // mechanism of its own.
+  const card =
+    doc.getElementById?.(PANEL_ID) ??
+    body.closest?.('.panel-collapsible') ??
+    null;
+
+  /** Whether the card is expanded (the rail's own `collapsed` class). */
+  function isOpen() {
+    if (!card) return body.hidden !== true;
+    return !card.classList.contains('collapsed');
+  }
+
+  /** Expand the card. Returns whether it is expanded afterwards. */
+  function open() {
+    if (!card) return isOpen();
+    if (card.hidden === true) card.hidden = false;
+    if (isOpen()) return true;
+    // Through the rail's own control, so its arrow and aria state follow.
+    card.querySelector?.('.panel-collapse-btn')?.click?.();
+    if (!isOpen()) card.classList.remove('collapsed');
+    return isOpen();
+  }
+
+  /** The form keys a caller may set; every other key is ignored. */
+  const SETTABLE = Object.freeze([
+    'from',
+    'to',
+    'mode',
+    'stopMaxKn',
+    'minKn',
+    'maxKn',
+    'area',
+  ]);
+
+  /** Copy the known keys into the form and its state, and nothing else. */
+  function apply(values = {}) {
+    const wanted = values && typeof values === 'object' ? values : {};
+    const applied = {};
+    for (const key of SETTABLE) {
+      const value = wanted[key];
+      if (
+        !Object.hasOwn(wanted, key) ||
+        value === undefined ||
+        value === null
+      ) {
+        continue;
+      }
+      if (key === 'mode') {
+        if (value !== 'stopped' && value !== 'band') continue;
+        onMode(value);
+      } else if (key === 'area') {
+        if (value !== 'view' && value !== 'gulf') continue;
+        onArea(value);
+      } else {
+        // A text/number input's value is a string; historyBody numbers it.
+        state.values[key] = String(value);
+        const field = state.fields[key];
+        if (field) field.value = state.values[key];
+      }
+      applied[key] = state.values[key];
+    }
+    return applied;
+  }
+
+  /** Tick or untick boats that are on the shared list, then save. */
+  async function tick(mmsiList, on = true) {
+    const wanted = (Array.isArray(mmsiList) ? mmsiList : [mmsiList]).map(
+      (mmsi) => String(mmsi ?? ''),
+    );
+    for (const mmsi of wanted) {
+      if (!state.boats.some((boat) => boat.mmsi === mmsi)) continue;
+      if (on) state.selected.add(mmsi);
+      else state.selected.delete(mmsi);
+    }
+    renderShared();
+    await saveSelection();
+    return [...state.selected];
+  }
+
+  /** Replace this person's ticks with exactly these boats. */
+  async function setSelection(mmsiList) {
+    const wanted = (Array.isArray(mmsiList) ? mmsiList : [mmsiList]).map(
+      (mmsi) => String(mmsi ?? ''),
+    );
+    state.selected = new Set(
+      wanted.filter((mmsi) => state.boats.some((boat) => boat.mmsi === mmsi)),
+    );
+    renderShared();
+    await saveSelection();
+    return [...state.selected];
+  }
+
   return {
     state,
     run,
@@ -970,6 +1079,11 @@ export function initBoatHistory({
     saveAsTrip,
     draw: drawResult,
     body,
+    apply,
+    tick,
+    setSelection,
+    isOpen,
+    open,
     destroy() {
       doc.removeEventListener('keydown', onKeydown);
       if (selectTimer != null) win.clearTimeout?.(selectTimer);
