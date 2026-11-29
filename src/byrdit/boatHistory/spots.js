@@ -277,7 +277,7 @@ function reportEntries(reportsByMmsi) {
  * @param {Object} [params] DEFAULTS merged with any overrides, plus a `band`
  * @returns {{
  *   spots: Array<Object>,
- *   boats: Object<string, { reports: number, visits: number, excludedHome: number, home: Object|null }>,
+ *   boats: Object<string, { reports: number, visits: number, excludedHome: number, outsideArea: number, home: Object|null }>,
  *   totalVisits: number
  * }}
  */

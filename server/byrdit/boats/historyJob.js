@@ -246,14 +246,23 @@ export function reportTime(value) {
   return Date.parse(text);
 }
 
-/** Whether box `inner` [w, s, e, n] lies wholly inside box `outer`. */
-function within(inner, outer) {
-  return (
-    inner[0] >= outer[0] &&
-    inner[1] >= outer[1] &&
-    inner[2] <= outer[2] &&
-    inner[3] <= outer[3]
-  );
+/**
+ * Whether boxes `a` and `b` [w, s, e, n] overlap at all. Boxes that only touch
+ * on an edge count as overlapping: widening the fetch there is harmless, and
+ * missing it would lose a dock just outside the view.
+ */
+function intersects(a, b) {
+  return a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
+}
+
+/** The smallest box holding both `a` and `b` [w, s, e, n]. */
+function union(a, b) {
+  return [
+    Math.min(a[0], b[0]),
+    Math.min(a[1], b[1]),
+    Math.max(a[2], b[2]),
+    Math.max(a[3], b[3]),
+  ];
 }
 
 /** Two reports of one boat closer than `dedupeMs` are one report. */
@@ -373,13 +382,17 @@ export function createHistoryJob({
 
   async function collect(p) {
     const box = areaBox(p.area);
-    // The reports are pulled over the whole Gulf when the map view lies inside
-    // it, so each boat's home dock is found even when the view leaves it out
-    // (otherwise the most-used offshore spot would be taken for the dock and
-    // dropped). Only visits inside the view become spots (computeSpots
-    // areaBox); the counts below still use the view.
+    // The reports are pulled over the whole Gulf when the map view meets it at
+    // all — inside it or only partly overlapping it, as a view running from the
+    // coast inland does — so each boat's home dock is found even when the view
+    // leaves it out (otherwise the most-used offshore spot would be taken for
+    // the dock and dropped). The fetch box is then the union of the two. Only
+    // visits inside the view become spots (computeSpots areaBox); the counts
+    // below still use the view.
     const fetchBox =
-      p.area.kind === 'view' && within(box, GULF_BBOX) ? [...GULF_BBOX] : box;
+      p.area.kind === 'view' && intersects(box, GULF_BBOX)
+        ? union(box, GULF_BBOX)
+        : box;
     const rows = new Map(p.mmsi.map((mmsi) => [mmsi, []]));
     const counts = new Map(
       p.mmsi.map((mmsi) => [mmsi, { noaa: 0, live: 0, inArea: 0 }]),
@@ -453,8 +466,23 @@ export function createHistoryJob({
       maxGapMinutes: RULE_DEFAULTS.maxGapMinutes,
       driftSplitNm: RULE_DEFAULTS.driftSplitNm,
     });
+    // A 'view' run fetches its reports over the union above, so the fetched
+    // rows can run far outside the view; the track it draws is clipped to the
+    // view (thinTrack then breaks the line at its own time gaps, so a boat that
+    // leaves and comes back much later gets a break). The Gulf run keeps all.
+    let trackRows = merged.get(p.trackMmsi) ?? [];
+    if (p.trackMmsi && p.area.kind === 'view') {
+      const [west, south, east, north] = areaBox(p.area);
+      trackRows = trackRows.filter(
+        (report) =>
+          report.lat >= south &&
+          report.lat <= north &&
+          report.lon >= west &&
+          report.lon <= east,
+      );
+    }
     const track = p.trackMmsi
-      ? thinTrack(merged.get(p.trackMmsi) ?? [], {
+      ? thinTrack(trackRows, {
           maxPoints: RULE_DEFAULTS.trackMaxPoints,
           breakMinutes: RULE_DEFAULTS.trackBreakMinutes,
         })
@@ -488,7 +516,7 @@ export function createHistoryJob({
         clusterNm: p.clusterNm,
         homeNm: p.homeNm,
         score: '(visits + hours) x (1 + 0.5 x (boats - 1))',
-        harbour: `Stops within ${p.homeNm} nm of each boat's most-used stopped spot are left out (GEV has no harbour polygons); that spot is found over the whole Gulf when the map view is inside it`,
+        harbour: `Stops within ${p.homeNm} nm of each boat's most-used stopped spot are left out (GEV has no harbour polygons); that spot is found over the whole Gulf whenever the map view meets it`,
       },
       timings: { esMs, computeMs, totalMs: now() - started, rows: rowCount },
     };

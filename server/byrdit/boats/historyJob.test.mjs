@@ -384,3 +384,122 @@ test('report times are read as epoch ms (how the streams answer) and as ISO', as
   assert.equal(given.get('369112000')[0].t, 1748736158000);
   assert.equal(answer.timings.rows, 2);
 });
+
+test('a view that only partly overlaps the Gulf pulls the union box (so home is found)', async () => {
+  const seen = [];
+  const es = fakeEs();
+  const job = createHistoryJob({
+    es,
+    computeSpots: (rows, params) => {
+      seen.push(params);
+      return { spots: [], boats: {} };
+    },
+    thinTrack: () => [],
+  });
+  // runs from the Gulf coast inland: only its south half meets the Gulf
+  const view = [-88.0, 29.5, -87.0, 32.0];
+  await job.run(
+    { ...BODY, area: { kind: 'view', bbox: view } },
+    { user: 'alice' },
+  );
+  const box = (call) =>
+    call.body.query.bool.filter.find((filter) => filter.geo_bounding_box)
+      ?.geo_bounding_box?.location;
+  const positions = es.calls.filter((call) => call.kind === 'positions');
+  assert.equal(positions.length, 2);
+  for (const call of positions) {
+    assert.deepEqual(
+      box(call),
+      {
+        top_left: { lat: 32, lon: -98 },
+        bottom_right: { lat: 17.5, lon: -80 },
+      },
+      'the fetch box is the union of the view and the Gulf',
+    );
+  }
+  // the counts and the spots stay on the view
+  for (const call of es.calls.filter((c) => c.kind === 'count')) {
+    assert.deepEqual(
+      call.body.aggs.boats.aggs.inArea.filter.geo_bounding_box.location,
+      {
+        top_left: { lat: 32, lon: -88 },
+        bottom_right: { lat: 29.5, lon: -87 },
+      },
+    );
+  }
+  assert.deepEqual(seen[0].areaBox, view);
+
+  // a view wholly outside the Gulf is still pulled as it is
+  es.calls.length = 0;
+  const pacific = [-125, 32, -124, 33];
+  await job.run(
+    { ...BODY, area: { kind: 'view', bbox: pacific } },
+    { user: 'bob' },
+  );
+  for (const call of es.calls.filter((c) => c.kind === 'positions')) {
+    assert.deepEqual(box(call), {
+      top_left: { lat: 33, lon: -125 },
+      bottom_right: { lat: 32, lon: -124 },
+    });
+  }
+});
+
+test('a view run clips the track to the view; a Gulf run keeps every point', async () => {
+  const reports = [
+    hit('369112000', '2026-01-02T10:00:00.000Z', 29.9, -87.5, 8),
+    hit('369112000', '2026-01-02T10:10:00.000Z', 32.0, -87.5, 8),
+    hit('369112000', '2026-01-02T10:20:00.000Z', 29.95, -87.4, 8),
+    hit('369112000', '2026-01-02T10:30:00.000Z', 29.9, -90.0, 8),
+  ];
+  const es = fakeEs({
+    searchAll: (index) =>
+      index === STREAMS.noaa
+        ? { hits: reports, truncated: false }
+        : { hits: [], truncated: false },
+  });
+  // the panel's thinTrack, as a stub: one point per report, so what the run
+  // hands it is what the answer carries (its gap breaks are pinned by spots.js)
+  const thinTrack = (list) =>
+    list.map((report) => ({ t: report.t, lat: report.lat, lon: report.lon }));
+  const view = [-88.0, 29.5, -87.0, 30.2];
+  const viewJob = createHistoryJob({
+    es,
+    computeSpots: MODULES.computeSpots,
+    thinTrack,
+  });
+  const viewAnswer = await viewJob.run(
+    {
+      ...BODY,
+      mmsi: ['369112000'],
+      area: { kind: 'view', bbox: view },
+      trackMmsi: '369112000',
+    },
+    { user: 'alice' },
+  );
+  assert.equal(viewAnswer.track.length, 2, 'only the reports inside the view');
+  for (const point of viewAnswer.track) {
+    assert.ok(
+      point.lon >= view[0] &&
+        point.lon <= view[2] &&
+        point.lat >= view[1] &&
+        point.lat <= view[3],
+      `every track point lies inside the view: ${point.lat},${point.lon}`,
+    );
+  }
+
+  const gulfJob = createHistoryJob({
+    es,
+    computeSpots: MODULES.computeSpots,
+    thinTrack,
+  });
+  const gulfAnswer = await gulfJob.run(
+    {
+      ...BODY,
+      mmsi: ['369112000'],
+      area: { kind: 'gulf' },
+      trackMmsi: '369112000',
+    },
+    { user: 'alice' },
+  );
+  assert.equal(gulfAnswer.track.length, 4, 'the Gulf run keeps all four');
+});
