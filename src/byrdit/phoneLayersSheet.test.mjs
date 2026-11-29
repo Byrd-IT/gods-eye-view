@@ -45,11 +45,12 @@ test('the open cards inner boxes follow their content in the phone Layers sheet'
   assert.match(body, /max-height: none;/);
 });
 
-test('the override outranks the desktop rule (more specific selector, phone shell only)', () => {
-  // body + attribute + id + :is(id) + :not(class) beats id + id + :not(class).
-  assert.doesNotMatch(
-    mobile,
-    /^#left-panel-stack > :is\(#data-panel, #utilities-panel, #scene-panel\):not\(\.collapsed\)/m,
-    'the fix must stay scoped to the phone shell',
-  );
+test('every copy of the override is scoped to the phone Layers sheet (desktop untouched)', () => {
+  const target =
+    /> :is\(#data-panel, #utilities-panel, #scene-panel\):not\(\.collapsed\)/g;
+  const scoped =
+    /body\.mobile-shell\[data-mobile-sheet='layers'\]\s+#left-panel-stack\s+> :is\(#data-panel, #utilities-panel, #scene-panel\):not\(\.collapsed\)/g;
+  const all = mobile.match(target)?.length ?? 0;
+  assert.equal(all, 2, 'the card rule and the inner rule');
+  assert.equal(mobile.match(scoped)?.length ?? 0, all);
 });
