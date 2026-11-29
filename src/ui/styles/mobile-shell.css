@@ -171,6 +171,7 @@ body.mobile-shell #right-context-rail > #news-panel,
 body.mobile-shell #right-context-rail > #recent-imagery-panel,
 body.mobile-shell #right-context-rail > #time-travel-panel,
 body.mobile-shell #right-context-rail > #drone-plan-panel,
+body.mobile-shell #right-context-rail > #trip-planner-panel,
 body.mobile-shell #right-context-rail > #boat-history-panel,
 body.mobile-shell #right-context-rail > #map-layers-panel,
 body.mobile-shell #right-context-rail > #ranch-maps-panel,
@@ -216,6 +217,9 @@ body.mobile-shell[data-mobile-sheet='context']
   > #drone-plan-panel:not([hidden]),
 body.mobile-shell[data-mobile-sheet='context']
   #right-context-rail
+  > #trip-planner-panel:not([hidden]),
+body.mobile-shell[data-mobile-sheet='context']
+  #right-context-rail
   > #boat-history-panel:not([hidden]),
 body.mobile-shell[data-mobile-sheet='context']
   #right-context-rail
@@ -257,6 +261,9 @@ body.mobile-shell[data-mobile-sheet='context']
 body.mobile-shell[data-mobile-sheet='context']
   #right-context-rail
   > #drone-plan-panel:not([hidden]),
+body.mobile-shell[data-mobile-sheet='context']
+  #right-context-rail
+  > #trip-planner-panel:not([hidden]),
 body.mobile-shell[data-mobile-sheet='context']
   #right-context-rail
   > #boat-history-panel:not([hidden]),

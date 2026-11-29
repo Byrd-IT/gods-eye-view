@@ -47,6 +47,96 @@ test('the card’s stylesheet is loaded', () => {
   assert.match(css, /#right-context-rail #trip-planner-panel \.gev-tp-body \{/);
 });
 
+/** Every rule in a stylesheet whose selector names a panel id. */
+function rulesFor(css, id) {
+  return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, selector]) => selector.includes(`#${id}`))
+    .map(([, selector, body]) => ({
+      selector: selector.trim(),
+      body,
+    }));
+}
+
+test('the card is capped and scrolls like DRONE FLIGHT PLAN in the right rail', () => {
+  // layers.css owns the rail geometry: an expanded card is 330 px wide and no
+  // taller than its allocation (the rail's max-height and the obstacle rule),
+  // and its inner scrolls. The planner follows the drone plan card into every
+  // one of those lists - the card that had none of them grew to 1,810 px and
+  // ran under the navigation control.
+  const layers = read('src/ui/styles/layers.css');
+  const drone = rulesFor(layers, 'drone-plan-panel');
+  assert.ok(drone.length >= 8, `the drone plan card is in ${drone.length} rules`);
+  const planner = rulesFor(layers, 'trip-planner-panel');
+  for (const rule of drone) {
+    assert.ok(
+      rule.selector.includes('#trip-planner-panel'),
+      `the trip planner is missing from: ${rule.selector.replace(/\s+/g, ' ')}`,
+    );
+  }
+  assert.ok(planner.length >= drone.length, 'the planner names every rule');
+  // The scroll itself: the inner of an expanded card scrolls inside the card.
+  const scroller = planner.find(
+    (rule) =>
+      rule.selector.includes('#trip-planner-panel:not(.collapsed)') &&
+      rule.selector.includes('.trip-planner-panel-inner') &&
+      !rule.selector.includes('layout-focus') &&
+      !rule.selector.includes('data-rail-measuring'),
+  );
+  assert.ok(scroller, 'the expanded card’s inner is a scroller');
+  assert.match(scroller.body, /max-height: 100%/);
+  assert.match(scroller.body, /overflow-y: auto/);
+});
+
+test('the card is reachable on a phone through the Context sheet', () => {
+  // At 390x844 the rail is hidden (display: none) and the mobile shell shows
+  // its cards in a sheet instead: the same three lists the drone plan card is
+  // in, and the sheet's own width rules.
+  for (const file of ['src/ui/styles/mobile-shell.css', 'src/ui/styles/responsive.css']) {
+    const css = read(file);
+    const drone = rulesFor(css, 'drone-plan-panel');
+    assert.ok(drone.length >= 1, `${file} places the drone plan card`);
+    for (const rule of drone) {
+      assert.ok(
+        rule.selector.includes('#trip-planner-panel'),
+        `${file} does not place the trip planner in: ${rule.selector.replace(/\s+/g, ' ')}`,
+      );
+    }
+  }
+  const mobile = read('src/ui/styles/mobile-shell.css');
+  assert.match(
+    mobile,
+    /body\.mobile-shell\[data-mobile-sheet='context'\][\s\S]{0,120}> #trip-planner-panel:not\(\[hidden\]\),/,
+    'the Context sheet shows the planner card',
+  );
+});
+
+test('the readout and the Build / Draw / Save row ride in a sticky footer', () => {
+  // The body scrolls inside the capped card, so the actions and the readout
+  // stay at the bottom of that scrollport rather than 1,600 px down the form.
+  const css = read('src/ui/styles/trip-planner.css');
+  const footer = css.match(/\n\.gev-tp-footer \{([^}]*)\}/)?.[1];
+  assert.ok(footer, 'the footer is styled');
+  assert.match(footer, /position: sticky/);
+  assert.match(footer, /bottom: 0/);
+  assert.match(css, /#right-context-rail #trip-planner-panel\.collapsed \.gev-tp-body \{/);
+  const panel = read('src/byrdit/tripPlanner/panel.js');
+  assert.match(
+    panel,
+    /const footer = el\(doc, 'div', body, \{ cls: 'gev-tp-footer' \}\);/,
+  );
+  for (const cls of [
+    'gev-tp-readout',
+    'gev-tp-actions',
+    'gev-tp-status',
+  ]) {
+    assert.match(
+      panel,
+      new RegExp(`el\\(doc, '[a-z]+', footer, \\{ (text: [^,]+, )?cls: '${cls}'`),
+      `${cls} is built in the footer`,
+    );
+  }
+});
+
 test('the tool is started and torn down with the application', () => {
   const tools = read('src/app/tools.js');
   assert.match(tools, /import \{ initTripPlanner \} from '\.\.\/byrdit\/tripPlanner\/panel\.js';/);

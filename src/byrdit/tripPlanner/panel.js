@@ -559,23 +559,6 @@ export function initTripPlanner({
     state,
   );
 
-  const actions = el(doc, 'div', body, { cls: 'gev-tp-actions' });
-  const buildBtn = el(doc, 'button', actions, {
-    text: 'Build plan',
-    cls: 'gev-tp-btn gev-tp-btn--primary',
-    attrs: { type: 'button', 'data-tp-action': 'build' },
-  });
-  const drawBtn = el(doc, 'button', actions, {
-    text: 'Draw on the map',
-    cls: 'gev-tp-btn',
-    attrs: { type: 'button', 'data-tp-action': 'draw', disabled: '' },
-  });
-  const saveBtn = el(doc, 'button', actions, {
-    text: 'Save as a trip',
-    cls: 'gev-tp-btn',
-    attrs: { type: 'button', 'data-tp-action': 'save', disabled: '' },
-  });
-
   const tripsSection = el(doc, 'section', body, { cls: 'gev-tp-section' });
   el(doc, 'h3', tripsSection, { text: 'Saved trips' });
   const tripsRow = el(doc, 'div', tripsSection, { cls: 'gev-tp-row' });
@@ -598,9 +581,32 @@ export function initTripPlanner({
   openBtn.addEventListener('click', () => void openSelected());
   const trips = [];
 
-  const readout = el(doc, 'div', body, { cls: 'gev-tp-readout' });
-  const statusLine = el(doc, 'p', body, { cls: 'gev-tp-status' });
-  const limitLine = el(doc, 'p', body, { text: V1_LIMITS, cls: 'gev-tp-note' });
+  // The card is capped by the rail (layers.css) and its body scrolls, so the
+  // readout and the Build / Draw / Save row sit in a sticky footer at the end
+  // of that scrollport: they stay reachable from anywhere in the form.
+  const footer = el(doc, 'div', body, { cls: 'gev-tp-footer' });
+  const readout = el(doc, 'div', footer, { cls: 'gev-tp-readout' });
+  const actions = el(doc, 'div', footer, { cls: 'gev-tp-actions' });
+  const buildBtn = el(doc, 'button', actions, {
+    text: 'Build plan',
+    cls: 'gev-tp-btn gev-tp-btn--primary',
+    attrs: { type: 'button', 'data-tp-action': 'build' },
+  });
+  const drawBtn = el(doc, 'button', actions, {
+    text: 'Draw on the map',
+    cls: 'gev-tp-btn',
+    attrs: { type: 'button', 'data-tp-action': 'draw', disabled: '' },
+  });
+  const saveBtn = el(doc, 'button', actions, {
+    text: 'Save as a trip',
+    cls: 'gev-tp-btn',
+    attrs: { type: 'button', 'data-tp-action': 'save', disabled: '' },
+  });
+  const statusLine = el(doc, 'p', footer, { cls: 'gev-tp-status' });
+  const limitLine = el(doc, 'p', footer, {
+    text: V1_LIMITS,
+    cls: 'gev-tp-note',
+  });
 
   // ------------------------------------------------------------- behaviour --
   function setStatus(text, tone = '') {

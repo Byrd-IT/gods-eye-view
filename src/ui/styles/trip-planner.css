@@ -9,6 +9,29 @@
   font-size: 12px;
 }
 
+/* "TRIP PLANNER" is two words in a 50px launcher: let the title wrap so the
+   arrow stays inside the card, and drop the divider's gap while collapsed. */
+#right-context-rail #trip-planner-panel .panel-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+  line-height: 1.2;
+}
+
+#right-context-rail #trip-planner-panel .panel-collapse-btn {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+#right-context-rail #trip-planner-panel.collapsed .panel-divider,
+#right-context-rail #trip-planner-panel.collapsed .gev-tp-body {
+  display: none;
+}
+
 .gev-tp-section {
   display: flex;
   flex-direction: column;
@@ -118,6 +141,27 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+
+/* The readout and the Build / Draw / Save row ride at the bottom of the card's
+   scrollport (layers.css caps the card and scrolls .trip-planner-panel-inner),
+   so they stay reachable wherever the form is scrolled. The footer fades in
+   from the card's own surface so form fields scroll away behind it. */
+.gev-tp-footer {
+  position: sticky;
+  z-index: 2;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 -8px -8px;
+  padding: 8px;
+  background: linear-gradient(
+    to bottom,
+    rgba(6, 12, 20, 0) 0,
+    rgba(6, 12, 20, 0.92) 10px,
+    rgba(6, 12, 20, 0.92) 100%
+  );
 }
 
 .gev-tp-btn {
