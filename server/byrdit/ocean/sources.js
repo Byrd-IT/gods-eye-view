@@ -11,9 +11,15 @@ const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** Wikimedia-style politeness: name the client and the project. */
+/**
+ * Wikimedia-style politeness: name the client and the project.
+ *
+ * No apostrophe and no double quote, by requirement: BOEM's web firewall
+ * answers 400 "Request Rejected" to any User-Agent carrying one, which is what
+ * broke the platform and pipeline refreshes.
+ */
 export const OCEAN_USER_AGENT =
-  "God's Eye View ocean layers (Byrd-IT fork; https://github.com/Byrd-IT/gods-eye-view)";
+  'Gods Eye View ocean layers (Byrd-IT fork; https://github.com/Byrd-IT/gods-eye-view)';
 
 const ENC_BASE = 'https://encdirect.noaa.gov/arcgis/rest/services/encdirect/';
 
@@ -25,25 +31,60 @@ const ENC_BASE = 'https://encdirect.noaa.gov/arcgis/rest/services/encdirect/';
 export const ENC_BANDS = [
   { service: 'enc_general', band: 1, wrecks: 29, obstructions: 26 },
   { service: 'enc_coastal', band: 3, wrecks: 33, obstructions: 30 },
-  { service: 'enc_approach', band: 4, wrecks: 39, obstructions: 36 },
+  {
+    service: 'enc_approach',
+    band: 4,
+    wrecks: 39,
+    obstructions: 36,
+    // The one band whose point layers publish no OBJECTID: each feature class
+    // carries its own FID field, and a query naming OBJECTID (in outFields or
+    // orderByFields) is answered 400 "Invalid or missing input parameters".
+    ids: {
+      wrecks: 'APPROACH.WRECKS_POINT.FID',
+      obstructions: 'APPROACH.OBSTRN_POINT.FID',
+    },
+  },
   { service: 'enc_harbour', band: 5, wrecks: 36, obstructions: 33 },
 ];
 
-const ENC_FIELDS =
-  'where=1%3D1&outFields=OBJECTID,CATWRK,CATOBS,OBJNAM,VALSOU,WATLEV,' +
-  'QUASOU,EXPSOU,INFORM,SORDAT,DSNM&outSR=4326&orderByFields=OBJECTID';
+/**
+ * `outFields` per feature class, and it is not a detail: ArcGIS answers 200
+ * with `{"error":{"code":400,"message":"Failed to execute query."}}` when
+ * `outFields` names a field the layer does not publish, and the wreck layer has
+ * no CATOBS while the obstruction layer has no CATWRK.
+ */
+const ENC_FIELDS = {
+  wrecks: 'CATWRK,OBJNAM,VALSOU,WATLEV,QUASOU,EXPSOU,INFORM,SORDAT,DSNM',
+  obstructions: 'CATOBS,OBJNAM,VALSOU,WATLEV,QUASOU,EXPSOU,INFORM,SORDAT,DSNM',
+};
+
+/**
+ * The object id field of one band's feature class: OBJECTID everywhere but
+ * enc_approach, whose bands carry a per-class FID instead.
+ * @param {object} band - Band descriptor from ENC_BANDS.
+ * @param {'wrecks'|'obstructions'} kind - Which feature class of the band.
+ * @returns {string}
+ */
+export function encIdField(band, kind) {
+  return band.ids?.[kind] ?? 'OBJECTID';
+}
 
 /**
  * One page of a band's wreck or obstruction layer. `resultOffset` paging is
  * supported by these MapServers; the caller stops on a short page.
- * @param {{service: string}} band - Band descriptor from ENC_BANDS.
- * @param {number} layerId - MapServer layer id for the wanted feature class.
+ * @param {{service: string, wrecks: number, obstructions: number}} band
+ *   Band descriptor from ENC_BANDS.
+ * @param {'wrecks'|'obstructions'} kind - Which feature class of the band.
  * @param {number} offset - Row offset of the page.
  * @returns {string}
  */
-export function encPageUrl(band, layerId, offset) {
+export function encPageUrl(band, kind, offset) {
+  const fields = ENC_FIELDS[kind];
+  if (!fields) throw new TypeError(`unknown ENC kind ${kind}`);
+  const id = encIdField(band, kind);
   return (
-    `${ENC_BASE}${band.service}/MapServer/${layerId}/query?${ENC_FIELDS}` +
+    `${ENC_BASE}${band.service}/MapServer/${band[kind]}/query?where=1%3D1` +
+    `&outFields=${id},${fields}&outSR=4326&orderByFields=${id}` +
     `&resultOffset=${offset}&resultRecordCount=1000&f=geojson`
   );
 }

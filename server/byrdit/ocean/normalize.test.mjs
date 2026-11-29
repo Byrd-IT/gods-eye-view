@@ -54,7 +54,7 @@ test('normalizes a band of charted wrecks with the card values', () => {
     { band: 3, kind: 'wreck', payload: fixture('enc-coastal-wreck.json') },
   ]);
   assert.equal(records.length, 6);
-  const wreck = records.find((record) => record.key === '607532');
+  const wreck = records.find((record) => record.key === 'wreck-3-607532');
   assert.deepEqual(wreck.properties, {
     name: 'Charted wreck',
     kind: 'Wreck',
@@ -62,14 +62,14 @@ test('normalizes a band of charted wrecks with the card values', () => {
     depth: '82 ft (25 m)',
     waterLevel: 'always under water',
     sourceDate: '2014-09-13',
-    chart: 'US3AL1AA.000',
+    __gevChart: 'US3AL1AA.000',
     __gevKind: 'wreck',
     __gevDepthM: 25.1,
     __gevSource: 'noaa-enc',
   });
   assert.deepEqual(wreck.geometry.coordinates, [-87.900367, 29.987111]);
   // A wreck without a charted depth simply has no depth fact.
-  const shallow = records.find((record) => record.key === '607531');
+  const shallow = records.find((record) => record.key === 'wreck-3-607531');
   assert.equal(shallow.properties.depth, undefined);
   assert.equal(shallow.properties.__gevDepthM, null);
 });
@@ -83,19 +83,19 @@ test('normalizes obstructions, dropping a blank category', () => {
     },
   ]);
   assert.equal(records.length, 6);
-  const named = records.find((record) => record.key === '760342');
+  const named = records.find((record) => record.key === 'obstruction-3-760342');
   assert.deepEqual(named.properties, {
     name: 'CGD8 276-04',
     kind: 'Obstruction',
     waterLevel: 'always under water',
     sourceDate: '2004-12-14',
-    chart: 'US3AL1AA.000',
+    __gevChart: 'US3AL1AA.000',
     note: 'Platform',
     __gevKind: 'obstruction',
     __gevDepthM: null,
     __gevSource: 'noaa-enc',
   });
-  const unnamed = records.find((record) => record.key === '760334');
+  const unnamed = records.find((record) => record.key === 'obstruction-3-760334');
   assert.equal(unnamed.properties.name, 'Charted obstruction');
   assert.equal(unnamed.properties.category, 'wellhead');
 });
@@ -135,7 +135,7 @@ test('one object charted in two bands becomes one record from the detailed band'
     { band: 4, kind: 'wreck', payload: { features: [approach] } },
   ]);
   assert.equal(records.length, 1);
-  assert.equal(records[0].properties.chart, 'US4AL1BB.000');
+  assert.equal(records[0].properties.__gevChart, 'US4AL1BB.000');
   assert.equal(records[0].properties.name, 'Test Wreck');
   assert.equal(records[0].properties.depth, '39 ft (12 m)');
   assert.equal(records[0].properties.__gevDepthM, 12);
@@ -158,6 +158,55 @@ test('two objects a hundred metres apart stay two records', () => {
     { band: 3, kind: 'wreck', payload: { features: [near, far] } },
   ]);
   assert.equal(records.length, 2);
+});
+
+test('a wreck and an obstruction sharing an OBJECTID keep separate ids', () => {
+  // OBJECTID is only unique inside one layer, and the wreck and obstruction
+  // layers of a band are two layers, so the record key names the kind.
+  const wreck = encFeature({
+    id: 4242,
+    lat: 30,
+    lon: -88.5,
+    properties: { OBJECTID: 4242, CATWRK: 'dangerous wreck' },
+  });
+  const obstruction = encFeature({
+    id: 4242,
+    lat: 30.0005,
+    lon: -88.5,
+    properties: { OBJECTID: 4242, CATOBS: 'wellhead' },
+  });
+  const { records } = normalizeEnc([
+    { band: 3, kind: 'wreck', payload: { features: [wreck] } },
+    { band: 3, kind: 'obstruction', payload: { features: [obstruction] } },
+  ]);
+  assert.equal(records.length, 2);
+  assert.deepEqual(
+    records.map((record) => record.key).sort(),
+    ['obstruction-3-4242', 'wreck-3-4242'],
+  );
+});
+
+test('an approach-band page keys records by the FID field it was asked for', () => {
+  const feature = encFeature({
+    lat: 29.5,
+    lon: -88.1,
+    properties: {
+      'APPROACH.WRECKS_POINT.FID': 812345,
+      CATWRK: 'wreck',
+      OBJNAM: 'Approach Wreck',
+      DSNM: 'US4AL1BB.000',
+    },
+  });
+  const { records } = normalizeEnc([
+    {
+      band: 4,
+      kind: 'wreck',
+      idField: 'APPROACH.WRECKS_POINT.FID',
+      payload: { features: [feature] },
+    },
+  ]);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].key, 'wreck-4-812345');
 });
 
 // ------------------------------------------------------------ BOEM platforms

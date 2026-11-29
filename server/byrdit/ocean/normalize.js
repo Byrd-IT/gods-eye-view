@@ -311,7 +311,7 @@ function haversineMetres(a, b) {
   return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-function encCandidate(feature, band, kind) {
+function encCandidate(feature, band, kind, idField = 'OBJECTID') {
   const geometry = feature?.geometry;
   if (geometry?.type !== 'Point' || !Array.isArray(geometry.coordinates))
     return null;
@@ -328,7 +328,10 @@ function encCandidate(feature, band, kind) {
     band,
     lon,
     lat,
-    objectId: trimmed(properties.OBJECTID) || trimmed(feature?.id),
+    objectId:
+      trimmed(properties.OBJECTID) ||
+      trimmed(properties[idField]) ||
+      trimmed(feature?.id),
     name: trimmed(properties.OBJNAM),
     category: category && category !== ' ' ? category : null,
     depthM,
@@ -395,14 +398,17 @@ function encRecord(candidate) {
   if (depth) properties.depth = depth;
   if (candidate.waterLevel) properties.waterLevel = candidate.waterLevel;
   if (candidate.sourceDate) properties.sourceDate = candidate.sourceDate;
-  if (candidate.chart) properties.chart = candidate.chart;
+  // The cell name is a chart sheet, not a fact a card can show.
+  if (candidate.chart) properties.__gevChart = candidate.chart;
   if (candidate.note) properties.note = candidate.note.slice(0, 160);
   properties.__gevKind = wreck ? 'wreck' : 'obstruction';
   properties.__gevDepthM = candidate.depthM;
   properties.__gevSource = 'noaa-enc';
-  const key =
-    candidate.objectId ||
-    `${candidate.lon.toFixed(6)},${candidate.lat.toFixed(6)}`;
+  // OBJECTID is only unique inside its own layer, so the key names the kind
+  // and the band as well; the coordinate key is the last resort.
+  const key = candidate.objectId
+    ? `${wreck ? 'wreck' : 'obstruction'}-${candidate.band}-${candidate.objectId}`
+    : `${candidate.lon.toFixed(6)},${candidate.lat.toFixed(6)}`;
   return pointRecord(
     key,
     candidate.lon,
@@ -415,8 +421,11 @@ function encRecord(candidate) {
 /**
  * Wrecks and obstructions from every ENC band, de-duplicated across bands.
  *
- * @param {Array<{band: number, kind: 'wreck'|'obstruction', payload: object}>} pages
- *   One entry per queried page; `band` is the band digit of its cells.
+ * @param {Array<{band: number, kind: 'wreck'|'obstruction', payload: object,
+ *   idField?: string}>} pages
+ *   One entry per queried page; `band` is the band digit of its cells and
+ *   `idField` the object id field the page was asked for, for the bands that
+ *   publish their id under another name.
  * @returns {{records: object[]}}
  */
 export function normalizeEnc(pages) {
@@ -424,7 +433,12 @@ export function normalizeEnc(pages) {
   for (const page of pages ?? []) {
     const kind = page?.kind === 'obstruction' ? 'obstruction' : 'wreck';
     for (const feature of page?.payload?.features ?? []) {
-      const candidate = encCandidate(feature, Number(page.band) || 1, kind);
+      const candidate = encCandidate(
+        feature,
+        Number(page.band) || 1,
+        kind,
+        page?.idField,
+      );
       if (!candidate) continue;
       mergeEncCandidate(buckets, candidate);
     }

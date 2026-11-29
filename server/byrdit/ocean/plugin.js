@@ -39,6 +39,7 @@ import {
   TEXAS_MATERIAL_URL,
   TEXAS_SITE_URL,
   alabamaReefUrl,
+  encIdField,
   encPageUrl,
   floridaReefUrl,
   pipelinePageUrl,
@@ -132,6 +133,113 @@ function toFeature(record) {
 }
 
 /**
+ * Card fact order per feature kind. The GEV click card shows at most eight
+ * facts in property insertion order, so the eight that matter come first and
+ * `dataAsOf` is one of them; everything a kind does not publish is skipped.
+ */
+const CARD_FACTS = {
+  wreck: [
+    'name',
+    'kind',
+    'depth',
+    'category',
+    'waterLevel',
+    'dataAsOf',
+    'dataFrom',
+    'note',
+    'sourceDate',
+  ],
+  obstruction: [
+    'name',
+    'kind',
+    'depth',
+    'category',
+    'waterLevel',
+    'dataAsOf',
+    'dataFrom',
+    'note',
+    'sourceDate',
+  ],
+  platform: [
+    'name',
+    'kind',
+    'status',
+    'structureType',
+    'installed',
+    'dataAsOf',
+    'dataFrom',
+    'block',
+    'complexId',
+  ],
+  pipeline: [
+    'name',
+    'kind',
+    'status',
+    'product',
+    'size',
+    'dataAsOf',
+    'dataFrom',
+    'operator',
+    'segment',
+  ],
+  reef: [
+    'name',
+    'kind',
+    'depth',
+    'material',
+    'deployed',
+    'established',
+    'dataAsOf',
+    'dataFrom',
+  ],
+  buoy: [
+    'name',
+    'kind',
+    'wind',
+    'waves',
+    'dominantPeriod',
+    'waterTemp',
+    'observed',
+    'dataFrom',
+    'waveDirection',
+    'averagePeriod',
+    'airTemp',
+    'pressureHpa',
+    'dataAsOf',
+  ],
+};
+
+/**
+ * Rebuild one record's properties in card order: the kind's facts, then every
+ * other plain key, then the `__gev*` values. Attribution that the record does
+ * not carry is added here, so a published website survives.
+ * @param {object} source - SOURCES entry of the cache the record came from.
+ * @param {object} record - Cached record.
+ * @param {string} id - Source id.
+ * @param {string|null} dataAsOf - Data date of the whole source.
+ * @returns {object}
+ */
+function cardProperties(source, record, id, dataAsOf) {
+  const published = { ...record.properties };
+  published.dataFrom = source.dataFrom;
+  published.dataAsOf = dataAsOf;
+  published.website = published.website ?? source.website;
+  published.__gevSource = id;
+  const properties = {};
+  for (const key of CARD_FACTS[published.__gevKind] ?? []) {
+    if (published[key] === undefined) continue;
+    properties[key] = published[key];
+    delete published[key];
+  }
+  const remaining = Object.entries(published);
+  for (const [key, value] of remaining)
+    if (!key.startsWith('__gev')) properties[key] = value;
+  for (const [key, value] of remaining)
+    if (key.startsWith('__gev')) properties[key] = value;
+  return properties;
+}
+
+/**
  * @param {object} [options]
  * @param {Function} [options.fetchImpl] - fetch (injectable for tests).
  * @param {Function} [options.now] - Clock in ms epoch.
@@ -200,10 +308,15 @@ export function byrditOceanProxy({
           // Every query is a separate ask of the same host: bands included.
           if (queries > 0) await sleep(PAGE_GAP_MS);
           queries += 1;
-          const payload = await upstream(encPageUrl(band, band[kind], offset));
+          const payload = await upstream(encPageUrl(band, kind, offset));
           if (!Array.isArray(payload?.features))
             throw new OceanError('invalid_payload');
-          pages.push({ band: band.band, kind: featureKind, payload });
+          pages.push({
+            band: band.band,
+            kind: featureKind,
+            idField: encIdField(band, kind),
+            payload,
+          });
           if (payload.features.length < ENC_PAGE_SIZE) break;
           if (payload.exceededTransferLimit === false) break;
           offset += ENC_PAGE_SIZE;
@@ -391,20 +504,20 @@ export function byrditOceanProxy({
     }
   }
 
-  /** Stamp publisher attribution and the data date into every record. */
+  /**
+   * Stamp publisher attribution and the data date into every record, in the
+   * order the GEV click card shows them: the card renders at most eight facts
+   * in property insertion order, so the kind's own list comes first and the
+   * data date has to be inside it. Anything else plain follows, then the
+   * `__gev*` values, which the card never counts as facts.
+   */
   function stamp(records, id, dataAsOf) {
     const source = SOURCES[id];
     return records.map((record) => ({
       key: record.key,
       geometry: record.geometry,
       rank: record.rank ?? 0,
-      properties: {
-        ...record.properties,
-        dataFrom: source.dataFrom,
-        dataAsOf,
-        website: record.properties.website ?? source.website,
-        __gevSource: id,
-      },
+      properties: cardProperties(source, record, id, dataAsOf),
     }));
   }
 

@@ -15,6 +15,7 @@ import path from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 
 import { byrditOceanProxy } from './plugin.js';
+import { ENC_BANDS, OCEAN_USER_AGENT, encPageUrl } from './sources.js';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -250,6 +251,57 @@ function ocean(t, world, { clock = () => T0, sleeps = [], waitMs } = {}) {
 
 // --------------------------------------------------------------------- tests
 
+test('the User-Agent carries no quote for BOEM to reject', () => {
+  assert.equal(
+    OCEAN_USER_AGENT,
+    'Gods Eye View ocean layers (Byrd-IT fork; https://github.com/Byrd-IT/gods-eye-view)',
+  );
+  assert.ok(!OCEAN_USER_AGENT.includes("'"), 'no apostrophe');
+  assert.ok(!OCEAN_USER_AGENT.includes('"'), 'no double quote');
+});
+
+test('an ENC page URL asks each layer only for the fields it publishes', () => {
+  const coastal = ENC_BANDS.find((band) => band.service === 'enc_coastal');
+  const wrecks = encPageUrl(coastal, 'wrecks', 2000);
+  assert.match(wrecks, /\/enc_coastal\/MapServer\/33\/query\?/);
+  assert.ok(
+    wrecks.includes(
+      'outFields=OBJECTID,CATWRK,OBJNAM,VALSOU,WATLEV,QUASOU,EXPSOU,INFORM,SORDAT,DSNM',
+    ),
+    wrecks,
+  );
+  assert.ok(!wrecks.includes('CATOBS'), 'a wreck layer has no CATOBS');
+  assert.ok(wrecks.includes('resultOffset=2000'));
+  assert.ok(wrecks.includes('resultRecordCount=1000'));
+
+  const obstructions = encPageUrl(coastal, 'obstructions', 0);
+  assert.match(obstructions, /\/enc_coastal\/MapServer\/30\/query\?/);
+  assert.ok(
+    obstructions.includes(
+      'outFields=OBJECTID,CATOBS,OBJNAM,VALSOU,WATLEV,QUASOU,EXPSOU,INFORM,SORDAT,DSNM',
+    ),
+    obstructions,
+  );
+  assert.ok(!obstructions.includes('CATWRK'), 'an obstruction layer has no CATWRK');
+  assert.throws(() => encPageUrl(coastal, 'wrecks2', 0), /unknown ENC kind/);
+
+  // The approach band publishes no OBJECTID at all: it is asked for its own
+  // FID field instead, or the query is answered 400 rather than a page.
+  const approach = ENC_BANDS.find((band) => band.service === 'enc_approach');
+  const approachWrecks = encPageUrl(approach, 'wrecks', 0);
+  assert.ok(
+    approachWrecks.includes('outFields=APPROACH.WRECKS_POINT.FID,CATWRK,'),
+    approachWrecks,
+  );
+  assert.ok(approachWrecks.includes('orderByFields=APPROACH.WRECKS_POINT.FID'));
+  assert.ok(!approachWrecks.includes('OBJECTID'));
+  assert.ok(
+    encPageUrl(approach, 'obstructions', 0).includes(
+      'orderByFields=APPROACH.OBSTRN_POINT.FID',
+    ),
+  );
+});
+
 test('the wrecks layer answers in the contract shape', async (t) => {
   captureWarnings(t);
   const world = makeWorld();
@@ -281,7 +333,9 @@ test('the wrecks layer answers in the contract shape', async (t) => {
     },
   });
 
-  const named = body.features.find((feature) => feature.id === 'noaa-enc:607531');
+  const named = body.features.find(
+    (feature) => feature.id === 'noaa-enc:wreck-3-607531',
+  );
   assert.equal(named.type, 'Feature');
   assert.deepEqual(named.geometry, {
     type: 'Point',
@@ -637,6 +691,118 @@ test('buoys: live observations, the station names and the three-hour limit', asy
   const expired = await request(handler, { url: '/layer/buoys' });
   assert.equal(expired.status, 503);
   assert.equal(expired.body.error, 'source_unavailable');
+});
+
+test('the card facts come first, in order, with the data date inside the first eight', async (t) => {
+  captureWarnings(t);
+  const world = makeWorld();
+  const handler = handlerOf(ocean(t, world));
+  const expected = {
+    wrecks: [
+      'name',
+      'kind',
+      'depth',
+      'category',
+      'waterLevel',
+      'dataAsOf',
+      'dataFrom',
+      'note',
+      'sourceDate',
+    ],
+    platforms: [
+      'name',
+      'kind',
+      'status',
+      'structureType',
+      'installed',
+      'dataAsOf',
+      'dataFrom',
+      'block',
+      'complexId',
+    ],
+    pipelines: [
+      'name',
+      'kind',
+      'status',
+      'product',
+      'size',
+      'dataAsOf',
+      'dataFrom',
+      'operator',
+      'segment',
+    ],
+    reefs: [
+      'name',
+      'kind',
+      'depth',
+      'material',
+      'deployed',
+      'established',
+      'dataAsOf',
+      'dataFrom',
+    ],
+    buoys: [
+      'name',
+      'kind',
+      'wind',
+      'waves',
+      'dominantPeriod',
+      'waterTemp',
+      'observed',
+      'dataFrom',
+      'waveDirection',
+      'averagePeriod',
+      'airTemp',
+      'pressureHpa',
+      'dataAsOf',
+    ],
+  };
+
+  for (const [layer, order] of Object.entries(expected)) {
+    const res = await request(handler, { url: `/layer/${layer}` });
+    assert.equal(res.status, 200, layer);
+    assert.ok(res.body.features.length > 0, `${layer} served features`);
+    // The record carrying the most facts: the order every record keeps.
+    const feature = res.body.features.reduce((best, next) =>
+      Object.keys(next.properties).length > Object.keys(best.properties).length
+        ? next
+        : best,
+    );
+    const keys = Object.keys(feature.properties);
+    const plain = keys.filter((key) => !key.startsWith('__gev'));
+    const gev = keys.filter((key) => key.startsWith('__gev'));
+    assert.deepEqual(keys.slice(0, plain.length), plain, `${layer}: __gev last`);
+    assert.equal(gev.length, keys.length - plain.length, `${layer}: __gev count`);
+
+    // The listed facts appear in the listed order, all before any other plain
+    // key, and the data date is one of the eight the card can show.
+    const facts = plain.filter((key) => order.includes(key));
+    assert.deepEqual(facts, order.filter((key) => facts.includes(key)));
+    const extras = plain.filter((key) => !order.includes(key));
+    assert.deepEqual(plain.slice(facts.length), extras, `${layer}: extras last`);
+    // The card shows the first eight facts of that order. The data date must be
+    // one of them; buoys are the exception the brief keeps — they carry the
+    // observation time inside the window and the data date after it.
+    const shownFacts = facts.slice(0, 8);
+    assert.ok(shownFacts.includes('dataFrom'), `${layer}: dataFrom is shown`);
+    assert.ok(shownFacts.includes('name'), `${layer}: name is shown`);
+    if (layer !== 'buoys')
+      assert.ok(shownFacts.includes('dataAsOf'), `${layer}: dataAsOf is shown`);
+    else assert.ok(facts.includes('dataAsOf'), 'buoys carry the data date too');
+
+    if (layer === 'wrecks') {
+      // A chart cell name is not a card fact: it moves to the hidden values.
+      for (const served of res.body.features) {
+        assert.equal(served.properties.chart, undefined, 'no plain chart fact');
+      }
+      assert.ok(
+        res.body.features.some(
+          (served) => served.properties.__gevChart !== undefined,
+        ),
+        'the chart cell is still carried, hidden',
+      );
+    }
+  }
 });
 
 test('no upstream body, URL or exception text reaches a response or the log', async (t) => {
