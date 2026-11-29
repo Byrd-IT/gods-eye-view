@@ -1,7 +1,7 @@
 /**
  * Vessel directory doc normalisation for the boat finder pop-up.
  *
- * The `gev-vessel-directory` index is built by another card and its field
+ * The `gev-history-vessel-directory` index is built by another card and its field
  * names are not yet fixed, so every read here is tolerant: `flag` or
  * `flag_country`, `width_m` or `width`, a geo_point as `{lat, lon}`,
  * `[lon, lat]`, `"lat,lon"` or WKT. Whatever shape arrives, the panel gets one
@@ -164,7 +164,7 @@ function toDateText(value) {
 }
 
 /**
- * Normalise one `gev-vessel-directory` hit (or its `_source`) to the record the
+ * Normalise one `gev-history-vessel-directory` hit (or its `_source`) to the record the
  * finder renders.
  * @param {Object} hit an Elasticsearch hit or a bare source document
  * @returns {{

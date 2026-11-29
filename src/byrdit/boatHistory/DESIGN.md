@@ -16,7 +16,7 @@ save as trip.
   1.5-2 min when moving. Annie Girl 369112000 has ~73k reports over 2 years.
 - ALWAYS filter by an mmsi list AND a time range; query the two streams SEPARATELY (never the
   comma pair) — big aggregations 504 at the proxy.
-- Directory: index `gev-vessel-directory` (built by ops-infra card t_d4b326f7; may not exist yet,
+- Directory: index `gev-history-vessel-directory` (built by ops-infra card t_d4b326f7; may not exist yet,
   and the GEV reader key may not be allowed to read it). One doc per mmsi. Expected fields (reader
   must be tolerant, see `directoryDoc.js`): `mmsi`, `name` (keyword, lowercase normalizer),
   `names[] {name, first_seen, last_seen}`, `call_sign`, `imo`, `type_code`, `type_name`,
@@ -25,7 +25,7 @@ save as trip.
 - ES access: ONLY the existing reader client `createHistoryEsClient(esConfigFromEnv(env))` from
   `src/byrdit/history/historyEs.js` (key `gev-history-reader`). Its index allow-list
   (`HISTORY_INDICES`) gets three new entries: `vesselsLive: 'gev-history-vessels'`,
-  `vesselsNoaa: 'gev-history-vessels-noaa'`, `vesselDirectory: 'gev-vessel-directory'`.
+  `vesselsNoaa: 'gev-history-vessels-noaa'`, `vesselDirectory: 'gev-history-vessel-directory'`.
   Nothing else in that file changes.
 
 ## Pure modules (src/byrdit/boatHistory/, browser-safe, no DOM, no network)

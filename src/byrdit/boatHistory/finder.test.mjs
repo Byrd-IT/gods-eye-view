@@ -273,7 +273,7 @@ test('the Close button closes the pop-up too', async () => {
 test('a failed search is named by its code, never by the reply text', async () => {
   const { document } = setup({
     search: async () => {
-      const error = new Error('es_403 index gev-vessel-directory denied');
+      const error = new Error('es_403 index gev-history-vessel-directory denied');
       error.code = 'unreadable';
       throw error;
     },
@@ -281,5 +281,5 @@ test('a failed search is named by its code, never by the reply text', async () =
   await wait();
   const note = document.querySelector('.gev-bh-finder-note').textContent;
   assert.match(note, /Search failed \(unreadable\)/);
-  assert.equal(note.includes('gev-vessel-directory'), false);
+  assert.equal(note.includes('gev-history-vessel-directory'), false);
 });

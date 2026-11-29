@@ -131,7 +131,7 @@ test('the error code comes from the short field, never from the response text', 
 test('a body that is not a short code becomes "http", and an unparsable body never leaks', async () => {
   for (const json of [
     { error: 'Bad Thing!', message: 'mmsi=1' },
-    { message: 'index_not_found_exception on gev-vessel-directory' },
+    { message: 'index_not_found_exception on gev-history-vessel-directory' },
     new Error('not json'),
   ]) {
     const { impl } = fakeFetch(() => ({ status: 500, json }));

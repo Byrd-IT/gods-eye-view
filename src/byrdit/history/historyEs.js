@@ -40,7 +40,7 @@ export const HISTORY_INDICES = Object.freeze({
   // vessel directory the ops card t_d4b326f7 builds.
   vesselsLive: 'gev-history-vessels',
   vesselsNoaa: 'gev-history-vessels-noaa',
-  vesselDirectory: 'gev-vessel-directory',
+  vesselDirectory: 'gev-history-vessel-directory',
   vesselStatic: 'gev-history-vessel-static',
   transit: 'gev-history-transit',
   bikeshare: 'gev-history-bikeshare',
