@@ -182,6 +182,8 @@ function cardOf({
   selected = ['369112000'],
   answer = HISTORY,
   run = null,
+  boats = LISTED,
+  onLoad = null,
 } = {}) {
   const card = {
     applied: [],
@@ -190,8 +192,10 @@ function cardOf({
     loaded: 0,
     runs: 0,
     isOpenFlag: false,
+    selections: [],
+    ranWith: [],
     state: {
-      boats: LISTED.map((row) => ({ ...row })),
+      boats: boats.map((row) => ({ ...row })),
       selected: new Set(selected),
       values: {
         from: '2026-10-01',
@@ -210,15 +214,20 @@ function cardOf({
     },
     async tick(mmsi, on = true) {
       card.ticks.push({ mmsi: [...mmsi], on });
+      // Like the card: only boats in its own copy of the list can be ticked.
       for (const id of mmsi) {
+        if (!card.state.boats.some((row) => row.mmsi === id)) continue;
         if (on) card.state.selected.add(id);
         else card.state.selected.delete(id);
       }
       return [...card.state.selected];
     },
     async setSelection(mmsi) {
-      card.state.selected = new Set(mmsi);
+      card.state.selected = new Set(
+        mmsi.filter((id) => card.state.boats.some((row) => row.mmsi === id)),
+      );
       card.selection = [...mmsi];
+      card.selections.push([...mmsi]);
       return [...card.state.selected];
     },
     async open() {
@@ -231,10 +240,12 @@ function cardOf({
     },
     async load() {
       card.loaded += 1;
+      if (onLoad) onLoad(card);
       return true;
     },
     async run() {
       card.runs += 1;
+      card.ranWith.push([...card.state.selected]);
       if (run) return run();
       return answer;
     },
@@ -362,7 +373,15 @@ test('list answers the shared boats and the tick count', async () => {
 });
 
 test('add resolves a boat, adds it, loads the card and ticks it', async () => {
-  const { voice, client, card } = voiceOf();
+  // The card's load reads the server list, which now holds the new boat.
+  const card = cardOf({
+    onLoad: (self) => {
+      if (!self.state.boats.some((row) => row.mmsi === NORTHERN.mmsi)) {
+        self.state.boats.push({ mmsi: NORTHERN.mmsi, name: NORTHERN.name });
+      }
+    },
+  });
+  const { voice, client } = voiceOf({ card });
   const reply = await voice.add({ query: 'Northern Light' });
   assert.equal(reply.ok, true);
   assert.equal(reply.existed, false);
@@ -478,7 +497,10 @@ test('spots answers a named boat and hands the range to the card', async () => {
   ]);
   assert.equal(reply.note, SPOTS_NOTE);
   assert.equal(card.opened, 1);
-  assert.deepEqual(card.selection, ['338111222']);
+  // Run on the named boat alone, then the person's own ticks come back.
+  assert.deepEqual(card.ranWith, [['338111222']]);
+  assert.deepEqual(card.selections, [['338111222'], ['369112000']]);
+  assert.deepEqual([...card.state.selected], ['369112000']);
   assert.deepEqual(card.applied[0], {
     from: '2026-11-01',
     to: '2026-11-10',
@@ -690,4 +712,80 @@ test('a facets answer that is still loading is not kept for the next find', asyn
   assert.equal(client.calls.facets, 2);
   await voice.find({ type: 'cargo' });
   assert.equal(client.calls.facets, 2, 'a ready answer is kept');
+});
+
+test('tick refreshes a stale card first, so a boat the server lists can be ticked', async () => {
+  // The card's first load has not landed: its own list is empty.
+  const card = cardOf({
+    boats: [],
+    selected: [],
+    onLoad: (self) => {
+      self.state.boats = LISTED.map((row) => ({ ...row }));
+    },
+  });
+  const { voice } = voiceOf({ card });
+  const reply = await voice.tick({ query: 'Salty Dog' });
+  assert.equal(card.loaded, 1, 'the card is loaded before the tick');
+  assert.equal(reply.ok, true);
+  assert.equal(reply.ticked, true);
+});
+
+test('a tick that does not land is a failure, never ok with the old state', async () => {
+  const card = cardOf({ boats: [], selected: [] });
+  const { voice } = voiceOf({ card });
+  const reply = await voice.tick({ query: 'Salty Dog' });
+  assert.equal(reply.ok, false);
+  assert.equal(reply.code, 'FAILED');
+  assert.equal(reply.say, 'The tick did not save; the card shows why.');
+});
+
+test('spots with no boat named reads the ticks after refreshing the card', async () => {
+  const card = cardOf({
+    selected: [],
+    onLoad: (self) => {
+      self.state.selected = new Set(['369112000']);
+    },
+  });
+  const { voice } = voiceOf({ card });
+  const reply = await voice.spots({});
+  assert.equal(reply.ok, true);
+  assert.deepEqual(card.ranWith, [['369112000']]);
+});
+
+test('spots on a named boat the stale card cannot select fails and keeps the ticks', async () => {
+  const card = cardOf({ boats: [], selected: [] });
+  const { voice } = voiceOf({ card });
+  const reply = await voice.spots({ mmsi: '338111222' });
+  assert.equal(reply.ok, false);
+  assert.equal(reply.code, 'FAILED');
+  assert.equal(card.runs, 0, 'no run on the wrong boats');
+});
+
+test('the ticks come back even when the run throws', async () => {
+  const card = cardOf({
+    run: () => {
+      throw new Error('synthetic');
+    },
+  });
+  const { voice } = voiceOf({ card });
+  const reply = await voice.spots({ query: 'Salty Dog' });
+  assert.equal(reply.ok, false);
+  assert.deepEqual([...card.state.selected], ['369112000']);
+});
+
+test('rows carry the call sign so same-name boats can be told apart', async () => {
+  const { voice } = voiceOf({
+    client: clientOf({
+      directory: [
+        { ...ANNIE, callSign: 'WDG7499' },
+        { ...ANNIE_TWO, callSign: 'WXY1234' },
+      ],
+    }),
+  });
+  const reply = await voice.add({ query: 'Annie' });
+  assert.equal(reply.code, 'NEEDS_CLARIFICATION');
+  assert.deepEqual(
+    reply.candidates.map((row) => row.callSign),
+    ['WDG7499', 'WXY1234'],
+  );
 });

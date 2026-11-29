@@ -81,6 +81,7 @@ export const SAY = Object.freeze({
   NO_TICKS: 'Tick a boat or name one.',
   TOO_MANY_BOATS: `One history run reads at most ${MAX_HISTORY_BOATS} boats.`,
   NO_POSITION: 'No last position is known for that boat.',
+  TICK_FAILED: 'The tick did not save; the card shows why.',
   RUN_FAILED: 'The history run did not finish; the card shows why.',
   FAILED: 'Boat history could not answer that request.',
 });
@@ -199,6 +200,9 @@ export function boatRow(row, { onList = false, ticked = false } = {}) {
   if (lengthFt !== null) out.lengthFt = round(lengthFt, 1);
   const flag = text(row?.flag);
   if (flag) out.flag = flag;
+  // Same-name boats are told apart by call sign as well as type and length.
+  const callSign = text(row?.callSign);
+  if (callSign) out.callSign = callSign;
   const lastSeen = dateOnly(row?.lastSeen);
   if (lastSeen) out.lastSeen = lastSeen;
   const daysSeen = number(row?.daysSeen);
@@ -241,6 +245,23 @@ export function createBoatsVoice({
       return found && typeof found === 'object' ? found : null;
     } catch {
       return null;
+    }
+  }
+
+  /**
+   * Re-read the card's shared list and ticks from the server. The card fills
+   * them once, asynchronously, at start and on its own loads, so before a
+   * voice tick or run acts on the card's copy it is brought up to date: a
+   * boat added elsewhere, or a first load still in flight, would otherwise
+   * be refused by the card while the server list has it.
+   */
+  async function refreshCard(card) {
+    if (typeof card?.load !== 'function') return;
+    try {
+      await card.load();
+    } catch {
+      // A failed read leaves the card as it was; the result check below
+      // reports a tick that did not land.
     }
   }
 
@@ -573,6 +594,7 @@ export function createBoatsVoice({
         const card = handle();
         let selected = [];
         if (typeof card?.tick === 'function') {
+          await refreshCard(card);
           const after = await card.tick([mmsi], want);
           selected = Array.isArray(after) ? after.map(String) : [];
         } else {
@@ -586,6 +608,9 @@ export function createBoatsVoice({
           selected = (saved?.selected ?? []).map(String);
         }
         const ticked = selected.includes(mmsi);
+        // Only what was saved is reported: a tick that did not land is a
+        // failure, never ok with the opposite state.
+        if (ticked !== want) return fail('FAILED', SAY.TICK_FAILED);
         return {
           ok: true,
           boat: boatRow(found.boat, { onList: true, ticked }),
@@ -606,6 +631,8 @@ export function createBoatsVoice({
         const a = obj(args);
         const card = handle();
         if (!card || typeof card.run !== 'function') return fail('UNAVAILABLE');
+        // The ticks the run reads are the card's copy: bring it up to date.
+        await refreshCard(card);
         const values = card.state?.values ?? {};
 
         const wantsBoat =
@@ -678,11 +705,30 @@ export function createBoatsVoice({
         if (maxKn.value !== null) applied.maxKn = maxKn.value;
         if (areaGiven !== null) applied.area = areaGiven;
         if (typeof card.apply === 'function') card.apply(applied);
-        if (named && typeof card.setSelection === 'function') {
-          await card.setSelection([String(named.mmsi)]);
+        // A named boat is run on its own, then the person's own ticks come
+        // back: a one-boat question must not wipe the rest of their ticks.
+        let previous = null;
+        if (named) {
+          if (typeof card.setSelection !== 'function')
+            return fail('UNAVAILABLE');
+          previous = [...(card.state?.selected ?? [])].map(String);
+          const chosen = await card.setSelection([String(named.mmsi)]);
+          if (
+            !Array.isArray(chosen) ||
+            chosen.length !== 1 ||
+            String(chosen[0]) !== String(named.mmsi)
+          ) {
+            if (previous) await card.setSelection(previous);
+            return fail('FAILED', SAY.TICK_FAILED);
+          }
         }
 
-        const answer = await card.run();
+        let answer = null;
+        try {
+          answer = await card.run();
+        } finally {
+          if (previous) await card.setSelection(previous);
+        }
         if (!answer) return fail('FAILED', SAY.RUN_FAILED);
         const spots = Array.isArray(answer.spots) ? answer.spots : [];
         const names = Object.fromEntries(
