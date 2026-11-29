@@ -1142,6 +1142,20 @@ export const ACTION_DESCRIPTIONS = {
       },
     },
   },
+  set_search_bar: {
+    description:
+      'Show or hide (shrink to a small button) the search and AI bar at the bottom of the map. Use for "hide the search bar" / "show the search bar". visible true shows it, false shrinks it to a movable button; a live voice session keeps running either way.',
+    $position: 1,
+    parameters: {
+      properties: {
+        visible: {
+          description:
+            'True shows the search and AI bar; false shrinks it to a button.',
+          $position: 1,
+        },
+      },
+    },
+  },
   set_layer_opacity: {
     description:
       'Set layer opacityPct, 0 invisible to 100 solid; this does not toggle the layer or move the camera. Use set_layer_visibility to toggle. Recent imagery has its own opacity control. Report the resulting percent or refusal.',

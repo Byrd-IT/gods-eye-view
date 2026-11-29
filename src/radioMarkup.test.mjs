@@ -25,11 +25,11 @@ const css = readStylesheet(new URL('../style.css', import.meta.url));
 
 function realtimeTools() { return GEV_REALTIME_TOOLS; }
 
-test('Realtime schema exposes the authoritative 47-tool inventory', () => {
+test('Realtime schema exposes the authoritative 48-tool inventory', () => {
   const tools = realtimeTools();
-  assert.equal(tools.length, 47);
+  assert.equal(tools.length, 48);
   const names = tools.map((tool) => tool.name);
-  assert.equal(new Set(names).size, 47, 'tool names are unique');
+  assert.equal(new Set(names).size, 48, 'tool names are unique');
   assert.ok(names.includes('resolve_area'));
   assert.ok(names.includes('find_imagery'));
   assert.ok(names.includes('osm_query'));
@@ -46,6 +46,7 @@ test('Realtime schema exposes the authoritative 47-tool inventory', () => {
   assert.ok(names.includes('control_imagery'));
   assert.ok(names.includes('control_droneplan'));
   assert.ok(names.includes('set_clean_view'));
+  assert.ok(names.includes('set_search_bar'));
   assert.ok(names.includes('set_layer_opacity'));
   assert.ok(names.includes('control_nav'));
   assert.ok(names.includes('control_solunar'));
@@ -242,6 +243,9 @@ test('no unchanged Realtime tool definition drifts silently', () => {
     'show_street_level',
     // Stories Explore: a new entry action.
     'open_stories',
+    // Byrd-IT dock shrink: a new tool (the search + AI bar's fold), appended
+    // after set_clean_view.
+    'set_search_bar',
   ]);
   const unchanged = realtimeTools()
     .filter((tool) => !TOUCHED.has(tool.name))

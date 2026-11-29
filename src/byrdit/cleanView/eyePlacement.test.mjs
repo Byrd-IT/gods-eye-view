@@ -614,6 +614,36 @@ test('destroy removes every listener', () => {
   assert.equal(click(win, button), true);
 });
 
+test('a custom storageKey keeps another button’s spot apart from the eye’s', () => {
+  const storage = fakeStorage();
+  const key = 'gev.dockShrink.searchButton.position';
+  const anchor = { h: 'left', x: 120, v: 'top', y: 300 };
+  assert.equal(writeEyePlacement(storage, anchor, key), true);
+  assert.deepEqual(readEyePlacement(storage, key), anchor);
+  // The eye's own key is untouched by a write under another key…
+  assert.equal(readEyePlacement(storage), null);
+  // …and the default argument still means the eye's key.
+  writeEyePlacement(storage, { h: 'right', x: 10, v: 'bottom', y: 20 });
+  assert.deepEqual(readEyePlacement(storage), {
+    h: 'right',
+    x: 10,
+    v: 'bottom',
+    y: 20,
+  });
+  assert.deepEqual(readEyePlacement(storage, key), anchor);
+  // Clearing one key leaves the other alone.
+  clearEyePlacement(storage, key);
+  assert.equal(readEyePlacement(storage, key), null);
+  assert.deepEqual(readEyePlacement(storage), {
+    h: 'right',
+    x: 10,
+    v: 'bottom',
+    y: 20,
+  });
+  clearEyePlacement(storage);
+  assert.equal(readEyePlacement(storage), null);
+});
+
 test('bindCleanViewEye wires the placement to the window of its document', () => {
   const timers = fakeTimers();
   const win = new FakeWindow(1600, 900);

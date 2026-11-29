@@ -74,6 +74,12 @@ const RIGHT_STACK_OBSTACLE_SELECTOR = [
   '#command-dock',
   '#gev-voice-control',
   '#gev-nav-control',
+  // Byrd-IT dock shrink (t_bc751834): the fold and restore buttons are fixed
+  // over the dock's corner, so a rail panel stops below them too.
+  '#gev-dock-shrink',
+  '#gev-search-restore',
+  '#gev-assistant-restore',
+  '#gev-assistant-shrink',
   // The language picker row stands on top of the nav control on wide
   // left-to-right screens (locale-picker.css): panels stop above it too.
   '#corner-actions',

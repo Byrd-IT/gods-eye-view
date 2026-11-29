@@ -59,14 +59,16 @@ function harness(dronePlan) {
 test('control_droneplan stays before the appended view tools without reordering imagery', () => {
   const names = GEV_REALTIME_TOOLS.map((tool) => tool.name);
   // The navigation, solunar, map overlay and BOAT HISTORY voice tools this
-  // release appends land after the clean-view and opacity pair, so the tail is
-  // now eleven tools long.
-  assert.deepEqual(names.slice(-11), [
+  // release appends land after the clean-view and opacity pair, and the
+  // fork's set_search_bar sits between clean view and opacity, so the tail
+  // is now twelve tools long.
+  assert.deepEqual(names.slice(-12), [
     'control_history',
     'control_sky',
     'control_imagery',
     'control_droneplan',
     'set_clean_view',
+    'set_search_bar',
     'set_layer_opacity',
     'control_nav',
     'control_solunar',
