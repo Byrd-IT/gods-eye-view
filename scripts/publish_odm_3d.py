@@ -38,6 +38,8 @@ Logging: every line goes to stdout and to syslog (tag gev-publish-odm3d,
 priority = level), which the Fleet journald integration ships to
 Elasticsearch (logs-journald.generic: host.name, process name, priority,
 message). Nothing secret is ever logged; ssh needs no password.
+Set GEV_PUBLISH_NO_SYSLOG=1 to skip the syslog line (stdout/stderr unchanged); the
+GEV test suites do, so their negative cases do not look like production failures.
 """
 
 from __future__ import annotations
@@ -112,6 +114,8 @@ def finite(lo, hi):
 def log(level: str, message: str) -> None:
     line = f"{level.upper()} {message}"
     print(line, flush=True, file=sys.stderr if level == "error" else sys.stdout)
+    if os.environ.get("GEV_PUBLISH_NO_SYSLOG") == "1":
+        return  # test suites set this so their deliberate negative cases never reach the production journal tag
     try:
         subprocess.run(
             ["logger", "-t", TAG, "-p", PRIORITY[level], "--", message],

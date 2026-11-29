@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+
+// The publisher logs to syslog by default; keep the suite's deliberate failures out of the production journal tag.
+process.env.GEV_PUBLISH_NO_SYSLOG = '1';
 
 /**
  * scripts/publish_odm_3d.py: argument checks, log safety, and the tileset
@@ -426,4 +431,23 @@ print(json.dumps({
   ]);
   assert.equal(rc, 2);
   assert.match(text, /--id must look like/);
+});
+
+test('GEV_PUBLISH_NO_SYSLOG=1 skips the syslog line; unset keeps logging (stdout unchanged)', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'gev-nosyslog-'));
+  const marker = path.join(dir, 'logger-called');
+  writeFileSync(path.join(dir, 'logger'), `#!/bin/sh\necho "$@" >> ${marker}\n`, { mode: 0o755 });
+  const run = (extra) => spawnSync('python3', ['-c',
+    `import sys; sys.path.insert(0, ${JSON.stringify(path.dirname(script))}); import publish_odm_3d as p; p.log("info", "hello")`], {
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, GEV_PUBLISH_NO_SYSLOG: '', ...extra },
+  });
+  const off = run({ GEV_PUBLISH_NO_SYSLOG: '1' });
+  assert.equal(off.status, 0, off.stderr);
+  assert.match(off.stdout, /INFO hello/);
+  assert.equal(existsSync(marker), false, 'logger must not run when the switch is set');
+  const on = run({});
+  assert.equal(on.status, 0, on.stderr);
+  assert.equal(existsSync(marker), true, 'logger still runs by default');
+  rmSync(dir, { recursive: true, force: true });
 });

@@ -6,6 +6,9 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
+// The publisher logs to syslog by default; keep the suite's deliberate failures out of the production journal tag.
+process.env.GEV_PUBLISH_NO_SYSLOG = '1';
+
 /**
  * scripts/publish_odm_3d.py: concurrent publishers.
  *
