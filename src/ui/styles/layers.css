@@ -149,6 +149,7 @@
 #right-context-rail > #recent-imagery-panel,
 #right-context-rail > #time-travel-panel,
 #right-context-rail > #drone-plan-panel,
+#right-context-rail > #boat-history-panel,
 #right-context-rail > #map-layers-panel,
 #right-context-rail > #ranch-maps-panel,
 #right-context-rail > #splat-tools-panel,
@@ -171,6 +172,7 @@
 #right-context-rail #recent-imagery-panel,
 #right-context-rail #time-travel-panel,
 #right-context-rail #drone-plan-panel,
+#right-context-rail #boat-history-panel,
 #right-context-rail #map-layers-panel,
 #right-context-rail #ranch-maps-panel,
 #right-context-rail #splat-tools-panel,
@@ -185,6 +187,7 @@
 #right-context-rail > #recent-imagery-panel:not(.collapsed),
 #right-context-rail > #time-travel-panel:not(.collapsed),
 #right-context-rail > #drone-plan-panel:not(.collapsed),
+#right-context-rail > #boat-history-panel:not(.collapsed),
 #right-context-rail > #map-layers-panel:not(.collapsed),
 #right-context-rail > #ranch-maps-panel:not(.collapsed),
 #right-context-rail > #splat-tools-panel:not(.collapsed),
@@ -201,6 +204,7 @@
 #right-context-rail #recent-imagery-panel.collapsed,
 #right-context-rail #time-travel-panel.collapsed,
 #right-context-rail #drone-plan-panel.collapsed,
+#right-context-rail #boat-history-panel.collapsed,
 #right-context-rail #map-layers-panel.collapsed,
 #right-context-rail #ranch-maps-panel.collapsed,
 #right-context-rail #splat-tools-panel.collapsed,
@@ -223,6 +227,7 @@
 #right-context-rail #recent-imagery-panel.collapsed .recent-imagery-panel-inner,
 #right-context-rail #time-travel-panel.collapsed .time-travel-panel-inner,
 #right-context-rail #drone-plan-panel.collapsed .drone-plan-panel-inner,
+#right-context-rail #boat-history-panel.collapsed .boat-history-panel-inner,
 #right-context-rail #map-layers-panel.collapsed .map-layers-panel-inner,
 #right-context-rail #ranch-maps-panel.collapsed .ranch-maps-panel-inner,
 #right-context-rail #splat-tools-panel.collapsed .splat-tools-panel-inner,
@@ -245,6 +250,9 @@
 }
 #right-context-rail #time-travel-panel:not(.collapsed) .time-travel-panel-inner,
 #right-context-rail #drone-plan-panel:not(.collapsed) .drone-plan-panel-inner,
+#right-context-rail
+  #boat-history-panel:not(.collapsed)
+  .boat-history-panel-inner,
 #right-context-rail #map-layers-panel:not(.collapsed) .map-layers-panel-inner,
 #right-context-rail #ranch-maps-panel:not(.collapsed) .ranch-maps-panel-inner,
 #right-context-rail #splat-tools-panel:not(.collapsed) .splat-tools-panel-inner,
@@ -338,6 +346,7 @@ body.recording-mode .gev-panel-rail {
 #right-context-rail.layout-focus > #recent-imagery-panel:not(.collapsed),
 #right-context-rail.layout-focus > #time-travel-panel:not(.collapsed),
 #right-context-rail.layout-focus > #drone-plan-panel:not(.collapsed),
+#right-context-rail.layout-focus > #boat-history-panel:not(.collapsed),
 #right-context-rail.layout-focus > #map-layers-panel:not(.collapsed),
 #right-context-rail.layout-focus > #ranch-maps-panel:not(.collapsed),
 #right-context-rail.layout-focus > #splat-tools-panel:not(.collapsed),
@@ -371,6 +380,9 @@ body.recording-mode .gev-panel-rail {
 #right-context-rail.layout-focus
   > #drone-plan-panel:not(.collapsed)
   .drone-plan-panel-inner,
+#right-context-rail.layout-focus
+  > #boat-history-panel:not(.collapsed)
+  .boat-history-panel-inner,
 #right-context-rail.layout-focus
   > #map-layers-panel:not(.collapsed)
   .map-layers-panel-inner,
@@ -477,6 +489,9 @@ body.recording-mode .gev-panel-rail {
 #right-context-rail[data-rail-measuring]
   > [data-panel-id]:not(.collapsed)
   > .drone-plan-panel-inner,
+#right-context-rail[data-rail-measuring]
+  > [data-panel-id]:not(.collapsed)
+  > .boat-history-panel-inner,
 #right-context-rail[data-rail-measuring]
   > [data-panel-id]:not(.collapsed)
   > .map-layers-panel-inner,
@@ -1390,6 +1405,7 @@ body.recording-mode #right-context-rail > [data-panel-id] {
   #right-context-rail #recent-imagery-panel.collapsed,
   #right-context-rail #time-travel-panel.collapsed,
   #right-context-rail #drone-plan-panel.collapsed,
+  #right-context-rail #boat-history-panel.collapsed,
   #right-context-rail #map-layers-panel.collapsed,
   #right-context-rail #ranch-maps-panel.collapsed,
   #right-context-rail #splat-tools-panel.collapsed,
