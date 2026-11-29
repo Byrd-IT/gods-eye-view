@@ -1,11 +1,20 @@
 /**
  * Saved trips in the Import list: the list is fetched when the page loads and
- * merged into the same list that shows this session's imported files, marked
- * "Saved" with the owner's name. Nothing is drawn until it is opened.
+ * merged into the same list that shows this session's imported files — the
+ * caller's own trips first, then a "Shared with me" group. A row is marked
+ * "Saved · <owner>"; nothing is drawn until it is opened.
+ *
+ * A trip is visible to its owner and to the logins in its share list; the
+ * owner renames, replaces, deletes and shares, a recipient only opens or
+ * saves a linked copy of their own, and the admin only reads across owners.
  *
  * Opening a saved trip builds a File from the stored content and hands it to
  * the file import's own `importFiles`, so it then behaves exactly like a
  * dropped file: show/hide, fly to, remove.
+ *
+ * Sharing is a picker over the names the server offers (GET /users, which
+ * reads <root>/users.json). This client asks for those names and shows them
+ * in one prompt; a name the server would refuse is refused here first.
  *
  * Saving takes a file already imported in this session (the import keeps the
  * File it was given) and posts its bytes back as a trip.
@@ -149,6 +158,10 @@ export function errorText(code) {
       return t('Only the person who saved a trip can change it');
     case 'not-found':
       return t('That trip is gone. The list was reloaded');
+    case 'bad-share':
+      return t('That name is not a login on this server');
+    case 'no-share':
+      return t('A trip saved without a login cannot be shared');
     default:
       return t('The change could not be saved');
   }
@@ -169,39 +182,82 @@ export function createTripsSession({
   confirm = defaultConfirm,
 }) {
   let user = 'local';
+  let admin = false;
   let trips = [];
+  let logins = [];
   let hint = '';
   let destroyed = false;
   let loading = null;
 
   const findTrip = (id) => trips.find((trip) => trip?.id === id) || null;
 
-  /** The saved rows, in the list's own row shape. */
-  function rows() {
-    return trips.map((trip) => ({
+  /** A copy's row name: "<owner>'s version of <original name>". */
+  const versionLabel = (trip) =>
+    trip.copiedFrom?.name
+      ? t("{owner}'s version of {name}", {
+          owner: trip.owner,
+          name: trip.copiedFrom.name,
+        })
+      : null;
+
+  /** One saved row in the list's own row shape. */
+  function rowOf(trip) {
+    const mine = trip.owner === user;
+    const actions = [
+      {
+        icon: 'folder_open',
+        label: t('Open {name}', { name: trip.name }),
+        action: 'open',
+      },
+    ];
+    if (mine) {
+      // The owner shares and deletes; a recipient only copies.
+      actions.push({
+        icon: 'group_add',
+        label: t('Share {name}', { name: trip.name }),
+        action: 'share',
+      });
+      actions.push({
+        icon: 'delete',
+        label: t('Delete {name}', { name: trip.name }),
+        action: 'delete',
+      });
+    } else {
+      actions.push({
+        icon: 'content_copy',
+        label: t('Save my own copy of {name}', { name: trip.name }),
+        action: 'copy',
+      });
+    }
+    const version = versionLabel(trip);
+    return {
       id: trip.id,
       saved: true,
       owner: trip.owner,
-      name: trip.name,
-      savedLabel: `${t('Saved')} · ${trip.owner}`,
-      title: `${trip.name} — ${t('Saved')}, ${trip.owner}, ${trip.format.toUpperCase()}`,
-      actions: [
-        {
-          icon: 'folder_open',
-          label: t('Open {name}', { name: trip.name }),
-          action: 'open',
-        },
-        ...(trip.owner === user
-          ? [
-              {
-                icon: 'delete',
-                label: t('Delete {name}', { name: trip.name }),
-                action: 'delete',
-              },
-            ]
-          : []),
-      ],
-    }));
+      shared: trip.shared === true,
+      name: version ?? trip.name,
+      savedLabel: mine
+        ? `${t('Saved')} · ${trip.owner}`
+        : `${t('Shared with me')} · ${trip.owner}`,
+      title: `${version ? `${version} — ` : ''}${trip.name} · ${trip.format.toUpperCase()} · ${trip.owner}`,
+      actions,
+    };
+  }
+
+  /** The saved rows: mine first, then a "Shared with me" group. */
+  function rows() {
+    const mine = trips.filter((trip) => trip.owner === user);
+    const shared = trips.filter((trip) => trip.owner !== user);
+    const out = mine.map(rowOf);
+    if (shared.length) {
+      out.push({
+        id: 'trips-shared-heading',
+        heading: t('Shared with me'),
+        actions: [],
+      });
+      for (const trip of shared) out.push(rowOf(trip));
+    }
+    return out;
   }
 
   /**
@@ -245,9 +301,19 @@ export function createTripsSession({
     if (loading) return loading;
     loading = (async () => {
       try {
-        user = (await client.me()).user;
+        const me = await client.me();
+        user = me.user;
+        admin = me.admin === true;
       } catch {
         user = 'local';
+        admin = false;
+      }
+      // The names a trip may be shared with; 'local' cannot share, so the
+      // server offers it none.
+      try {
+        logins = (await client.users()) || [];
+      } catch {
+        logins = [];
       }
       const listed = await refresh();
       const open = listed.filter((trip) => trip?.onAtLoad === true);
@@ -317,6 +383,64 @@ export function createTripsSession({
     }
   }
 
+  /** Save my own linked copy of a trip shared with me. */
+  async function copy(id) {
+    const trip = findTrip(id);
+    if (!trip || trip.owner === user) return null;
+    try {
+      const made = await client.copy(id);
+      await refresh();
+      setHint(t('Saved {name}', { name: made.name }));
+      return made;
+    } catch (error) {
+      setHint(errorText(error?.code ?? 'http'));
+      return null;
+    }
+  }
+
+  /**
+   * Change who a trip is shared with. The names come from the server's list
+   * (users.json); a name it would refuse is refused here first, and the
+   * server checks again.
+   */
+  async function share(id) {
+    const trip = findTrip(id);
+    if (!trip || trip.owner !== user) return false;
+    if (!logins.length) {
+      setHint(t('No logins to share with yet'));
+      return false;
+    }
+    const current = Array.isArray(trip.sharedWith) ? trip.sharedWith : [];
+    const answer = ask(
+      t('Share {name} with these logins (comma separated): {logins}', {
+        name: trip.name,
+        logins: logins.join(', '),
+      }),
+      current.join(', '),
+    );
+    if (answer === null) return false;
+    const names = String(answer)
+      .split(',')
+      .map((name) => name.trim().toLowerCase())
+      .filter(Boolean);
+    const unknown = names.filter((name) => !logins.includes(name));
+    if (unknown.length) {
+      setHint(errorText('bad-share'));
+      return false;
+    }
+    try {
+      const updated = await client.share(id, names);
+      trips = trips.map((entry) =>
+        entry.id === id ? { ...entry, ...updated } : entry,
+      );
+      setHint(t('Saved {name}', { name: updated.name }));
+      return true;
+    } catch (error) {
+      setHint(errorText(error?.code ?? 'http'));
+      return false;
+    }
+  }
+
   /** Delete a trip this caller owns, after a confirm. */
   async function remove(id) {
     const trip = findTrip(id);
@@ -340,14 +464,25 @@ export function createTripsSession({
     rows,
     open,
     saveImported,
+    copy,
+    share,
     remove,
     /** The actions the Import list's buttons call, registered by the shell. */
     actions: () => ({
       openSavedTrip: (id) => void open(id),
       deleteSavedTrip: (id) => void remove(id),
+      copySavedTrip: (id) => void copy(id),
+      shareSavedTrip: (id) => void share(id),
       saveGeoImportAsTrip: (id) => void saveImported(id),
     }),
-    state: () => ({ user, trips: trips.slice(), hint, destroyed }),
+    state: () => ({
+      user,
+      admin,
+      logins: logins.slice(),
+      trips: trips.slice(),
+      hint,
+      destroyed,
+    }),
     destroy() {
       destroyed = true;
       trips = [];

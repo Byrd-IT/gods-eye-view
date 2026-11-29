@@ -71,17 +71,23 @@ test('the client talks to /api/byrdit/trips with the CSRF proof on writes', asyn
     'POST /api/byrdit/trips': { status: 201, json: { trip: TRIP } },
     [`PUT /api/byrdit/trips/${TRIP.id}`]: { json: { trip: TRIP } },
     [`DELETE /api/byrdit/trips/${TRIP.id}`]: { json: { deleted: true } },
+    'GET /api/byrdit/trips/users': { json: { users: ['alice', 'bob'] } },
+    [`POST /api/byrdit/trips/${TRIP.id}/copy`]: { status: 201, json: { trip: TRIP } },
   });
   const client = createTripsClient({ fetchImpl });
   assert.equal(API_PREFIX, '/api/byrdit/trips');
   assert.equal((await client.me()).user, 'alice');
   assert.deepEqual(await client.list(), [TRIP]);
   assert.equal((await client.get(TRIP.id)).content, GEOJSON);
+  assert.deepEqual(await client.users(), ['alice', 'bob']);
   await client.create({ name: 'a', format: 'geojson', content: GEOJSON });
   await client.update(TRIP.id, { name: 'b' });
+  await client.share(TRIP.id, ['bob']);
+  await client.copy(TRIP.id);
   await client.remove(TRIP.id);
   const writes = calls.filter((call) => call.method !== 'GET');
-  assert.equal(writes.length, 3);
+  assert.equal(writes.length, 5);
+  assert.deepEqual(JSON.parse(writes[2].options.body), { sharedWith: ['bob'] });
   for (const call of writes) {
     assert.equal(call.options.headers['x-requested-with'], 'gev');
     assert.equal(call.options.credentials, 'same-origin');
@@ -189,10 +195,31 @@ function fakeClient({ trips = [TRIP], content = GEOJSON } = {}) {
   return {
     calls,
     async me() {
-      return { user: 'alice' };
+      return { user: 'alice', admin: false };
+    },
+    async users() {
+      return ['alice', 'bob'];
     },
     async list() {
       return trips;
+    },
+    async copy(id) {
+      calls.push(['copy', id]);
+      const original = trips.find((trip) => trip.id === id) ?? TRIP;
+      const made = {
+        ...original,
+        id: 'tr_1111111111111111',
+        owner: 'alice',
+        shared: undefined,
+        copiedFrom: { tripId: id, owner: original.owner, name: original.name },
+      };
+      trips.push(made);
+      return made;
+    },
+    async share(id, names) {
+      calls.push(['share', id, names]);
+      const original = trips.find((trip) => trip.id === id) ?? TRIP;
+      return { ...original, sharedWith: names };
     },
     async get(id) {
       calls.push(['get', id]);
@@ -223,17 +250,20 @@ test('the list is merged under the imported files, marked and owned', async () =
     rows: [{ id: 'import-1', name: 'RunA', actions: [{ action: 'toggle' }] }],
     hint: 'Added 1 file.',
   });
-  assert.equal(view.rows.length, 3);
+  assert.equal(view.rows.length, 4);
   // The imported row grows a Save action; the rest of it is untouched.
   assert.equal(view.rows[0].name, 'RunA');
   assert.deepEqual(view.rows[0].actions.map((a) => a.action), ['toggle', 'save']);
-  // A saved trip row: marked, with its owner and an Open action.
-  const saved = view.rows[2];
+  // My own trip: open, share, delete.
+  assert.equal(view.rows[1].actions.map((a) => a.action).join(','), 'open,share,delete');
+  // Then the "Shared with me" heading and bob's trip: open and copy only.
+  assert.equal(view.rows[2].heading, 'Shared with me');
+  assert.deepEqual(view.rows[2].actions, []);
+  const saved = view.rows[3];
   assert.equal(saved.saved, true);
   assert.equal(saved.owner, 'bob');
   assert.match(saved.savedLabel, /bob/);
-  assert.deepEqual(saved.actions.map((a) => a.action), ['open'], 'not his to delete');
-  assert.equal(view.rows[1].actions.map((a) => a.action).join(','), 'open,delete');
+  assert.deepEqual(saved.actions.map((a) => a.action), ['open', 'copy'], 'not his to delete or share');
   assert.equal(view.hint, 'Added 1 file.');
 });
 
@@ -354,7 +384,93 @@ test('the actions the Import list dispatches are the session methods', async () 
   const session = createTripsSession({ client, geoImport, present: () => {} });
   await session.load();
   const actions = session.actions();
-  assert.deepEqual(Object.keys(actions).sort(), ['deleteSavedTrip', 'openSavedTrip', 'saveGeoImportAsTrip']);
+  assert.deepEqual(Object.keys(actions).sort(), [
+    'copySavedTrip',
+    'deleteSavedTrip',
+    'openSavedTrip',
+    'saveGeoImportAsTrip',
+    'shareSavedTrip',
+  ]);
+});
+
+test('a recipient copies a shared trip: a new linked trip of their own', async () => {
+  const geoImport = fakeImport();
+  const client = fakeClient({
+    trips: [{ ...TRIP, owner: 'bob', shared: true, name: 'Bob trip' }],
+  });
+  const session = createTripsSession({ client, geoImport, present: () => {} });
+  await session.load();
+  const made = await session.copy('tr_0123456789abcdef');
+  assert.equal(made.owner, 'alice');
+  assert.deepEqual(made.copiedFrom, {
+    tripId: TRIP.id,
+    owner: 'bob',
+    name: 'Bob trip',
+  });
+  assert.deepEqual(client.calls.filter((call) => call[0] === 'copy'), [
+    ['copy', TRIP.id],
+  ]);
+  // A copy shows as "<owner>'s version of <original name>".
+  const copyRow = session.rows().find((row) => row.id === made.id);
+  assert.match(copyRow.name, /alice.*Bob trip/);
+  // My own trip cannot be copied (it is already mine).
+  client.calls.length = 0;
+  assert.equal(await session.copy('tr_0000000000000000'), null);
+  assert.equal(client.calls.length, 0);
+});
+
+test('sharing asks with the server\'s names and refuses an unknown one', async () => {
+  const geoImport = fakeImport();
+  const client = fakeClient({ trips: [{ ...TRIP, owner: 'alice' }] });
+  const asked = [];
+  const session = createTripsSession({
+    client,
+    geoImport,
+    present: () => {},
+    ask: (message, initial) => {
+      asked.push([message, initial]);
+      return asked.length === 1 ? 'bob' : 'mallory';
+    },
+  });
+  await session.load();
+  assert.equal(session.state().logins.join(','), 'alice,bob');
+  assert.equal(await session.share(TRIP.id), true);
+  // The prompt lists the names the server offered.
+  assert.match(asked[0][0], /alice, bob/);
+  assert.deepEqual(client.calls.at(-1), ['share', TRIP.id, ['bob']]);
+  // A name that is not on the server is refused before any request.
+  client.calls.length = 0;
+  assert.equal(await session.share(TRIP.id), false);
+  assert.equal(client.calls.length, 0);
+  assert.ok(session.state().hint.length > 0);
+  // A recipient cannot share someone else's trip at all.
+  const other = createTripsSession({
+    client: fakeClient({ trips: [{ ...TRIP, owner: 'bob', shared: true }] }),
+    geoImport,
+    present: () => {},
+    ask: () => 'bob',
+  });
+  await other.load();
+  assert.equal(await other.share(TRIP.id), false);
+});
+
+test('no logins on the server: sharing says so and sends nothing', async () => {
+  const geoImport = fakeImport();
+  const client = fakeClient({ trips: [{ ...TRIP, owner: 'alice' }] });
+  client.users = async () => [];
+  let asked = 0;
+  const session = createTripsSession({
+    client,
+    geoImport,
+    present: () => {},
+    ask: () => {
+      asked += 1;
+      return 'bob';
+    },
+  });
+  await session.load();
+  assert.equal(await session.share(TRIP.id), false);
+  assert.equal(asked, 0);
 });
 
 test('trips styling: colours to KML, every kind sized, lines solid in colour', () => {

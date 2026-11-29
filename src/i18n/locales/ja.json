@@ -5324,5 +5324,13 @@
   "Delete {name}": "{name} を削除",
   "Save {name} as a trip": "{name} を旅行として保存",
   "That file can no longer be read": "そのファイルはもう読み取れません",
-  "Name this trip": "この旅行に名前を付ける"
+  "Name this trip": "この旅行に名前を付ける",
+  "Shared with me": "自分と共有",
+  "Share {name}": "{name} を共有",
+  "Share {name} with these logins (comma separated): {logins}": "{name} を次のログインと共有（カンマ区切り）: {logins}",
+  "Save my own copy of {name}": "{name} の自分のコピーを保存",
+  "{owner}'s version of {name}": "{owner} の {name} 版",
+  "That name is not a login on this server": "その名前はこのサーバーのログインではありません",
+  "A trip saved without a login cannot be shared": "ログインなしで保存した旅行は共有できません",
+  "No logins to share with yet": "共有できるログインがまだありません"
 }

@@ -37,3 +37,12 @@ proxy sends no login header, so the trip is owned by `local`; only `local` may
 later rename or delete it. Check the result with:
 
     curl -sS http://127.0.0.1:4173/api/byrdit/trips | head -c 400
+
+## The share list (optional)
+
+Sharing reads a names-only array; create it once if the picker should offer
+anyone:
+
+    printf '%s\n' '["byrdit"]' > ~/gev-data/trips/users.json
+
+Only login names, never passwords: the server reads nothing else for sharing.

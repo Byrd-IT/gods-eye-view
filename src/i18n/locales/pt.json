@@ -5560,5 +5560,13 @@
   "Delete {name}": "Apagar {name}",
   "Save {name} as a trip": "Guardar {name} como viagem",
   "That file can no longer be read": "Esse ficheiro já não pode ser lido",
-  "Name this trip": "Dar nome a esta viagem"
+  "Name this trip": "Dar nome a esta viagem",
+  "Shared with me": "Partilhado comigo",
+  "Share {name}": "Partilhar {name}",
+  "Share {name} with these logins (comma separated): {logins}": "Partilhar {name} com estes inícios de sessão (separados por vírgulas): {logins}",
+  "Save my own copy of {name}": "Guardar a minha própria cópia de {name}",
+  "{owner}'s version of {name}": "Versão de {name} de {owner}",
+  "That name is not a login on this server": "Esse nome não é um início de sessão deste servidor",
+  "A trip saved without a login cannot be shared": "Uma viagem guardada sem sessão não pode ser partilhada",
+  "No logins to share with yet": "Ainda não há inícios de sessão para partilhar"
 }

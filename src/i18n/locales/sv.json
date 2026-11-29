@@ -5442,5 +5442,13 @@
   "Delete {name}": "Ta bort {name}",
   "Save {name} as a trip": "Spara {name} som resa",
   "That file can no longer be read": "Den filen kan inte längre läsas",
-  "Name this trip": "Namnge den här resan"
+  "Name this trip": "Namnge den här resan",
+  "Shared with me": "Delad med mig",
+  "Share {name}": "Dela {name}",
+  "Share {name} with these logins (comma separated): {logins}": "Dela {name} med dessa inloggningar (kommaseparerade): {logins}",
+  "Save my own copy of {name}": "Spara min egen kopia av {name}",
+  "{owner}'s version of {name}": "{owner}s version av {name}",
+  "That name is not a login on this server": "Det namnet är ingen inloggning på den här servern",
+  "A trip saved without a login cannot be shared": "En resa sparad utan inloggning kan inte delas",
+  "No logins to share with yet": "Inga inloggningar att dela med ännu"
 }

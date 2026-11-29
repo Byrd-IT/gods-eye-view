@@ -73,12 +73,24 @@ export function createTripsClient({ fetchImpl = globalThis.fetch } = {}) {
     /** The caller's login name, or 'local' without a proxy login. */
     async me() {
       const json = await call('GET', '/me');
-      return { user: String(json.user ?? 'local') };
+      return {
+        user: String(json.user ?? 'local'),
+        admin: json.admin === true,
+      };
     },
-    /** Every saved trip, newest first (v1: every user's). */
+    /** The logins a trip may be shared with (names only). */
+    async users() {
+      const json = await call('GET', '/users');
+      return Array.isArray(json.users) ? json.users.map(String) : [];
+    },
+    /** My own trips and the ones shared with me, newest first. */
     async list() {
       const json = await call('GET');
       return Array.isArray(json.trips) ? json.trips : [];
+    },
+    /** My own linked copy of a trip shared with me (the original is kept). */
+    async copy(id) {
+      return (await call('POST', `${idPath(id)}/copy`, {})).trip;
     },
     /** One trip: `{ trip, content }` — content is text, or base64 for KMZ. */
     async get(id) {
@@ -105,6 +117,10 @@ export function createTripsClient({ fetchImpl = globalThis.fetch } = {}) {
     /** Rename, replace the file or change the planner meta (owner only). */
     async update(id, changes) {
       return (await call('PUT', idPath(id), changes)).trip;
+    },
+    /** Change the share list (owner only). */
+    async share(id, sharedWith) {
+      return (await call('PUT', idPath(id), { sharedWith })).trip;
     },
     /** Move a trip to the server's trash (owner only). */
     async remove(id) {

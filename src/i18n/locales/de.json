@@ -5442,5 +5442,13 @@
   "Delete {name}": "{name} löschen",
   "Save {name} as a trip": "{name} als Ausflug speichern",
   "That file can no longer be read": "Diese Datei kann nicht mehr gelesen werden",
-  "Name this trip": "Diesen Ausflug benennen"
+  "Name this trip": "Diesen Ausflug benennen",
+  "Shared with me": "Mit mir geteilt",
+  "Share {name}": "{name} teilen",
+  "Share {name} with these logins (comma separated): {logins}": "{name} mit diesen Anmeldungen teilen (durch Kommas getrennt): {logins}",
+  "Save my own copy of {name}": "Eigene Kopie von {name} speichern",
+  "{owner}'s version of {name}": "Version von {name} von {owner}",
+  "That name is not a login on this server": "Dieser Name ist keine Anmeldung auf diesem Server",
+  "A trip saved without a login cannot be shared": "Ein ohne Anmeldung gespeicherter Ausflug kann nicht geteilt werden",
+  "No logins to share with yet": "Noch keine Anmeldungen zum Teilen"
 }

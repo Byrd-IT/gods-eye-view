@@ -5914,5 +5914,13 @@
   "Delete {name}": "حذف {name}",
   "Save {name} as a trip": "حفظ {name} كرحلة",
   "That file can no longer be read": "لم يعد هذا الملف قابلًا للقراءة",
-  "Name this trip": "تسمية هذه الرحلة"
+  "Name this trip": "تسمية هذه الرحلة",
+  "Shared with me": "شورك معي",
+  "Share {name}": "مشاركة {name}",
+  "Share {name} with these logins (comma separated): {logins}": "مشاركة {name} مع عمليات الدخول هذه (مفصولة بفواصل): {logins}",
+  "Save my own copy of {name}": "حفظ نسختي من {name}",
+  "{owner}'s version of {name}": "نسخة {owner} من {name}",
+  "That name is not a login on this server": "هذا الاسم ليس عملية دخول على هذا الخادم",
+  "A trip saved without a login cannot be shared": "لا يمكن مشاركة رحلة محفوظة دون تسجيل دخول",
+  "No logins to share with yet": "لا توجد عمليات دخول للمشاركة بعد"
 }

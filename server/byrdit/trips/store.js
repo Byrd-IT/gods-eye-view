@@ -11,9 +11,14 @@
 // the client never supplies a path part, only an id this store generated.
 // Writes are atomic (temp file in the same directory, fsync, rename).
 //
-// v1 visibility: every user may list and open every trip; only the owner may
-// rename, replace or delete. The owner is the caller's identity ('local' when
-// GEV is opened by direct LAN address, where the proxy sets no login header).
+// Visibility: a trip is its owner's, plus the names in its `sharedWith` list
+// (logins from <root>/users.json, names only). Listing returns the caller's
+// own trips and the ones shared with them; opening one is the same rule; the
+// admin may read across owners and never write. Only the owner may rename,
+// replace, delete or change `sharedWith`; a recipient is view only and may
+// save a linked copy of their own (`copiedFrom`). The owner is the caller's
+// identity ('local' when GEV is opened by direct LAN address, where the proxy
+// sets no login header); 'local' sees only 'local' trips and cannot share.
 
 import {
   closeSync,
@@ -30,6 +35,7 @@ import {
 import { randomBytes } from 'node:crypto';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { cleanUserName } from '../planLibrary/identity.js';
 
 export const TRIPS_DIR_ENV = 'GEV_TRIPS_DIR';
 /** Largest stored file, in bytes (one trip). */
@@ -64,6 +70,32 @@ export function defaultRoot(env = process.env) {
   return set && path.isAbsolute(set)
     ? set
     : path.join(homedir(), 'gev-data', 'trips');
+}
+
+/**
+ * The login names a trip may be shared with: a names-only JSON array in
+ * <root>/users.json. A missing or unreadable file is an empty list (nothing
+ * can be shared until the owner writes it); entries that are not a valid
+ * login name are ignored, never repaired.
+ * @param {string} [root]
+ * @returns {string[]}
+ */
+export function knownUsers(root = defaultRoot()) {
+  let value;
+  try {
+    value = JSON.parse(
+      readFileSync(path.join(path.resolve(root), 'users.json'), 'utf8'),
+    );
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(value)) return [];
+  const out = [];
+  for (const entry of value) {
+    const name = cleanUserName(entry);
+    if (name && !out.includes(name)) out.push(name);
+  }
+  return out.sort();
 }
 
 function atomicWrite(file, data) {
@@ -303,6 +335,47 @@ export function createStore({
     if (bytes) atomicWrite(path.join(tripDir(id), 'content'), bytes);
   }
 
+  /** Names a trip may be shared with, checked against users.json. */
+  function cleanSharedWith(raw, owner) {
+    if (raw === undefined) return undefined;
+    if (!Array.isArray(raw)) {
+      throw new TripError('bad-share', 'Shared-with must be a list of names');
+    }
+    if (owner === LOCAL_OWNER) {
+      throw new TripError(
+        'no-share',
+        'A trip saved without a login cannot be shared',
+      );
+    }
+    const allowed = knownUsers(base);
+    const out = [];
+    for (const entry of raw) {
+      const name = cleanUserName(entry);
+      // A malformed name is refused, never repaired: repairing it would map
+      // two different people onto one share.
+      if (!name) throw new TripError('bad-share', 'Bad user name');
+      if (name === owner) {
+        throw new TripError('bad-share', 'A trip is already yours');
+      }
+      if (name === LOCAL_OWNER || !allowed.includes(name)) {
+        throw new TripError(
+          'bad-share',
+          'That name is not a login on this server',
+          400,
+        );
+      }
+      if (!out.includes(name)) out.push(name);
+    }
+    return out.sort();
+  }
+
+  /** Whether a caller may open this trip (owner, a share, or the admin). */
+  function visible(record, who, admin) {
+    if (admin) return true;
+    if (record.owner === who) return true;
+    return Array.isArray(record.sharedWith) && record.sharedWith.includes(who);
+  }
+
   function canChange(owner, record) {
     if (record.owner !== owner) {
       throw new TripError(
@@ -313,18 +386,38 @@ export function createStore({
     }
   }
 
+  /** One record as a caller sees it: `shared` marks someone else's trip. */
+  function view(record, who, admin) {
+    return record.owner === who || admin ? record : { ...record, shared: true };
+  }
+
   return {
     root: base,
 
-    /** Every live trip, newest update first. One bad file is skipped. */
-    list() {
+    /** Every login name a trip may be shared with (names only). */
+    users() {
+      return knownUsers(base);
+    },
+
+    /**
+     * The caller's own trips and the ones shared with them, newest update
+     * first. `admin` with `scope: 'all'` reads across owners instead.
+     */
+    list(owner, { admin = false, scope } = {}) {
       sweepTmp();
       const out = [];
       for (const id of liveIds()) {
+        let record;
         try {
-          out.push(loadMeta(id));
+          record = loadMeta(id);
         } catch {
           continue;
+        }
+        if (scope === 'all') {
+          if (!admin) continue;
+          out.push(record);
+        } else if (visible(record, owner, false)) {
+          out.push(view(record, owner, false));
         }
       }
       return out.sort((a, b) => b.updated - a.updated);
@@ -336,11 +429,15 @@ export function createStore({
 
     /**
      * One trip: the record and its stored content. GeoJSON, KML and GPX come
-     * back as text; KMZ comes back as base64, the way it was sent.
-     * @param {string} id
+     * back as text; KMZ comes back as base64, the way it was sent. A caller
+     * with no claim on it sees exactly what a caller sees for a trip that is
+     * not there.
      */
-    get(id) {
+    get(owner, id, { admin = false } = {}) {
       const record = loadMeta(id);
+      if (!visible(record, owner, admin)) {
+        throw new TripError('not-found', 'No such trip', 404);
+      }
       let bytes;
       try {
         bytes = readFileSync(path.join(tripDir(id), 'content'));
@@ -351,7 +448,7 @@ export function createStore({
         throw error;
       }
       return {
-        record,
+        record: view(record, owner, admin),
         content:
           record.format === 'kmz'
             ? bytes.toString('base64')
@@ -367,6 +464,7 @@ export function createStore({
       checkBytes(bytes, maxBytes);
       const meta = cleanMeta(body?.meta);
       const onAtLoad = body?.onAtLoad === true;
+      const sharedWith = cleanSharedWith(body?.sharedWith, who) ?? [];
       if (liveIds().length >= maxTrips) {
         throw new TripError(
           'too-many',
@@ -385,6 +483,7 @@ export function createStore({
         bytes: bytes.length,
         format,
         onAtLoad,
+        sharedWith,
         ...(meta === undefined ? {} : { meta }),
       };
       mkdirSync(tripDir(id), { recursive: true, mode: 0o700 });
@@ -392,10 +491,14 @@ export function createStore({
       return record;
     },
 
-    /** Rename, replace the file, change the planner meta. Owner only. */
-    update(owner, id, body) {
+    /** Rename, replace the file, change the share list. Owner only. */
+    update(owner, id, body, { admin = false } = {}) {
       const who = checkOwner(owner);
       const record = loadMeta(id);
+      if (!visible(record, who, admin)) {
+        throw new TripError('not-found', 'No such trip', 404);
+      }
+      // The admin reads across owners; nobody but the owner writes.
       canChange(who, record);
       const next = { ...record, updated: now() };
       let bytes;
@@ -412,6 +515,9 @@ export function createStore({
           'Replacing the format needs the content',
         );
       }
+      if (body?.sharedWith !== undefined) {
+        next.sharedWith = cleanSharedWith(body.sharedWith, who) ?? [];
+      }
       if (body?.meta !== undefined) {
         const meta = cleanMeta(body.meta);
         if (meta === undefined) delete next.meta;
@@ -422,10 +528,49 @@ export function createStore({
       return next;
     },
 
+    /**
+     * The recipient's own copy of a trip they may open: a new trip, owned by
+     * them, carrying `copiedFrom`. The original is never altered.
+     */
+    copy(owner, id, { admin = false } = {}) {
+      const who = checkOwner(owner);
+      const { record, content } = this.get(who, id, { admin });
+      // The admin reads across owners and writes nothing: a copy is a new
+      // record, and only an owner or a recipient makes one.
+      if (record.owner !== who) {
+        const shared =
+          Array.isArray(record.sharedWith) && record.sharedWith.includes(who);
+        if (!shared) {
+          throw new TripError(
+            'forbidden',
+            'Only a recipient can copy a trip',
+            403,
+          );
+        }
+      }
+      const copiedFrom =
+        record.copiedFrom?.tripId === undefined
+          ? { tripId: record.id, owner: record.owner, name: record.name }
+          : { ...record.copiedFrom };
+      const copy = this.create(who, {
+        name: record.name,
+        format: record.format,
+        content,
+        ...(record.meta === undefined ? {} : { meta: record.meta }),
+        onAtLoad: record.onAtLoad === true,
+      });
+      const updated = { ...copy, copiedFrom };
+      saveMeta(copy.id, updated);
+      return updated;
+    },
+
     /** Soft delete: the whole trip directory moves under trash/, kept. */
-    remove(owner, id) {
+    remove(owner, id, { admin = false } = {}) {
       const who = checkOwner(owner);
       const record = loadMeta(id);
+      if (!visible(record, who, admin)) {
+        throw new TripError('not-found', 'No such trip', 404);
+      }
       canChange(who, record);
       const removed = { ...record, deletedAt: now(), deletedBy: who };
       // Record the removal first, then move: a crash leaves a trip that is

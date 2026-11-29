@@ -1,14 +1,23 @@
 // Byrd-IT: HTTP API of the saved trips store, /api/byrdit/trips/*.
 //
-//   GET    /me                        { trips: true, user }
-//   GET    /                          { trips: [...] }  every user's trips
-//   POST   /                          { name, format, content, meta?, onAtLoad? }
-//   GET    /:id                       { trip, content }
-//   PUT    /:id                       { name?, content?+format?, meta?, onAtLoad? }
-//   DELETE /:id                       move to trash/ (kept on disk)
+//   GET    /me                        { trips: true, user, admin }
+//   GET    /users                     { users: [login names] }  share picker
+//   GET    /                          { trips: [...] }  own + shared with me
+//   GET    /?scope=all                { trips: [...] }  admin: every owner's
+//   POST   /                          { name, format, content, meta?, onAtLoad?,
+//                                       sharedWith? }
+//   GET    /:id                       { trip, content }  owner, shared or admin
+//   PUT    /:id                       { name?, content?+format?, sharedWith?,
+//                                       meta?, onAtLoad? }   owner only
+//   POST   /:id/copy                  { trip }  my own linked copy
+//   DELETE /:id                       move to trash/ (kept on disk), owner only
 //
-// v1 visibility: any caller may list and open any trip. Only the owner may
-// rename, replace or delete one.
+// Visibility: a caller lists and opens the trips they own and the ones shared
+// with them (marked `shared: true`); anything else is 404, the same answer a
+// trip that does not exist gives. The admin may read across owners (?scope=all
+// and any trip) and never write. Only the owner renames, replaces, deletes or
+// changes `sharedWith`; a recipient may copy. 'local' (no proxy login) sees
+// only 'local' trips and cannot share.
 //
 // Identity: libraryIdentity() — the X-GEV-User header Nginx Proxy Manager sets
 // from the login, honoured only when the TCP peer is a trusted proxy. Without
@@ -108,8 +117,13 @@ function isTripTarget(raw) {
  * @param {object} env
  */
 export function callerOf(req, env = process.env) {
+  // libraryIdentity() is the plan library's rule, used as it is: the header
+  // counts only from a trusted proxy peer, and a malformed name is no
+  // identity at all (never repaired).
   const who = libraryIdentity(req, env);
-  return who ? { user: who.user, admin: who.admin } : { user: LOCAL_OWNER };
+  return who
+    ? { user: who.user, admin: who.admin }
+    : { user: LOCAL_OWNER, admin: false };
 }
 
 /**
@@ -137,30 +151,63 @@ export function createTripsHandler({ store, env = process.env } = {}) {
     }
 
     if (parts[0] === 'me' && parts.length === 1 && method === 'GET') {
-      return send(res, 200, { trips: true, user: who.user });
+      return send(res, 200, {
+        trips: true,
+        user: who.user,
+        admin: who.admin === true,
+      });
+    }
+    if (parts[0] === 'users' && parts.length === 1 && method === 'GET') {
+      // Names only, from <root>/users.json; 'local' cannot share, so it is
+      // offered no names.
+      return send(res, 200, {
+        users: who.user === LOCAL_OWNER ? [] : getStore().users(),
+      });
     }
     if (!parts.length) {
-      if (method === 'GET') return send(res, 200, { trips: getStore().list() });
+      if (method === 'GET') {
+        const scope = url.searchParams.get('scope') === 'all' ? 'all' : null;
+        if (scope === 'all' && !who.admin) {
+          throw new TripError('forbidden', 'Admin only', 403);
+        }
+        return send(res, 200, {
+          trips: getStore().list(who.user, {
+            admin: who.admin === true,
+            ...(scope ? { scope } : {}),
+          }),
+        });
+      }
       if (method === 'POST') {
         const body = await readBody(req, MAX_BODY_BYTES);
         return send(res, 201, { trip: getStore().create(who.user, body) });
       }
       throw new TripError('method', 'Method not allowed', 405);
     }
-    if (parts.length !== 1) {
+    const id = parts[0];
+    if (parts.length > 2) {
       throw new TripError('not-found', 'No such route', 404);
     }
-    const id = parts[0];
+    const admin = { admin: who.admin === true };
+    if (parts.length === 2) {
+      if (parts[1] !== 'copy' || method !== 'POST') {
+        throw new TripError('not-found', 'No such route', 404);
+      }
+      // A copy keeps the original's name and records where it came from.
+      await readBody(req, 65_536);
+      return send(res, 201, { trip: getStore().copy(who.user, id, admin) });
+    }
     if (method === 'GET') {
-      const { record, content } = getStore().get(id);
+      const { record, content } = getStore().get(who.user, id, admin);
       return send(res, 200, { trip: record, content });
     }
     if (method === 'PUT') {
       const body = await readBody(req, MAX_BODY_BYTES);
-      return send(res, 200, { trip: getStore().update(who.user, id, body) });
+      return send(res, 200, {
+        trip: getStore().update(who.user, id, body, admin),
+      });
     }
     if (method === 'DELETE') {
-      getStore().remove(who.user, id);
+      getStore().remove(who.user, id, admin);
       return send(res, 200, { deleted: true, id });
     }
     throw new TripError('method', 'Method not allowed', 405);

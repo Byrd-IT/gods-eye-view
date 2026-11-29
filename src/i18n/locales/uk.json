@@ -5678,5 +5678,13 @@
   "Delete {name}": "Видалити {name}",
   "Save {name} as a trip": "Зберегти {name} як поїздку",
   "That file can no longer be read": "Цей файл більше не читається",
-  "Name this trip": "Назвати цю поїздку"
+  "Name this trip": "Назвати цю поїздку",
+  "Shared with me": "Поділилися зі мною",
+  "Share {name}": "Поділитися {name}",
+  "Share {name} with these logins (comma separated): {logins}": "Поділитися {name} з цими логінами (через кому): {logins}",
+  "Save my own copy of {name}": "Зберегти власну копію {name}",
+  "{owner}'s version of {name}": "Версія {name} від {owner}",
+  "That name is not a login on this server": "Це ім'я не є логіном на цьому сервері",
+  "A trip saved without a login cannot be shared": "Поїздку, збережену без логіна, не можна передати",
+  "No logins to share with yet": "Поки немає логінів, з якими можна поділитися"
 }

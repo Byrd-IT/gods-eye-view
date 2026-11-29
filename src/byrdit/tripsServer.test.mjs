@@ -39,8 +39,12 @@ const GEOJSON = JSON.stringify({
   ],
 });
 
-async function boot({ trusted = '127.0.0.1', store, env = {} } = {}) {
+const USERS = ['alice', 'bob', 'byrdit'];
+
+async function boot({ trusted = '127.0.0.1', store, env = {}, users = USERS } = {}) {
   const root = mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), 'gevtrips-'));
+  // The names a trip may be shared with: names only, never passwords.
+  if (users) writeFileSync(path.join(root, 'users.json'), JSON.stringify(users));
   const created = store ?? createStore({ root });
   const handler = createTripsHandler({
     store: created,
@@ -101,7 +105,7 @@ test('no login header: the caller is local and may list, but owns only what it s
   try {
     const me = await s.call('GET', '/me');
     assert.equal(me.status, 200);
-    assert.deepEqual(me.json, { trips: true, user: 'local' });
+    assert.deepEqual(me.json, { trips: true, user: 'local', admin: false });
     const made = await s.call('POST', '', { body: trip() });
     assert.equal(made.status, 201);
     assert.equal(made.json.trip.owner, 'local');
@@ -152,8 +156,10 @@ test('create writes one directory per trip: meta.json and the file bytes', async
       'name',
       'onAtLoad',
       'owner',
+      'sharedWith',
       'updated',
     ]);
+    assert.deepEqual(record.sharedWith, [], 'not shared with anyone yet');
     assert.equal(record.name, 'Orange Beach Dec 1');
     assert.equal(record.format, 'geojson');
     assert.equal(record.bytes, Buffer.byteLength(GEOJSON));
@@ -197,7 +203,7 @@ test('unknown or missing formats are refused', async () => {
       assert.equal(r.status, 400, `format ${String(format)}`);
       assert.equal(r.json.error, 'bad-format');
     }
-    assert.deepEqual(readdirSync(s.root), []);
+    assert.deepEqual(readdirSync(s.root), ['users.json'], 'no trip written');
   } finally {
     await s.close();
   }
@@ -242,7 +248,7 @@ test('5 MB per trip, refused before anything is written', async () => {
     });
     assert.equal(r.status, 413);
     assert.equal(r.json.error, 'too-large');
-    assert.deepEqual(readdirSync(s.root), []);
+    assert.deepEqual(readdirSync(s.root), ['users.json'], 'no trip written');
     // Exactly the limit is stored.
     const atLimit = 'y'.repeat(MAX_TRIP_BYTES);
     const ok = await s.call('POST', '', {
@@ -270,35 +276,221 @@ test('500 trips total: the 501st is refused', async () => {
   }
 });
 
-test('every caller lists and opens every trip; only the owner may change one', async () => {
+test('another user neither lists nor opens an unshared trip: 404, as if absent', async () => {
   const s = await boot();
   try {
     const made = await s.call('POST', '', { user: 'alice', body: trip() });
     const id = made.json.trip.id;
-    // Bob can see and open Alice's trip.
-    assert.equal((await s.call('GET', '', { user: 'bob' })).json.trips.length, 1);
+    assert.deepEqual((await s.call('GET', '', { user: 'bob' })).json.trips, []);
+    const opened = await s.call('GET', `/${id}`, { user: 'bob' });
+    assert.equal(opened.status, 404);
+    assert.equal(opened.json.error, 'not-found');
+    assert.equal(opened.json.content, undefined);
+    assert.equal((await s.call('GET', `/${id}`, { user: 'alice' })).status, 200);
+    // 'local' is another owner too: it sees only 'local' trips.
+    assert.deepEqual((await s.call('GET', '')).json.trips, []);
+    assert.equal((await s.call('GET', `/${id}`)).status, 404);
+  } finally {
+    await s.close();
+  }
+});
+
+test('a shared trip is listed as shared, opens, and stays view only', async () => {
+  const s = await boot();
+  try {
+    const made = await s.call('POST', '', {
+      user: 'alice',
+      body: trip({ sharedWith: ['bob'] }),
+    });
+    const id = made.json.trip.id;
+    assert.deepEqual(made.json.trip.sharedWith, ['bob']);
+    const listed = (await s.call('GET', '', { user: 'bob' })).json.trips;
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0].id, id);
+    assert.equal(listed[0].owner, 'alice');
+    assert.equal(listed[0].shared, true, 'marked as someone else\'s');
+    assert.equal(
+      (await s.call('GET', '', { user: 'alice' })).json.trips[0].shared,
+      undefined,
+      'the owner\'s own row is not marked',
+    );
     const opened = await s.call('GET', `/${id}`, { user: 'bob' });
     assert.equal(opened.status, 200);
     assert.equal(opened.json.content, GEOJSON);
-    assert.equal(opened.json.trip.owner, 'alice');
-    // But he cannot rename, replace or delete it.
-    const put = await s.call('PUT', `/${id}`, { user: 'bob', body: { name: 'mine' } });
-    assert.equal(put.status, 403);
-    assert.equal(put.json.error, 'forbidden');
-    const del = await s.call('DELETE', `/${id}`, { user: 'bob' });
-    assert.equal(del.status, 403);
-    // The owner can.
-    const own = await s.call('PUT', `/${id}`, { user: 'alice', body: { name: 'Renamed' } });
-    assert.equal(own.status, 200);
-    assert.equal(own.json.trip.name, 'Renamed');
-    assert.equal((await s.call('DELETE', `/${id}`, { user: 'alice' })).status, 200);
-    // 'local' owns only local trips.
-    const local = await s.call('POST', '', { body: trip({ name: 'lan' }) });
+    // View only: no rename, no replace, no new share list, no delete.
     assert.equal(
-      (await s.call('DELETE', `/${local.json.trip.id}`, { user: 'alice' })).status,
+      (await s.call('PUT', `/${id}`, { user: 'bob', body: { name: 'mine' } })).status,
       403,
     );
-    assert.equal((await s.call('DELETE', `/${local.json.trip.id}`)).status, 200);
+    assert.equal(
+      (await s.call('PUT', `/${id}`, { user: 'bob', body: { sharedWith: ['bob'] } })).status,
+      403,
+    );
+    assert.equal((await s.call('DELETE', `/${id}`, { user: 'bob' })).status, 403);
+    assert.equal((await s.call('GET', `/${id}`, { user: 'alice' })).json.trip.name, 'Orange Beach Dec 1');
+    // A third user still sees nothing.
+    assert.equal((await s.call('GET', `/${id}`, { user: 'carol' })).status, 404);
+  } finally {
+    await s.close();
+  }
+});
+
+test('only the owner changes the share list, and only to names in users.json', async () => {
+  const s = await boot();
+  try {
+    const made = await s.call('POST', '', { user: 'alice', body: trip() });
+    const id = made.json.trip.id;
+    const share = await s.call('PUT', `/${id}`, {
+      user: 'alice',
+      body: { sharedWith: ['bob'] },
+    });
+    assert.equal(share.status, 200);
+    assert.deepEqual(share.json.trip.sharedWith, ['bob']);
+    // A name that is not in users.json, a malformed name, and 'local' are
+    // refused; nothing is ever repaired.
+    for (const name of ['mallory', 'bob/../x', 'Bob!', 'local']) {
+      const r = await s.call('PUT', `/${id}`, {
+        user: 'alice',
+        body: { sharedWith: [name] },
+      });
+      assert.equal(r.status, 400, name);
+      assert.equal(r.json.error, 'bad-share');
+    }
+    assert.equal(
+      (await s.call('PUT', `/${id}`, { user: 'alice', body: { sharedWith: 'bob' } })).status,
+      400,
+    );
+    // The list is unchanged by a refused share.
+    assert.deepEqual((await s.call('GET', `/${id}`, { user: 'alice' })).json.trip.sharedWith, ['bob']);
+    // Un-sharing is the empty list.
+    assert.deepEqual(
+      (
+        await s.call('PUT', `/${id}`, { user: 'alice', body: { sharedWith: [] } })
+      ).json.trip.sharedWith,
+      [],
+    );
+    assert.deepEqual((await s.call('GET', '', { user: 'bob' })).json.trips, []);
+  } finally {
+    await s.close();
+  }
+});
+
+test('a trip saved without a login cannot be shared', async () => {
+  const s = await boot();
+  try {
+    const made = await s.call('POST', '', { body: trip({ sharedWith: ['bob'] }) });
+    assert.equal(made.status, 400);
+    assert.equal(made.json.error, 'no-share');
+    const local = await s.call('POST', '', { body: trip() });
+    assert.equal(local.json.trip.sharedWith.length, 0);
+    assert.deepEqual((await s.call('GET', '/users')).json.users, [], 'no names offered');
+  } finally {
+    await s.close();
+  }
+});
+
+test('a recipient saves a linked copy: a new trip, the original untouched', async () => {
+  const s = await boot();
+  try {
+    const made = await s.call('POST', '', {
+      user: 'alice',
+      body: trip({ sharedWith: ['bob'], meta: { crew: 2 } }),
+    });
+    const id = made.json.trip.id;
+    const before = readFileSync(path.join(s.root, id, 'content'), 'utf8');
+    const beforeMeta = readFileSync(path.join(s.root, id, 'meta.json'), 'utf8');
+    const copied = await s.call('POST', `/${id}/copy`, { user: 'bob', body: {} });
+    assert.equal(copied.status, 201);
+    const copy = copied.json.trip;
+    assert.notEqual(copy.id, id);
+    assert.equal(copy.owner, 'bob');
+    assert.equal(copy.name, 'Orange Beach Dec 1');
+    assert.deepEqual(copy.copiedFrom, {
+      tripId: id,
+      owner: 'alice',
+      name: 'Orange Beach Dec 1',
+    });
+    assert.equal(copy.sharedWith.length, 0);
+    assert.equal(copy.bytes, made.json.trip.bytes);
+    // The original is byte-identical, content and record.
+    assert.equal(readFileSync(path.join(s.root, id, 'content'), 'utf8'), before);
+    assert.equal(readFileSync(path.join(s.root, id, 'meta.json'), 'utf8'), beforeMeta);
+    // The copy is the recipient's to change, and can be shared back.
+    assert.equal(
+      (await s.call('PUT', `/${copy.id}`, { user: 'bob', body: { sharedWith: ['alice'] } })).status,
+      200,
+    );
+    assert.equal(
+      (await s.call('GET', '', { user: 'alice' })).json.trips.some((entry) => entry.id === copy.id),
+      true,
+    );
+    // A copy of a copy keeps pointing at the first original.
+    const again = await s.call('POST', `/${copy.id}/copy`, { user: 'alice', body: {} });
+    assert.deepEqual(again.json.trip.copiedFrom, {
+      tripId: id,
+      owner: 'alice',
+      name: 'Orange Beach Dec 1',
+    });
+    // Nobody may copy what they cannot open.
+    assert.equal(
+      (await s.call('POST', `/${id}/copy`, { user: 'carol', body: {} })).status,
+      404,
+    );
+  } finally {
+    await s.close();
+  }
+});
+
+test('the admin reads across owners and writes nothing', async () => {
+  const s = await boot();
+  try {
+    const made = await s.call('POST', '', { user: 'alice', body: trip() });
+    const id = made.json.trip.id;
+    // Default listing is still own + shared: the admin owns nothing here.
+    assert.deepEqual((await s.call('GET', '', { user: 'byrdit' })).json.trips, []);
+    const all = await s.call('GET', '/?scope=all', { user: 'byrdit' });
+    assert.equal(all.status, 200);
+    assert.deepEqual(all.json.trips.map((entry) => entry.id), [id]);
+    assert.equal((await s.call('GET', `/${id}`, { user: 'byrdit' })).status, 200);
+    // Read only: no rename, no share change, no delete, and no copy either
+    // (a copy is a write).
+    assert.equal(
+      (await s.call('PUT', `/${id}`, { user: 'byrdit', body: { name: 'x' } })).status,
+      403,
+    );
+    assert.equal((await s.call('DELETE', `/${id}`, { user: 'byrdit' })).status, 403);
+    assert.equal(
+      (await s.call('POST', `/${id}/copy`, { user: 'byrdit', body: {} })).status,
+      403,
+      'a copy is a write',
+    );
+    // Not an admin: no cross-owner list.
+    assert.equal((await s.call('GET', '/?scope=all', { user: 'bob' })).status, 403);
+    assert.equal((await s.call('GET', '/?scope=all', { user: 'alice' })).status, 403);
+  } finally {
+    await s.close();
+  }
+});
+
+test('the share picker reads names only, from users.json', async () => {
+  const s = await boot({ users: ['alice', 'bob', 'Bad Name', 'bob', 7] });
+  try {
+    const users = (await s.call('GET', '/users', { user: 'alice' })).json.users;
+    assert.deepEqual(users, ['alice', 'bob'], 'valid names, deduplicated, sorted');
+  } finally {
+    await s.close();
+  }
+});
+
+test('a missing users.json offers no names and refuses every share', async () => {
+  const s = await boot({ users: null });
+  try {
+    assert.deepEqual((await s.call('GET', '/users', { user: 'alice' })).json.users, []);
+    const r = await s.call('POST', '', { user: 'alice', body: trip({ sharedWith: ['bob'] }) });
+    assert.equal(r.status, 400);
+    assert.equal(r.json.error, 'bad-share');
+    // Unshared trips still work.
+    assert.equal((await s.call('POST', '', { user: 'alice', body: trip() })).status, 201);
   } finally {
     await s.close();
   }
@@ -412,7 +604,7 @@ test('update replaces content, keeps the rest, and re-checks the size', async ()
     assert.equal(put.json.trip.bytes, Buffer.byteLength(kml));
     assert.deepEqual(put.json.trip.meta, { start: '07:30', crew: 2 });
     assert.equal(put.json.trip.onAtLoad, true);
-    assert.equal((await s.call('GET', `/${id}`)).json.content, kml);
+    assert.equal((await s.call('GET', `/${id}`, { user: 'alice' })).json.content, kml);
     // A format with no content would only relabel the bytes.
     assert.equal(
       (await s.call('PUT', `/${id}`, { user: 'alice', body: { format: 'gpx' } })).status,
@@ -428,7 +620,11 @@ test('update replaces content, keeps the rest, and re-checks the size', async ()
       ).status,
       413,
     );
-    assert.equal((await s.call('GET', `/${id}`)).json.content, kml, 'unchanged');
+    assert.equal(
+      (await s.call('GET', `/${id}`, { user: 'alice' })).json.content,
+      kml,
+      'unchanged',
+    );
   } finally {
     await s.close();
   }
@@ -520,7 +716,7 @@ test('a body that is not JSON is refused with bad-json', async () => {
     assert.equal(JSON.parse(bad.body).error, 'bad-json');
     const array = await post('[]');
     assert.equal(array.status, 400);
-    assert.deepEqual(readdirSync(s.root), [], 'nothing written');
+    assert.deepEqual(readdirSync(s.root), ['users.json'], 'no trip written');
   } finally {
     await s.close();
   }
@@ -530,12 +726,22 @@ test('the store re-checks ids and names on its own', () => {
   const root = mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), 'gevtrips-'));
   try {
     const store = createStore({ root });
-    assert.throws(() => store.get('../../etc/passwd'), (e) => e instanceof TripError);
-    assert.throws(() => store.get('tr_0000000000000000/..'), (e) => e instanceof TripError);
+    assert.throws(
+      () => store.get('alice', '../../etc/passwd'),
+      (e) => e instanceof TripError,
+    );
+    assert.throws(
+      () => store.get('alice', 'tr_0000000000000000/..'),
+      (e) => e instanceof TripError,
+    );
     assert.throws(() => store.create('../evil', trip()), (e) => e instanceof TripError);
     const made = store.create('alice', trip());
-    assert.throws(() => store.update('bob', made.id, { name: 'x' }), (e) => e.status === 403);
-    assert.throws(() => store.remove('bob', made.id), (e) => e.status === 403);
+    // Not visible to bob at all, so it reads as absent.
+    assert.throws(
+      () => store.update('bob', made.id, { name: 'x' }),
+      (e) => e.status === 404,
+    );
+    assert.throws(() => store.remove('bob', made.id), (e) => e.status === 404);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

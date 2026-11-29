@@ -5324,5 +5324,13 @@
   "Delete {name}": "删除 {name}",
   "Save {name} as a trip": "将 {name} 保存为行程",
   "That file can no longer be read": "该文件已无法读取",
-  "Name this trip": "为此行程命名"
+  "Name this trip": "为此行程命名",
+  "Shared with me": "与我共享",
+  "Share {name}": "共享 {name}",
+  "Share {name} with these logins (comma separated): {logins}": "将 {name} 共享给这些登录名（逗号分隔）：{logins}",
+  "Save my own copy of {name}": "保存我自己的 {name} 副本",
+  "{owner}'s version of {name}": "{owner} 的 {name} 版本",
+  "That name is not a login on this server": "该名称不是此服务器上的登录名",
+  "A trip saved without a login cannot be shared": "未登录保存的行程无法共享",
+  "No logins to share with yet": "暂无可共享的登录名"
 }
