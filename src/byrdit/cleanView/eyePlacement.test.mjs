@@ -102,6 +102,7 @@ class FakeButton extends EventTarget {
     this.offsetWidth = 44;
     this.offsetHeight = 44;
     this.captured = [];
+    this.held = new Set(); // pointers the test says are still captured
     this.icon = { tagName: 'SPAN', className: 'clean-view-eye-icon' };
     this.clicks = 0;
     // The shell's own click (toggleCleanView) on the button itself.
@@ -116,6 +117,9 @@ class FakeButton extends EventTarget {
   }
   setPointerCapture(id) {
     this.captured.push(id);
+  }
+  hasPointerCapture(id) {
+    return this.held.has(id);
   }
   contains(node) {
     return node === this || node === this.icon;
@@ -156,9 +160,10 @@ function pointer(type, props = {}) {
  * A click as the browser sends it: through the window's capture first. The
  * target is the eye's icon span, as in the real DOM (the hit-tested element).
  */
-function click(win, button, target = button.icon) {
+function click(win, button, target = button.icon, detail = 1) {
   const event = new Event('click', { bubbles: true, cancelable: true });
   Object.defineProperty(event, 'target', { value: target });
+  Object.defineProperty(event, 'detail', { value: detail });
   let stopped = false;
   event.stopImmediatePropagation = () => {
     stopped = true;
@@ -486,6 +491,66 @@ test('a drag whose click never arrives does not eat the next tap', () => {
   );
   assert.equal(click(win, button), true);
   assert.equal(button.clicks, 1);
+});
+
+test('a keyboard click right after a drag still toggles', () => {
+  const { win, button } = setup();
+  drag(button, [1566, 100], [800, 400]);
+  assert.equal(click(win, button, button.icon, 0), true); // Enter / Space
+  assert.equal(button.clicks, 1);
+});
+
+test('a press whose release never reached the eye does not latch', () => {
+  const { win, button, storage } = setup();
+  // pointerdown, then the release is lost (no pointerup / cancel arrives)
+  button.dispatchEvent(pointer('pointerdown', { clientX: 1566, clientY: 100 }));
+  // a fresh press later starts from where the eye really is
+  drag(button, [1566, 100], [1066, 300]);
+  assert.equal(button.style.left, `${1544 - 500}px`);
+  assert.equal(button.style.top, `${78 + 200}px`);
+  assert.ok(readEyePlacement(storage));
+  assert.equal(click(win, button), false);
+});
+
+test('a second finger is ignored while the first still holds the eye', () => {
+  const { button } = setup({ w: 390, h: 844 });
+  button.dispatchEvent(
+    pointer('pointerdown', {
+      pointerType: 'touch',
+      clientX: 356,
+      clientY: 172,
+    }),
+  );
+  button.held.add(1);
+  button.dispatchEvent(
+    pointer('pointerdown', {
+      pointerId: 2,
+      pointerType: 'touch',
+      clientX: 300,
+      clientY: 300,
+    }),
+  );
+  button.dispatchEvent(
+    pointer('pointermove', {
+      pointerType: 'touch',
+      clientX: 200,
+      clientY: 400,
+    }),
+  );
+  assert.equal(
+    button.style.left,
+    `${334 - 156}px`,
+    'the first finger still drags',
+  );
+});
+
+test('destroy during an armed long-press leaves no marker behind', () => {
+  const { button, placement, timers } = setup();
+  button.dispatchEvent(pointer('pointerdown', { clientX: 1566, clientY: 100 }));
+  timers.advance(EYE_LONG_PRESS_MS);
+  assert.equal(button.getAttribute('data-reset-pending'), 'true');
+  placement.destroy();
+  assert.equal(button.getAttribute('data-reset-pending'), null);
 });
 
 test('clicks elsewhere are never swallowed, even right after a drag', () => {

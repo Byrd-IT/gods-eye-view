@@ -180,7 +180,7 @@ export function bindEyePlacement({
   let current = readEyePlacement(storage);
   const apply = () => {
     if (destroyed) return;
-    const anchor = readEyePlacement(storage) ?? current;
+    const anchor = current ?? readEyePlacement(storage);
     if (!anchor) {
       unplace();
       return;
@@ -210,11 +210,18 @@ export function bindEyePlacement({
   const endPress = () => {
     cancelLongPress();
     if (press?.dragging) button.removeAttribute('data-dragging');
+    button.removeAttribute('data-reset-pending');
     press = null;
   };
 
   const onPointerDown = (event) => {
-    if (destroyed || press) return;
+    if (destroyed) return;
+    if (press) {
+      // A press still holding the pointer (a second finger): ignore. One
+      // whose release never reached the eye: drop it and start afresh.
+      if (button.hasPointerCapture?.(press.id)) return;
+      endPress();
+    }
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     // A gesture whose click never came must not eat this press's click: the
     // click that follows a drag always arrives before the next pointerdown.
@@ -270,7 +277,6 @@ export function bindEyePlacement({
   };
   const finish = (event, released) => {
     if (!press || event.pointerId !== press.id) return;
-    button.removeAttribute('data-reset-pending');
     if (press.dragging) {
       event.stopPropagation?.();
       remember(); // a cancelled drag keeps the spot reached so far
@@ -286,6 +292,8 @@ export function bindEyePlacement({
   // Capture on the window runs before the button's own click handler.
   const onClickCapture = (event) => {
     if (event.target !== button && !button.contains?.(event.target)) return;
+    // A keyboard click (Enter / Space: detail 0) is never a drag's click.
+    if (event.detail === 0) return;
     if (!swallowUntil || now() > swallowUntil) return;
     swallowUntil = 0;
     event.preventDefault?.();
