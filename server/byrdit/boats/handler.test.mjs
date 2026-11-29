@@ -838,3 +838,21 @@ test('a reports=1 stamp with nothing left in the window is dropped', async () =>
     'a window with nothing inside it is not kept for ever',
   );
 });
+
+test('the boat reads use the reader config with a deadline of at least 30 s', async () => {
+  const { boatsEsConfig, BOATS_ES_TIMEOUT_MS } = await import('./handler.js');
+  assert.equal(BOATS_ES_TIMEOUT_MS, 30_000);
+  const base = {
+    url: 'https://es.example',
+    apiKey: 'k',
+    readerKeyName: 'r',
+    timeoutMs: 10_000,
+  };
+  const out = boatsEsConfig(base);
+  assert.equal(out.timeoutMs, 30_000);
+  assert.equal(out.url, base.url);
+  assert.equal(out.apiKey, base.apiKey);
+  assert.equal(out.readerKeyName, base.readerKeyName);
+  assert.equal(boatsEsConfig({ ...base, timeoutMs: 45_000 }).timeoutMs, 45_000);
+  assert.equal(base.timeoutMs, 10_000, 'the shared config is not changed');
+});

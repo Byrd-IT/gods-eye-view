@@ -143,6 +143,24 @@ function isBoatsTarget(raw) {
   );
 }
 
+/** Per-request ES deadline for the boat history reads (ms). */
+export const BOATS_ES_TIMEOUT_MS = 30_000;
+
+/**
+ * The history reader's own configuration (same URL, same reader key), with a
+ * longer per-request deadline: one PIT page of a year of three boats' reports
+ * can take longer than the 10 s the slider's small reads use. Never shorter
+ * than what the environment set.
+ * @param {{ timeoutMs?: number }} config
+ */
+export function boatsEsConfig(config) {
+  const set = Number(config?.timeoutMs);
+  return {
+    ...config,
+    timeoutMs: Math.max(Number.isFinite(set) ? set : 0, BOATS_ES_TIMEOUT_MS),
+  };
+}
+
 /**
  * Who is calling: the proxy login when a trusted proxy set it, else 'local'.
  * An untrusted peer never gets to name itself.
@@ -203,7 +221,7 @@ export function createBoatsHandler({
   function getEs() {
     if (!clientResolved) {
       const config = esConfigFromEnv(env);
-      client = config ? createHistoryEsClient(config) : null;
+      client = config ? createHistoryEsClient(boatsEsConfig(config)) : null;
       clientResolved = true;
     }
     return client ?? null;

@@ -103,7 +103,9 @@ test('each stream is queried alone, with an mmsi list AND a timestamp range', as
     'location',
     'sog_kn',
   ]);
-  assert.deepEqual(positions.body.sort, [{ '@timestamp': 'asc' }]);
+  // live 2026-11-28: a time-sorted PIT over a year timed out; rows are
+  // sorted per boat in the job instead
+  assert.deepEqual(positions.body.sort, []);
   assert.equal(positions.body.maxRows, 400_000);
 });
 

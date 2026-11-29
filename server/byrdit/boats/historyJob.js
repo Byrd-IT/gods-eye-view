@@ -396,7 +396,10 @@ export function createHistoryJob({
           bbox: fetchBox,
         }),
         _source: [...HISTORY_SOURCE],
-        sort: [{ '@timestamp': 'asc' }],
+        // No time sort in ES: a year spans ~100 backing indices and a sorted
+        // PIT page timed out live (2026-11-28). The PIT pages in shard order
+        // and dedupe() sorts each boat's rows by time here.
+        sort: [],
         maxRows: MAX_REPORT_ROWS,
       });
       if (answer?.truncated) truncated = true;
