@@ -133,11 +133,7 @@ export function createTripsHandler({ store, env = process.env } = {}) {
     const method = req.method;
     const write = method !== 'GET' && method !== 'HEAD';
     if (write && !admitsStateChange(req)) {
-      throw new TripError(
-        'csrf',
-        'Missing or foreign request origin',
-        403,
-      );
+      throw new TripError('csrf', 'Missing or foreign request origin', 403);
     }
 
     if (parts[0] === 'me' && parts.length === 1 && method === 'GET') {

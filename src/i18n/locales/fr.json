@@ -5550,5 +5550,15 @@
   "CABLE · {name}": "CÂBLE · {name}",
   "LANDING POINT · {name}": "POINT D'ATTERRAGE · {name}",
   "{network}: cached copy unavailable": "{network} : copie en cache indisponible",
-  "Our air quality copy is unavailable": "Notre copie de la qualité de l'air est indisponible"
+  "Our air quality copy is unavailable": "Notre copie de la qualité de l'air est indisponible",
+  "That trip is larger than {size} MB": "Ce trajet dépasse {size} Mo",
+  "Too many saved trips: delete some first": "Trop de trajets enregistrés : supprimez-en d'abord",
+  "Only the person who saved a trip can change it": "Seule la personne qui a enregistré un trajet peut le modifier",
+  "That trip is gone. The list was reloaded": "Ce trajet a disparu. La liste a été rechargée",
+  "Saved": "Enregistré",
+  "Open {name}": "Ouvrir {name}",
+  "Delete {name}": "Supprimer {name}",
+  "Save {name} as a trip": "Enregistrer {name} comme trajet",
+  "That file can no longer be read": "Ce fichier ne peut plus être lu",
+  "Name this trip": "Nommer ce trajet"
 }

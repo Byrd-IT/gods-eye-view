@@ -5314,5 +5314,15 @@
   "CABLE · {name}": "海纜 · {name}",
   "LANDING POINT · {name}": "登陸點 · {name}",
   "{network}: cached copy unavailable": "{network}：緩存副本不可用",
-  "Our air quality copy is unavailable": "我們的空氣質量副本不可用"
+  "Our air quality copy is unavailable": "我們的空氣質量副本不可用",
+  "That trip is larger than {size} MB": "該行程超過 {size} MB",
+  "Too many saved trips: delete some first": "保存的行程過多：請先刪除一些",
+  "Only the person who saved a trip can change it": "只有保存該行程的人才能修改",
+  "That trip is gone. The list was reloaded": "該行程已不存在。列表已重新加載",
+  "Saved": "已保存",
+  "Open {name}": "打開 {name}",
+  "Delete {name}": "刪除 {name}",
+  "Save {name} as a trip": "將 {name} 保存為行程",
+  "That file can no longer be read": "該文件已無法讀取",
+  "Name this trip": "為此行程命名"
 }

@@ -5432,5 +5432,15 @@
   "CABLE · {name}": "KABEL · {name}",
   "LANDING POINT · {name}": "ANLANDEPUNKT · {name}",
   "{network}: cached copy unavailable": "{network}: Kopie im Zwischenspeicher nicht verfügbar",
-  "Our air quality copy is unavailable": "Unsere Luftqualitätskopie ist nicht verfügbar"
+  "Our air quality copy is unavailable": "Unsere Luftqualitätskopie ist nicht verfügbar",
+  "That trip is larger than {size} MB": "Dieser Ausflug ist größer als {size} MB",
+  "Too many saved trips: delete some first": "Zu viele gespeicherte Ausflüge: zuerst einige löschen",
+  "Only the person who saved a trip can change it": "Nur wer einen Ausflug gespeichert hat, kann ihn ändern",
+  "That trip is gone. The list was reloaded": "Dieser Ausflug ist weg. Die Liste wurde neu geladen",
+  "Saved": "Gespeichert",
+  "Open {name}": "{name} öffnen",
+  "Delete {name}": "{name} löschen",
+  "Save {name} as a trip": "{name} als Ausflug speichern",
+  "That file can no longer be read": "Diese Datei kann nicht mehr gelesen werden",
+  "Name this trip": "Diesen Ausflug benennen"
 }

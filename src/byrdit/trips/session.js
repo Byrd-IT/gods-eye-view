@@ -114,7 +114,11 @@ export async function storedForm(file) {
     return { format, content: base64Of(bytes), bytes: bytes.length };
   }
   const text = await file.text();
-  return { format, content: text, bytes: new TextEncoder().encode(text).length };
+  return {
+    format,
+    content: text,
+    bytes: new TextEncoder().encode(text).length,
+  };
 }
 
 const defaultAsk = (message, initial) => {

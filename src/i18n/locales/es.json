@@ -5550,5 +5550,15 @@
   "CABLE · {name}": "CABLE SUBMARINO · {name}",
   "LANDING POINT · {name}": "PUNTO DE AMARRE · {name}",
   "{network}: cached copy unavailable": "{network}: copia en caché no disponible",
-  "Our air quality copy is unavailable": "Nuestra copia de la calidad del aire no está disponible"
+  "Our air quality copy is unavailable": "Nuestra copia de la calidad del aire no está disponible",
+  "That trip is larger than {size} MB": "Ese viaje supera los {size} MB",
+  "Too many saved trips: delete some first": "Demasiados viajes guardados: borra algunos primero",
+  "Only the person who saved a trip can change it": "Solo quien guardó un viaje puede cambiarlo",
+  "That trip is gone. The list was reloaded": "Ese viaje ya no está. Se recargó la lista",
+  "Saved": "Guardado",
+  "Open {name}": "Abrir {name}",
+  "Delete {name}": "Eliminar {name}",
+  "Save {name} as a trip": "Guardar {name} como viaje",
+  "That file can no longer be read": "Ese archivo ya no se puede leer",
+  "Name this trip": "Ponle nombre a este viaje"
 }

@@ -5904,5 +5904,15 @@
   "CABLE · {name}": "كابل · {name}",
   "LANDING POINT · {name}": "نقطة إنزال · {name}",
   "{network}: cached copy unavailable": "{network}: النسخة المخزَّنة غير متوفرة",
-  "Our air quality copy is unavailable": "نسخة جودة الهواء الخاصة بنا غير متوفرة"
+  "Our air quality copy is unavailable": "نسخة جودة الهواء الخاصة بنا غير متوفرة",
+  "That trip is larger than {size} MB": "هذه الرحلة أكبر من {size} ميغابايت",
+  "Too many saved trips: delete some first": "رحلات محفوظة كثيرة جدًا: احذف بعضها أولًا",
+  "Only the person who saved a trip can change it": "لا يغيّر الرحلة إلا من حفظها",
+  "That trip is gone. The list was reloaded": "هذه الرحلة لم تعد موجودة. أُعيد تحميل القائمة",
+  "Saved": "محفوظة",
+  "Open {name}": "فتح {name}",
+  "Delete {name}": "حذف {name}",
+  "Save {name} as a trip": "حفظ {name} كرحلة",
+  "That file can no longer be read": "لم يعد هذا الملف قابلًا للقراءة",
+  "Name this trip": "تسمية هذه الرحلة"
 }

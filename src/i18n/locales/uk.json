@@ -5668,5 +5668,15 @@
   "CABLE · {name}": "КАБЕЛЬ · {name}",
   "LANDING POINT · {name}": "ТОЧКА ВИХОДУ НА БЕРЕГ · {name}",
   "{network}: cached copy unavailable": "{network}: кешована копія недоступна",
-  "Our air quality copy is unavailable": "Наша копія даних про якість повітря недоступна"
+  "Our air quality copy is unavailable": "Наша копія даних про якість повітря недоступна",
+  "That trip is larger than {size} MB": "Ця поїздка більша за {size} МБ",
+  "Too many saved trips: delete some first": "Забагато збережених поїздок: спершу видаліть частину",
+  "Only the person who saved a trip can change it": "Змінити поїздку може лише той, хто її зберіг",
+  "That trip is gone. The list was reloaded": "Цієї поїздки більше немає. Список перезавантажено",
+  "Saved": "Збережено",
+  "Open {name}": "Відкрити {name}",
+  "Delete {name}": "Видалити {name}",
+  "Save {name} as a trip": "Зберегти {name} як поїздку",
+  "That file can no longer be read": "Цей файл більше не читається",
+  "Name this trip": "Назвати цю поїздку"
 }

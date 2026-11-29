@@ -130,7 +130,9 @@ function geometryXml(geometry) {
     case 'LineString':
     case 'MultiLineString': {
       const lines =
-        type === 'LineString' ? [geometry.coordinates] : geometry.coordinates || [];
+        type === 'LineString'
+          ? [geometry.coordinates]
+          : geometry.coordinates || [];
       const xml = [];
       for (const line of Array.isArray(lines) ? lines : []) {
         const text = lineCoordinates(line);
@@ -144,7 +146,9 @@ function geometryXml(geometry) {
     case 'Polygon':
     case 'MultiPolygon': {
       const polygons =
-        type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates || [];
+        type === 'Polygon'
+          ? [geometry.coordinates]
+          : geometry.coordinates || [];
       const xml = [];
       for (const polygon of Array.isArray(polygons) ? polygons : []) {
         const rings = [];

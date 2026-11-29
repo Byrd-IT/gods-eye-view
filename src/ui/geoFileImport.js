@@ -325,6 +325,8 @@ export function initGeoFileImport({
         drawing: loaded.drawing,
         revoke: loaded.revoke,
         refreshGround: loaded.refreshGround,
+        // The File this was read from, so it can be saved again as a trip.
+        source: file,
       };
       imports.push(item);
       present();
@@ -413,6 +415,8 @@ export function initGeoFileImport({
     setVisible,
     flyTo,
     remove,
+    /** The File an import was read from (null once it is removed). */
+    source: (id) => find(id)?.source ?? null,
     /** What a file drew: its sets' ids, whether shown, and their items. */
     drawn: (id) => {
       const item = imports.find((entry) => entry.id === id);

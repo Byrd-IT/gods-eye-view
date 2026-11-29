@@ -5550,5 +5550,15 @@
   "CABLE · {name}": "כבל · {name}",
   "LANDING POINT · {name}": "נקודת נחיתה · {name}",
   "{network}: cached copy unavailable": "{network}: העותק השמור אינו זמין",
-  "Our air quality copy is unavailable": "העותק שלנו של איכות האוויר אינו זמין"
+  "Our air quality copy is unavailable": "העותק שלנו של איכות האוויר אינו זמין",
+  "That trip is larger than {size} MB": "הטיול הזה גדול מ-{size} MB",
+  "Too many saved trips: delete some first": "יותר מדי טיולים שמורים: מחקו כמה קודם",
+  "Only the person who saved a trip can change it": "רק מי ששמר טיול יכול לשנות אותו",
+  "That trip is gone. The list was reloaded": "הטיול הזה איננו. הרשימה נטענה מחדש",
+  "Saved": "נשמר",
+  "Open {name}": "פתח {name}",
+  "Delete {name}": "מחק {name}",
+  "Save {name} as a trip": "שמור את {name} כטיול",
+  "That file can no longer be read": "לא ניתן יותר לקרוא את הקובץ הזה",
+  "Name this trip": "לתת שם לטיול הזה"
 }

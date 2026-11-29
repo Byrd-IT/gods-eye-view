@@ -74,7 +74,8 @@ export function saveTripFromGeoJSON(
   meta,
   { client = createTripsClient() } = {},
 ) {
-  const content = typeof geojson === 'string' ? geojson : JSON.stringify(geojson);
+  const content =
+    typeof geojson === 'string' ? geojson : JSON.stringify(geojson);
   return client.create({
     name,
     format: 'geojson',
@@ -91,7 +92,10 @@ export function saveTripFromGeoJSON(
  */
 export async function openTrip(
   id,
-  { geoImport = globalThis.window?.__gevGeoImport, client = createTripsClient() } = {},
+  {
+    geoImport = globalThis.window?.__gevGeoImport,
+    client = createTripsClient(),
+  } = {},
 ) {
   if (!geoImport) throw new Error('The file import is not on this page');
   const { trip, content } = await client.get(id);
