@@ -806,6 +806,13 @@ export function initTripPlanner({
   function applyForm(form) {
     state.values = { ...defaultForm(), ...form };
     for (const [key, node] of Object.entries(state.fields)) {
+      if (key.startsWith('struct:')) {
+        const group = key.slice('struct:'.length);
+        const on = (state.values.structureGroups ?? []).includes(group);
+        state.values[key] = on;
+        node.checked = on;
+        continue;
+      }
       const value = state.values[key];
       if (node.type === 'checkbox') node.checked = Boolean(value);
       else node.value = value ?? '';
