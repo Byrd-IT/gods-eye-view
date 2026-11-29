@@ -69,7 +69,10 @@ const SETTLE_MS = Object.freeze([2000, 8000]);
 const INTERACTIVE_SELECTOR =
   'button, a[href], input, select, textarea, [role="button"], [role="tab"], [role="slider"], [role="switch"]';
 /** The Omnibar's own platform test for its Cmd/Ctrl+K shortcut (Omnibar.vue). */
-const IS_MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || '');
+const isMacPlatform = (windowRef) =>
+  /Mac|iPhone|iPad/.test(
+    windowRef?.navigator?.platform ?? globalThis.navigator?.platform ?? '',
+  );
 
 /** The English messages; the catalogs translate each one. */
 const LABELS = Object.freeze({
@@ -387,11 +390,14 @@ export function bindDockShrink({
   };
 
   // The fold and restore pairs name what they control and its state.
+  const isMac = isMacPlatform(windowRef);
   shrinkButton.setAttribute('aria-controls', 'command-dock');
   searchRestore.setAttribute('aria-controls', 'command-dock');
-  assistantShrink.setAttribute('aria-controls', 'gev-chat-panel');
-  assistantRestore.setAttribute('aria-controls', 'gev-chat-panel');
-  const expanded = () => {
+  const expanded = (panel) => {
+    // The assistant pair controls whichever surface is open (chat or voice).
+    const controlled = panel?.id || 'gev-chat-panel';
+    assistantShrink.setAttribute('aria-controls', controlled);
+    assistantRestore.setAttribute('aria-controls', controlled);
     shrinkButton.setAttribute('aria-expanded', String(!state.search));
     searchRestore.setAttribute('aria-expanded', String(!state.search));
     assistantShrink.setAttribute('aria-expanded', String(!state.assistant));
@@ -417,7 +423,7 @@ export function bindDockShrink({
     }
     assistantWasOpen = surfaceOpen;
     const panel = surfaceOpen ? openAssistantPanel() : null;
-    expanded();
+    expanded(panel);
 
     // The fold button rides the dock itself; the assistant's rides whichever
     // assistant surface is open. Neither is offered for an already-folded half.
@@ -567,7 +573,7 @@ export function bindDockShrink({
     const key = event.key;
     const expandKey =
       (key === 'k' || key === 'K') &&
-      (IS_MAC
+      (isMac
         ? event.metaKey && !event.ctrlKey
         : event.ctrlKey && !event.metaKey) &&
       !event.altKey;
