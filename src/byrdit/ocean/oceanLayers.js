@@ -76,7 +76,9 @@ export const WARMING_RETRY_MS = 30 * 1000;
 export const GIBS_BASE = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best';
 /** The deepest GIBS level a draped underlay loads (the product's own ~2 km). */
 export const GIBS_MAX_LEVEL = 7;
-/** One day in milliseconds, for the UTC date a product is a day behind on. */
+/** How opaque a draped colour underlay is (the base map shows through). */
+export const IMAGERY_ALPHA = 0.6;
+/** One day in milliseconds, for the UTC date a product is days behind on. */
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The error a still-loading route answers with (503 `source_warming`). */
@@ -172,7 +174,7 @@ export const OCEAN_LAYERS = Object.freeze([
     icon: '≈',
     provider: 'NOAA NCEI ETOPO 2022',
     viewport: true,
-    maxViewDeg: 3,
+    maxViewDeg: 2,
     guidance: 'Zoom in to load depth contours',
     shipwrecks: false,
   }),
@@ -566,6 +568,8 @@ export function createOceanLayers(
           },
         }) ?? null;
       if (!handle) return;
+      // Part see-through, so the chart lines and the base map stay readable.
+      handle.alpha = IMAGERY_ALPHA;
       imageryHandle = handle;
       coloursDate = date;
     };

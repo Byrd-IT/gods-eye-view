@@ -56,6 +56,79 @@ const COMPASS = [
   'NNW',
 ];
 
+/** A contour shorter than this (degrees of path) gets no label point. */
+const MIN_LABELLED_LINE_DEG = 0.01;
+
+/** Path length of a coordinate list, in degrees. */
+function pathLength(coords) {
+  let total = 0;
+  for (let i = 1; i < coords.length; i += 1)
+    total += Math.hypot(
+      coords[i][0] - coords[i - 1][0],
+      coords[i][1] - coords[i - 1][1],
+    );
+  return total;
+}
+
+/** The point half way along a coordinate list (by path length). */
+function midpointOf(coords) {
+  const half = pathLength(coords) / 2;
+  let walked = 0;
+  for (let i = 1; i < coords.length; i += 1) {
+    const step = Math.hypot(
+      coords[i][0] - coords[i - 1][0],
+      coords[i][1] - coords[i - 1][1],
+    );
+    if (walked + step >= half && step > 0) {
+      const t = (half - walked) / step;
+      return [
+        Number(
+          (coords[i - 1][0] + (coords[i][0] - coords[i - 1][0]) * t).toFixed(5),
+        ),
+        Number(
+          (coords[i - 1][1] + (coords[i][1] - coords[i - 1][1]) * t).toFixed(5),
+        ),
+      ];
+    }
+    walked += step;
+  }
+  return coords[0];
+}
+
+/**
+ * The map draws a line without text, so each contour long enough to read gets
+ * a second record: a point on its middle carrying the same name and facts.
+ * The layer shows it as a labelled pin ("60 ft (10 fm)"), so the value of a
+ * line is on the map, not only in its click card.
+ *
+ * @param {object[]} records - Line records.
+ * @returns {object[]} The lines followed by their label points.
+ */
+export function withLabelPoints(records) {
+  const labels = [];
+  for (const record of records) {
+    const geometry = record.geometry;
+    const parts =
+      geometry?.type === 'LineString'
+        ? [geometry.coordinates]
+        : geometry?.type === 'MultiLineString'
+          ? geometry.coordinates
+          : [];
+    let longest = null;
+    for (const part of parts)
+      if (!longest || pathLength(part) > pathLength(longest)) longest = part;
+    if (!longest || longest.length < 2) continue;
+    if (pathLength(longest) < MIN_LABELLED_LINE_DEG) continue;
+    labels.push({
+      key: `${record.key}:label`,
+      geometry: { type: 'Point', coordinates: midpointOf(longest) },
+      rank: record.rank,
+      properties: { ...record.properties },
+    });
+  }
+  return [...records, ...labels];
+}
+
 /**
  * ETOPO elevation grid to depth contours. Elevation is metres above sea level,
  * so depth is its negation; land (zero or positive) drops out entirely rather
@@ -101,7 +174,7 @@ export function normalizeEtopoDepth(tiles) {
       });
     }
   }
-  return { records };
+  return { records: withLabelPoints(records) };
 }
 
 /** Elevation in, depth out; `null` when no cell is below sea level. */
@@ -167,7 +240,7 @@ export function normalizeChartedDepth(pages) {
       records.push({ key, geometry, rank: 0, properties });
     }
   }
-  return { records };
+  return { records: withLabelPoints(records) };
 }
 
 /** Fathoms to one decimal, without the pointless `.0`. */
@@ -244,7 +317,7 @@ export function normalizeSst(grid, dataAsOf) {
       },
     });
   }
-  return { records, dataAsOf };
+  return { records: withLabelPoints(records), dataAsOf };
 }
 
 /**
@@ -282,7 +355,7 @@ export function normalizeChlorophyll(grid, dataAsOf) {
       },
     });
   }
-  return { records, dataAsOf };
+  return { records: withLabelPoints(records), dataAsOf };
 }
 
 /**

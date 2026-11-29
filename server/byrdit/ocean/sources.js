@@ -460,10 +460,10 @@ export const LAYER_CAPS = {
   pipelines: 3000,
   reefs: 5000,
   buoys: 5000,
-  depth: 4000,
-  'charted-depth': 3000,
-  sst: 3000,
-  chlorophyll: 3000,
+  depth: 8000,
+  'charted-depth': 6000,
+  sst: 4000,
+  chlorophyll: 4000,
   currents: 3000,
 };
 

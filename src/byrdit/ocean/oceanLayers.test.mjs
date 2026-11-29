@@ -262,7 +262,7 @@ test('the ten ocean layer specs are stable', () => {
   );
   assert.deepEqual(
     OCEAN_LAYERS.map((layer) => layer.maxViewDeg),
-    [12, 40, 40, 8, null, 3, 4, 20, 20, 20],
+    [12, 40, 40, 8, null, 2, 4, 20, 20, 20],
   );
   assert.deepEqual(
     OCEAN_LAYERS.map((layer) => layer.viewport),
@@ -874,6 +874,11 @@ test('sea temperature drapes GIBS imagery for the day its lines carry', async ()
   });
   await sst.enable(viewer);
   assert.equal(globe.added.length, 1, 'one imagery layer after the first body');
+  assert.equal(
+    globe.added[0].handle.alpha,
+    0.6,
+    'colours are part see-through',
+  );
   assert.equal(
     globe.added[0].spec.url,
     'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/' +

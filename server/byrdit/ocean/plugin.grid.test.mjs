@@ -168,8 +168,11 @@ for (const [layer, kind, dataAsOf] of LAYERS) {
     assert.equal(answer.body.dataAsOf, dataAsOf);
     assert.ok(answer.body.features.length > 0, 'has features');
     for (const feature of answer.body.features) {
+      // A contour is a line; its label is a point on the line's middle.
       assert.ok(
-        ['LineString', 'MultiLineString'].includes(feature.geometry.type),
+        ['LineString', 'MultiLineString', 'Point'].includes(
+          feature.geometry.type,
+        ),
       );
       assert.equal(feature.properties.kind, kind);
       assert.equal(feature.properties.dataAsOf, dataAsOf);

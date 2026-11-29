@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 import { parseEsriAscii } from './grid.js';
 import {
+  withLabelPoints,
   CHL_LEVELS,
   DEPTH_LEVELS_FT,
   normalizeChartedDepth,
@@ -12,6 +13,10 @@ import {
   normalizeEtopoDepth,
   normalizeSst,
 } from './normalizeGrid.js';
+
+/** The line records of a normalizer's answer (the label points are tested apart). */
+const linesOf = (records) =>
+  records.filter((record) => record.geometry.type !== 'Point');
 
 const fixtureText = (name) =>
   readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
@@ -41,7 +46,9 @@ test('DEPTH_LEVELS_FT is every 10 ft to 200, then the chart steps', () => {
 
 const etopoGrid = () => grid('etopo-orange-beach.asc');
 const etopoRecords = () =>
-  normalizeEtopoDepth([{ tileKey: 'gulf', grid: etopoGrid() }]).records;
+  linesOf(
+    normalizeEtopoDepth([{ tileKey: 'gulf', grid: etopoGrid() }]).records,
+  );
 const feetOf = (record) => Number(record.key.split(':')[1]);
 
 test('normalizeEtopoDepth traces only the levels the tile actually reaches', () => {
@@ -104,7 +111,9 @@ test('normalizeEtopoDepth ranks deep water last and drops land', () => {
   values[0] = 4;
   const deep = { ncols, nrows, xll: -90, yll: 25, cell: 0.1, values };
 
-  const { records } = normalizeEtopoDepth([{ tileKey: 'bowl', grid: deep }]);
+  const records = linesOf(
+    normalizeEtopoDepth([{ tileKey: 'bowl', grid: deep }]).records,
+  );
   assert.deepEqual(
     records.map((record) => record.properties.name),
     ['800 ft', '1000 ft', '1200 ft (200 fm)'],
@@ -136,7 +145,7 @@ test('normalizeChartedDepth reads the ENC depth contours as chart text', () => {
   const pages = [
     { band: 'coastal', payload: fixture('enc-coastal-depth-contours.json') },
   ];
-  const { records } = normalizeChartedDepth(pages);
+  const records = linesOf(normalizeChartedDepth(pages).records);
   assert.equal(records.length, 4);
 
   const first = records[0];
@@ -223,7 +232,9 @@ test('normalizeChartedDepth skips anything without a depth or a line', () => {
     ],
   };
 
-  const { records } = normalizeChartedDepth([{ band: 'general', payload }]);
+  const records = linesOf(
+    normalizeChartedDepth([{ band: 'general', payload }]).records,
+  );
   assert.equal(records.length, 1);
   const [record] = records;
   assert.equal(record.key, 'general:1');
@@ -239,7 +250,8 @@ test('normalizeChartedDepth skips anything without a depth or a line', () => {
 const sstRecords = () => normalizeSst(grid('mur-sst-patch.asc'), '2026-11-27');
 
 test('normalizeSst draws whole-degree Fahrenheit isotherms', () => {
-  const { records, dataAsOf } = sstRecords();
+  const { records: all, dataAsOf } = sstRecords();
+  const records = linesOf(all);
   assert.equal(dataAsOf, '2026-11-27');
   // The patch runs 20.9 C to 27.2 C, so 70 F to 81 F is where lines exist.
   const levels = [
@@ -275,10 +287,11 @@ test('normalizeSst draws whole-degree Fahrenheit isotherms', () => {
 // ---------------------------------------------------------- chlorophyll
 
 test('normalizeChlorophyll keeps only the published water-colour levels', () => {
-  const { records, dataAsOf } = normalizeChlorophyll(
+  const { records: all, dataAsOf } = normalizeChlorophyll(
     grid('modis-chl-patch.asc'),
     '2026-11-21',
   );
+  const records = linesOf(all);
   assert.equal(dataAsOf, '2026-11-21');
   assert.equal(records.length, 12);
   const levels = [
@@ -376,4 +389,76 @@ test('normalizeCurrents returns nothing when the two grids do not match', () => 
   assert.deepEqual(normalizeCurrents(u, { ...v, ncols: 3 }).records, []);
   assert.deepEqual(normalizeCurrents(u, { ...v, cell: 0.5 }).records, []);
   assert.deepEqual(normalizeCurrents(u, null).records, []);
+});
+
+// -------------------------------------------------------------- label points
+
+test('withLabelPoints puts a named point on the middle of each long contour', () => {
+  const line = (key, coordinates) => ({
+    key,
+    geometry: { type: 'LineString', coordinates },
+    rank: 7,
+    properties: { name: '60 ft (10 fm)', kind: 'Depth contour' },
+  });
+  const long = line('a', [
+    [-88, 30],
+    [-87.9, 30],
+    [-87.8, 30],
+  ]);
+  const tiny = line('b', [
+    [-88, 30],
+    [-87.999, 30],
+  ]);
+  const multi = {
+    key: 'c',
+    geometry: {
+      type: 'MultiLineString',
+      coordinates: [
+        [
+          [-88, 30],
+          [-87.995, 30],
+        ],
+        [
+          [-87, 30],
+          [-86.9, 30],
+          [-86.8, 30.2],
+        ],
+      ],
+    },
+    rank: 0,
+    properties: { name: '30 ft (5 fm)' },
+  };
+  const out = withLabelPoints([long, tiny, multi]);
+  const points = out.filter((record) => record.geometry.type === 'Point');
+  assert.equal(out.length, 3 + 2, 'the tiny line gets no label');
+  assert.deepEqual(
+    out.slice(0, 3).map((record) => record.key),
+    ['a', 'b', 'c'],
+    'the lines come first, untouched',
+  );
+  assert.deepEqual(
+    points.map((record) => record.key),
+    ['a:label', 'c:label'],
+  );
+  // Half way along 0.2 degrees of longitude is the middle vertex.
+  assert.deepEqual(points[0].geometry.coordinates, [-87.9, 30]);
+  assert.equal(points[0].rank, 7);
+  assert.equal(points[0].properties.name, '60 ft (10 fm)');
+  assert.notEqual(points[0].properties, long.properties, 'copied, not shared');
+  // A multi-line is labelled on its longest part.
+  assert.ok(points[1].geometry.coordinates[0] > -87.1);
+});
+
+test('the depth, temperature and water-colour normalizers label their lines, currents do not', () => {
+  const depth = normalizeEtopoDepth([
+    { tileKey: 'gulf', grid: etopoGrid() },
+  ]).records;
+  assert.ok(depth.some((record) => record.geometry.type === 'Point'));
+  const labelled = depth.find((record) => record.key.endsWith(':label'));
+  assert.match(labelled.properties.name, /^\d+ ft/);
+  assert.equal(labelled.properties.__gevKind, 'depth-contour');
+  const keys = depth.map((record) => record.key);
+  assert.equal(new Set(keys).size, keys.length, 'keys are unique');
+  const arrows = currents().records;
+  assert.ok(arrows.every((record) => record.geometry.type === 'LineString'));
 });
