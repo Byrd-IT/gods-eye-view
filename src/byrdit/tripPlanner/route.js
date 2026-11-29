@@ -7,7 +7,9 @@
  * point out through every primary, then home from the last one to the return
  * gate — because the return leg is fixed by R11 ("no reef backtrack"). With
  * the example's seven marks that lands on the example's own order, which is
- * also the shortest of all 5040 orders.
+ * also the shortest of all 5040 orders. With more candidates than that the
+ * 2-opt runs on the head of the nearest-neighbour chain (`cap * 3` marks), so
+ * the cost stays bounded no matter how big the mark list is.
  *
  * Scouts are R9, geometry only: within `scoutMaxOffsetNm` of the leg, at most
  * `scoutsPerLeg` per leg, nearest first. Their colour fit is not checked
@@ -103,8 +105,16 @@ export function twoOpt(order, ends) {
  */
 export function orderPrimaries(candidates, { start, gate, limit = 7 }) {
   if (!candidates.length) return [];
-  const ordered = twoOpt(nearestFirst(candidates, start), { start, gate });
-  const cap = Math.max(1, Math.min(ordered.length, Math.floor(limit)));
+  const cap = Math.max(1, Math.min(candidates.length, Math.floor(limit)));
+  // 2-opt costs O(n^3) per pass: run it on the head of the nearest-neighbour
+  // chain around the size asked for, never on every candidate. The chain over
+  // the whole list chooses which marks come out; the bound is what keeps a
+  // 1261-mark catalogue from freezing the card for seconds.
+  const shortlist = nearestFirst(candidates, start).slice(
+    0,
+    Math.min(candidates.length, cap * 3),
+  );
+  const ordered = twoOpt(shortlist, { start, gate });
   return ordered.slice(0, cap);
 }
 

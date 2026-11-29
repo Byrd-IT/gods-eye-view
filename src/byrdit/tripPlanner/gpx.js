@@ -26,16 +26,22 @@ function tag(body, name) {
 
 /** XML entities a Garmin export uses. Tags are stripped: values are text. */
 export function decodeEntities(text) {
+  // A numeric entity must name a real code point: an out-of-range or surrogate
+  // value yields nothing rather than throwing out of the parser.
+  const numeric = (digits, radix) => {
+    const code = Number.parseInt(digits, radix);
+    if (!Number.isFinite(code) || code < 0 || code > 0x10ffff) return '';
+    if (code >= 0xd800 && code <= 0xdfff) return '';
+    return String.fromCodePoint(code);
+  };
   return String(text ?? '')
     .replace(/<[^>]*>/g, ' ')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, code) =>
-      String.fromCodePoint(parseInt(code, 16)),
-    )
+    .replace(/&#(\d+);/g, (_, code) => numeric(code, 10))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code) => numeric(code, 16))
     .replace(/&amp;/g, '&')
     .replace(/\s+/g, ' ')
     .trim();

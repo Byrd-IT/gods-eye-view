@@ -70,6 +70,29 @@ test('nearest-first starts from the mark nearest the gulf point', () => {
   assert.equal(new Set(ordered.map((mark) => mark.name)).size, 7);
 });
 
+test('a long candidate list is ordered in bounded time, never the whole 2-opt', () => {
+  // The card hands this function every mark the filters keep (hundreds from
+  // the ADCNR catalogue). A full 2-opt over that is O(n^3) and froze the card
+  // for seconds, so the shortlist is bounded: 400 marks must still be cheap.
+  const many = [];
+  for (let i = 0; i < 400; i += 1) {
+    many.push({
+      name: `Mark ${i}`,
+      lat: 29.8 + (i % 20) * 0.01,
+      lon: -87.9 + Math.floor(i / 20) * 0.01,
+      coord: [-87.9 + Math.floor(i / 20) * 0.01, 29.8 + (i % 20) * 0.01],
+      depthFt: 96,
+      struct: 'Tank',
+    });
+  }
+  const started = performance.now();
+  const ordered = orderPrimaries(many, { start: gulf, gate, limit: 7 });
+  const elapsed = performance.now() - started;
+  assert.equal(ordered.length, 7);
+  assert.equal(new Set(ordered.map((mark) => mark.name)).size, 7);
+  assert.ok(elapsed < 400, `400 marks ordered in ${elapsed.toFixed(1)} ms`);
+});
+
 test('scouts sit within the offset of a leg, grouped by leg, capped', () => {
   const primaries = examplePrimaries.slice(0, 2);
   // The first leg runs almost due south along -87.7623 from 30.0102.

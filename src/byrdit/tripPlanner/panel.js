@@ -35,8 +35,10 @@ import { formFromTrip, listPlans, openPlan, savePlan } from './tripClient.js';
 export const PANEL_ID = 'trip-planner-panel';
 export const BODY_ID = 'trip-planner-panel-body';
 
-/** How many candidate marks the card lists at once. */
-export const MAX_LISTED_MARKS = 300;
+/** How many candidate marks the card lists at once (a name filter narrows it). */
+export const MAX_LISTED_MARKS = 500;
+/** The largest GPX the card will read into memory (text, waypoints only). */
+export const MAX_GPX_BYTES = 4 * 1024 * 1024;
 
 const el = (doc, tag, parent, { text, cls, attrs } = {}) => {
   const node = doc.createElement(tag);
@@ -197,6 +199,7 @@ export function initTripPlanner({
     fields: {},
     gpxMarks: [],
     selected: new Set(),
+    markQuery: '',
     plan: null,
     busy: false,
     dirty: false,
@@ -240,6 +243,13 @@ export function initTripPlanner({
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files?.[0];
     if (!file) return;
+    if (file.size > MAX_GPX_BYTES) {
+      setStatus(
+        `That GPX file is ${Math.round(file.size / 1024)} KB; the card reads files up to ${MAX_GPX_BYTES / 1024} KB`,
+        'bad',
+      );
+      return;
+    }
     try {
       state.gpxMarks = parseGpxWaypoints(await file.text());
       state.selected.clear();
@@ -249,6 +259,23 @@ export function initTripPlanner({
     }
   });
   const markNote = el(doc, 'p', marksSection, { cls: 'gev-tp-note' });
+  // A name filter above the list: the catalogue is longer than the list, and
+  // every mark must be reachable by typing part of its name.
+  const filterRow = el(doc, 'label', marksSection, { cls: 'gev-tp-gpx' });
+  el(doc, 'span', filterRow, { text: 'Find a mark', cls: 'gev-tp-label' });
+  const markFilter = el(doc, 'input', filterRow, {
+    cls: 'gev-tp-input',
+    attrs: {
+      type: 'search',
+      'data-tp-mark-filter': '',
+      placeholder: 'name contains…',
+      'aria-label': 'Find a mark by name',
+    },
+  });
+  markFilter.addEventListener('input', () => {
+    state.markQuery = markFilter.value;
+    renderMarks();
+  });
   const markList = el(doc, 'div', marksSection, { cls: 'gev-tp-marks' });
   const markActions = el(doc, 'div', marksSection, { cls: 'gev-tp-row' });
   const tickAll = el(doc, 'button', markActions, {
@@ -590,25 +617,45 @@ export function initTripPlanner({
     return readInputs(state.values);
   }
 
-  function shownMarks() {
+  function matchingMarks() {
     const inputs = currentInputs();
     const all = candidatesFor(state.values.markSource, {
       gpxMarks: state.gpxMarks,
     }).marks;
-    if (state.values.markSource !== 'public')
-      return all.slice(0, MAX_LISTED_MARKS);
-    const { kept } = filterMarks(all, inputs, { launch: launchPoint(inputs) });
-    return kept.slice(0, MAX_LISTED_MARKS);
+    const source = state.values.markSource;
+    const inside =
+      source === 'public'
+        ? filterMarks(all, inputs, { launch: launchPoint(inputs) }).kept
+        : all;
+    const query = String(state.markQuery ?? '')
+      .trim()
+      .toLowerCase();
+    if (!query) return inside;
+    return inside.filter((mark) =>
+      String(mark.name ?? '')
+        .toLowerCase()
+        .includes(query),
+    );
+  }
+
+  function shownMarks() {
+    return matchingMarks().slice(0, MAX_LISTED_MARKS);
   }
 
   function renderMarks() {
     const source = state.values.markSource;
     const { marks, note } = candidatesFor(source, { gpxMarks: state.gpxMarks });
-    const shown = shownMarks();
-    markNote.textContent =
+    const matching = matchingMarks();
+    const shown = matching.slice(0, MAX_LISTED_MARKS);
+    const counted =
       source === 'public'
-        ? `${note}. ${shown.length} inside the depth and structure filters${marks.length > shown.length ? ` of ${marks.length}` : ''}.`
-        : note;
+        ? `${matching.length} of ${marks.length} marks match the depth, structure and name filters`
+        : `${matching.length} of ${marks.length} waypoints in your GPX`;
+    markNote.textContent =
+      `${note}. ${counted}` +
+      (matching.length > shown.length
+        ? ` — the list shows the first ${shown.length}; type a name to reach the rest.`
+        : '.');
     markList.textContent = '';
     for (const mark of shown) {
       const row = el(doc, 'label', markList, { cls: 'gev-tp-mark' });

@@ -41,6 +41,27 @@ test('entities are decoded once, tags stripped', () => {
   assert.equal(decodeEntities('&#65;&#x42;'), 'AB');
 });
 
+test('a numeric entity that names no code point is dropped, not thrown', () => {
+  // A hand-made export can carry &#xD800; or a number past U+10FFFF;
+  // String.fromCodePoint() throws on both, which would abort the whole parse.
+  assert.equal(decodeEntities('ok &#xD800; &#1114112; &#x110000; end'), 'ok end');
+  assert.doesNotThrow(() => decodeEntities('&#99999999999999999999;'));
+  assert.doesNotThrow(() =>
+    parseGpxWaypoints(
+      '<gpx><wpt lat="29.9" lon="-87.7"><name>&#xD800;bad</name></wpt></gpx>',
+    ),
+  );
+});
+
+test('a DOCTYPE with an entity declaration is never expanded', () => {
+  const bombs = `<?xml version="1.0"?><!DOCTYPE gpx [
+    <!ENTITY lol "lol"><!ENTITY lol2 "&lol;&lol;&lol;&lol;">
+  ]><gpx><wpt lat="29.9" lon="-87.7"><name>&lol2; Tank</name></wpt></gpx>`;
+  const marks = parseGpxWaypoints(bombs);
+  assert.equal(marks.length, 1);
+  assert.equal(marks[0].name, '&lol2; Tank', 'the entity stays literal text');
+});
+
 test('an empty file yields no marks', () => {
   assert.deepEqual(parseGpxWaypoints(''), []);
   assert.deepEqual(parseGpxWaypoints(null), []);
