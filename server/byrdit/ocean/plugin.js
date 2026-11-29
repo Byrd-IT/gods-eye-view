@@ -1,7 +1,8 @@
 /**
  * Vite dev/preview plugin that serves the Byrd-IT ocean layers.
  *
- * Five point/line layers and a planner point feed, fetched from public
+ * Ten layers (five point/line layers and five map layers: depth contours, sea
+ * temperature, water colour, currents) and a planner point feed, fetched from public
  * publishers on demand: nothing is downloaded until a request needs it, each
  * source refreshes on its own clock, one refresh runs at a time per source,
  * pages of the same host are a second apart, and a failed source backs off
