@@ -1,0 +1,42 @@
+<?xml version="1.0" ?>
+<gpx xmlns="http://www.topografix.com/GPX/1/1" xalan="http://xml.apache.org/xalan" xsi="http://www.w3.org/2001/XMLSchema-instance" creator="Esri" version="1.1">
+  <wpt lon="-88.51038300020106" lat="29.992216999621874">
+    <ele>0</ele>
+    <name>Tugboat "Gerald Corcoran"</name>
+    <desc>FH-13</desc>
+  </wpt>
+  <wpt lon="-88.52254999980148" lat="30.03629999970333">
+    <ele>0</ele>
+    <name>Shrimp Boat "Tuan Phuong"</name>
+    <desc>FH-13</desc>
+  </wpt>
+  <wpt lon="-88.51500000029995" lat="30.00650000028446">
+    <ele>0</ele>
+    <name>Shrimp Boat "St. John"</name>
+    <desc>FH-13</desc>
+  </wpt>
+  <wpt lon="-88.5278170001787" lat="30.06498299965497">
+    <ele>0</ele>
+    <name>Florida Limestone Pyramids</name>
+    <desc>FH-13</desc>
+  </wpt>
+  <wpt lon="-88.5346329997363" lat="30.06444999990209">
+    <ele>0</ele>
+    <name>Florida Limestone Pyramids</name>
+    <desc>FH-13</desc>
+  </wpt>
+  <wpt lon="-88.52531700042108" lat="30.062617000234678">
+    <ele>0</ele>
+    <name>Florida Limestone Pyramids</name>
+    <desc>FH-13</desc>
+  </wpt>
+  <wpt lon="-88.53901700020668" lat="30.062233000369975">
+    <ele>0</ele>
+    <name>Florida Limestone Pyramids</name>
+    <desc>FH-13</desc>
+  </wpt>
+  <wpt lon="-88.50201699984153" lat="30.03728299991822">
+    <ele>0</ele>
+    <name>Florida Limestone Pyramids</name>
+    <desc>FH-
+</gpx>

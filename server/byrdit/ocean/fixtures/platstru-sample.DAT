@@ -1,0 +1,19 @@
+EI  175    26136 2E14-JUL-199526-JUL-2022YN29-AUG-2023     5  5   I                1CAIS   4360  3000   OCS LEASE        00438  TERMIN              
+VR  182    27011 2E31-DEC-199413-SEP-1999NS15-JUN-2012     4  3  0JB               1WP    13855  1959  0OCS LEASE       G10665  TERMIN              
+WD   68    20035 2W01-JAN-197007-MAR-2025YS               12 12  0U                1FIXED  4368  5670  0OCS LEASE        00180  UNIT                
+ST   52    20719 2W01-JAN-198220-JUL-1994NN                0  0  0B-QTR            4FIXED  5145  1479  0OCS LEASE       G01241  PROD                
+SP   37    21668 2E01-JAN-196221-JUL-1994YN31-DEC-1978    24 13   B                1FIXED  2439  3690  0OCS LEASE        00697  TERMIN              
+MP   73    22210 3W01-JAN-197713-MAY-2025YN               18 15  0A                1FIXED   997  7541  0OCS LEASE       G02947  RELINQ              
+SS  209    20484 2W01-JAN-197106-MAY-2025YS               12 10  0J                1FIXED  1976  6523  0OCS LEASE        00827  SOP                 
+SS  108    21786 2W01-JAN-196120-MAR-2025NN                2     3CA               4FIXED  2477  1509  0OCS LEASE        00814  RELINQ              
+SM  212    21302 1W01-JAN-196010-JUN-1997NS01-JAN-1997     1  1  011               1CAIS   1746  2283  0OCS LEASE        00310  UNIT                
+VR   25    22516 2E01-JAN-198128-JUL-1994NS12-DEC-1991     3  1  0LJ               1WP     1600   340  0OCS LEASE       G03390  RELINQ              
+HI  129    10427 1E01-JAN-198810-JUN-1997NS20-JAN-1997     1  1  012               1CAIS   1017   598  0OCS LEASE       G01848  TERMIN              
+GA  296    10580 2E18-AUG-199307-FEB-1998YN19-MAR-1998     3  1   A                1FIXED  3920  1225   OCS LEASE        00714  TERMIN              
+EI   53    23939 2W08-FEB-199321-JUN-2004NS                1  1   9                2FIXED  1670  3550   OCS LEASE        00479  TERMIN              
+WC  367    23731 2E01-JAN-199023-AUG-1996YS09-AUG-1996     1  1   1                1FIXED  3639  2171   OCS LEASE       G13841  EXPIR               
+AC   25      183 4E25-APR-200028-SEP-2023YS                8  6  0A (Hoover)       1SPAR   2590  5694 10OCS LEASE       G10380  TERMIN              
+PL   11      708 1E07-NOV-200004-MAR-2022NN13-NOV-2022     2  2   G                1CAIS  13085   950   OCS LEASE        00071  RELINQ              
+WC   95     1627 3W03-JAN-200531-OCT-2023YN10-OCT-2024     2  2   A                1FIXED  2448  4570   OCS LEASE       G24710  TERMIN              
+AC  857     2008 3W12-NOV-200911-MAR-2025YN                       A (Perdido)      1SPAR   4099  2680   OCS LEASE       G17565  UNIT                
+AC  773     2689  E25-FEB-202415-OCT-2026YN                       A (Whale)        1SEMI   1055  1013   RUE             G30434  Approved            
