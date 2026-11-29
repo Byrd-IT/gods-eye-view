@@ -95,7 +95,9 @@ test('normalizes obstructions, dropping a blank category', () => {
     __gevDepthM: null,
     __gevSource: 'noaa-enc',
   });
-  const unnamed = records.find((record) => record.key === 'obstruction-3-760334');
+  const unnamed = records.find(
+    (record) => record.key === 'obstruction-3-760334',
+  );
   assert.equal(unnamed.properties.name, 'Charted obstruction');
   assert.equal(unnamed.properties.category, 'wellhead');
 });
@@ -180,10 +182,10 @@ test('a wreck and an obstruction sharing an OBJECTID keep separate ids', () => {
     { band: 3, kind: 'obstruction', payload: { features: [obstruction] } },
   ]);
   assert.equal(records.length, 2);
-  assert.deepEqual(
-    records.map((record) => record.key).sort(),
-    ['obstruction-3-4242', 'wreck-3-4242'],
-  );
+  assert.deepEqual(records.map((record) => record.key).sort(), [
+    'obstruction-3-4242',
+    'wreck-3-4242',
+  ]);
 });
 
 test('an approach-band page keys records by the FID field it was asked for', () => {
@@ -369,9 +371,16 @@ test('serves Louisiana permitted areas at the centre of their ring', () => {
     __gevSource: 'la-ldwf',
     __gevStatus: 'LA',
   });
-  assert.deepEqual(centroidOfRing([[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]), [
-    1, 1,
-  ]);
+  assert.deepEqual(
+    centroidOfRing([
+      [0, 0],
+      [2, 0],
+      [2, 2],
+      [0, 2],
+      [0, 0],
+    ]),
+    [1, 1],
+  );
 });
 
 test('joins Texas sites to their distinct materials', () => {
@@ -505,14 +514,7 @@ function buildZip({ name, body, method = 8, when = [2024, 5, 6, 7, 8, 10] }) {
   end.writeUInt16LE(1, 10);
   end.writeUInt32LE(46 + nameBytes.length, 12);
   end.writeUInt32LE(centralOffset, 16);
-  return Buffer.concat([
-    local,
-    nameBytes,
-    data,
-    central,
-    nameBytes,
-    end,
-  ]);
+  return Buffer.concat([local, nameBytes, data, central, nameBytes, end]);
 }
 
 test('inflates the first zip entry and reads its timestamp', () => {
@@ -561,7 +563,10 @@ test('filters records to a box, lines by their bounds', () => {
     properties: {},
     rank: 0,
   };
-  const kept = bboxFilter([inside, outside, crossing], [-88.5, 29.5, -87.5, 30.5]);
+  const kept = bboxFilter(
+    [inside, outside, crossing],
+    [-88.5, 29.5, -87.5, 30.5],
+  );
   assert.deepEqual(
     kept.map((record) => record.key),
     ['a', 'c'],

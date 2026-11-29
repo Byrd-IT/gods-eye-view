@@ -107,7 +107,8 @@ function defaultPayload(href) {
     return new Response(zipOf(fixture('platloc-sample.DAT')));
   if (href.includes('platstrufixed.zip'))
     return new Response(zipOf(fixture('platstru-sample.DAT')));
-  if (href.includes('GOA_Layers')) return Response.json(fixtureJson('boem-pipelines.json'));
+  if (href.includes('GOA_Layers'))
+    return Response.json(fixtureJson('boem-pipelines.json'));
   if (href.includes('encdirect.noaa.gov')) return Response.json(encPage(href));
   if (href.includes('adcnrweb'))
     // Alabama has no paging: the two `where` halves split the FID range.
@@ -120,12 +121,14 @@ function defaultPayload(href) {
     return new Response(fixture('ms-offshore.gpx'));
   if (href.includes('MSInshoreReef.gpx'))
     return new Response('<?xml version="1.0"?><gpx version="1.1"></gpx>');
-  if (href.includes('LA_Artificial_Reefs')) return Response.json(fixtureJson('la-reefs.json'));
+  if (href.includes('LA_Artificial_Reefs'))
+    return Response.json(fixtureJson('la-reefs.json'));
   if (href.includes('TPWD_ARViewer_Hosted'))
     return Response.json(
       href.includes('/2/query') ? txMaterials() : fixtureJson('tx-reefs.json'),
     );
-  if (href.includes('latest_obs.txt')) return new Response(fixture('ndbc-latest_obs.txt'));
+  if (href.includes('latest_obs.txt'))
+    return new Response(fixture('ndbc-latest_obs.txt'));
   if (href.includes('activestations.xml'))
     return new Response(fixture('ndbc-activestations.xml'));
   return new Response('not found', { status: 404 });
@@ -137,7 +140,11 @@ function defaultPayload(href) {
  * fetch whose message carries a credential and the token) or 'shrink' (a
  * one-segment pipeline answer). `gate` stalls every answer until it resolves.
  */
-function makeWorld({ states = {}, payloadFor = defaultPayload, gate = null } = {}) {
+function makeWorld({
+  states = {},
+  payloadFor = defaultPayload,
+  gate = null,
+} = {}) {
   const calls = [];
   const state = { ...states };
   const fetchImpl = async (url) => {
@@ -146,14 +153,21 @@ function makeWorld({ states = {}, payloadFor = defaultPayload, gate = null } = {
     const source = sourceOf(href) ?? 'unknown';
     const mode = state[source] ?? 'ok';
     if (gate) await gate;
-    if (mode === 'down') return new Response('publisher unavailable', { status: 503 });
-    if (mode === 'secret') return new Response('SECRET-TOKEN-123', { status: 500 });
+    if (mode === 'down')
+      return new Response('publisher unavailable', { status: 503 });
+    if (mode === 'secret')
+      return new Response('SECRET-TOKEN-123', { status: 500 });
     if (mode === 'throw')
-      throw new Error('boom https://user:pass@example.invalid/x SECRET-TOKEN-123');
+      throw new Error(
+        'boom https://user:pass@example.invalid/x SECRET-TOKEN-123',
+      );
     if (mode === 'shrink')
       return Response.json({
         type: 'FeatureCollection',
-        features: (fixtureJson('boem-pipelines.json').features ?? []).slice(0, 1),
+        features: (fixtureJson('boem-pipelines.json').features ?? []).slice(
+          0,
+          1,
+        ),
       });
     return payloadFor(href, source);
   };
@@ -161,8 +175,10 @@ function makeWorld({ states = {}, payloadFor = defaultPayload, gate = null } = {
     fetchImpl,
     calls,
     state,
-    callsTo: (source) => calls.filter((href) => sourceOf(href) === source).length,
-    callsMatching: (needle) => calls.filter((href) => href.includes(needle)).length,
+    callsTo: (source) =>
+      calls.filter((href) => sourceOf(href) === source).length,
+    callsMatching: (needle) =>
+      calls.filter((href) => href.includes(needle)).length,
   };
 }
 
@@ -226,7 +242,12 @@ function request(handler, { method = 'GET', url = '/' } = {}) {
         } catch {
           parsed = raw;
         }
-        resolve({ status: this.status, headers: this.headers, body: parsed, raw });
+        resolve({
+          status: this.status,
+          headers: this.headers,
+          body: parsed,
+          raw,
+        });
       },
     };
     handler(
@@ -282,7 +303,10 @@ test('an ENC page URL asks each layer only for the fields it publishes', () => {
     ),
     obstructions,
   );
-  assert.ok(!obstructions.includes('CATWRK'), 'an obstruction layer has no CATWRK');
+  assert.ok(
+    !obstructions.includes('CATWRK'),
+    'an obstruction layer has no CATWRK',
+  );
   assert.throws(() => encPageUrl(coastal, 'wrecks2', 0), /unknown ENC kind/);
 
   // The approach band publishes no OBJECTID at all: it is asked for its own
@@ -375,7 +399,9 @@ test('a bbox keeps only the features inside it', async (t) => {
   assert.equal(all.body.total, 21);
   assert.equal(world.callsTo('boem-platforms'), 2, 'both archives');
 
-  const box = await request(handler, { url: '/layer/platforms?bbox=-94.8,26.5,-94.6,27' });
+  const box = await request(handler, {
+    url: '/layer/platforms?bbox=-94.8,26.5,-94.6,27',
+  });
   assert.equal(box.status, 200);
   assert.ok(box.body.total > 0, 'the box has platforms in it');
   assert.ok(box.body.total < 21, `filtered, got ${box.body.total}`);
@@ -386,15 +412,27 @@ test('a bbox keeps only the features inside it', async (t) => {
     assert.ok(lat >= 26.5 && lat <= 27, `lat ${lat} in the box`);
   }
   assert.equal(box.body.sources['boem-platforms'].count, box.body.total);
-  assert.equal(world.callsTo('boem-platforms'), 2, 'served from the copy in hand');
+  assert.equal(
+    world.callsTo('boem-platforms'),
+    2,
+    'served from the copy in hand',
+  );
 });
 
 test('a malformed bbox is a 400', async (t) => {
   captureWarnings(t);
   const world = makeWorld();
   const handler = handlerOf(ocean(t, world));
-  for (const bbox of ['1,2,3', '10,0,-10,5', '-95,-91,-94,27', '0,0,1,91', 'a,b,c,d']) {
-    const res = await request(handler, { url: `/layer/platforms?bbox=${bbox}` });
+  for (const bbox of [
+    '1,2,3',
+    '10,0,-10,5',
+    '-95,-91,-94,27',
+    '0,0,1,91',
+    'a,b,c,d',
+  ]) {
+    const res = await request(handler, {
+      url: `/layer/platforms?bbox=${bbox}`,
+    });
     assert.equal(res.status, 400, bbox);
     assert.deepEqual(res.body, { error: 'bad_bbox' });
   }
@@ -415,7 +453,10 @@ test('non-GET methods and unknown routes are refused', async (t) => {
   captureWarnings(t);
   const world = makeWorld();
   const handler = handlerOf(ocean(t, world));
-  const post = await request(handler, { method: 'POST', url: '/layer/platforms' });
+  const post = await request(handler, {
+    method: 'POST',
+    url: '/layer/platforms',
+  });
   assert.equal(post.status, 405);
   assert.equal(post.body.error, 'method_not_allowed');
   const nowhere = await request(handler, { url: '/layers/platforms' });
@@ -444,8 +485,14 @@ test('a layer whose only source fails on an empty cache is a 503', async (t) => 
     },
   });
   assert.equal(res.body.features, undefined, 'never an empty 200');
-  assert.equal(world.calls.length, 1, 'the first archive failed, so it stopped');
-  assert.deepEqual(warns, ['[byrdit-ocean] boem-platforms refresh failed (http_503)']);
+  assert.equal(
+    world.calls.length,
+    1,
+    'the first archive failed, so it stopped',
+  );
+  assert.deepEqual(warns, [
+    '[byrdit-ocean] boem-platforms refresh failed (http_503)',
+  ]);
 });
 
 test('a failed refresh serves the last good copy as stale', async (t) => {
@@ -548,7 +595,9 @@ test('a refresh far smaller than the last good set is refused', async (t) => {
   assert.equal(refused.body.stale, true);
   assert.equal(refused.body.sources['boem-pipelines'].count, 3);
   assert.equal(world.callsTo('boem-pipelines'), 2, 'the refresh was attempted');
-  assert.deepEqual(warns, ['[byrdit-ocean] boem-pipelines refresh failed (shrunk)']);
+  assert.deepEqual(warns, [
+    '[byrdit-ocean] boem-pipelines refresh failed (shrunk)',
+  ]);
 });
 
 test('a second plugin instance serves from the disk cache without asking upstream', async (t) => {
@@ -604,7 +653,11 @@ test('points: kinds filter, limit, sorted ids and the unavailable list', async (
     url: '/points?bbox=-180,-90,180,90&kinds=reef,platform&limit=2',
   });
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body.unavailable, ['reef'], 'the whole reef layer is out');
+  assert.deepEqual(
+    res.body.unavailable,
+    ['reef'],
+    'the whole reef layer is out',
+  );
   assert.equal(res.body.total, 21);
   assert.equal(res.body.truncated, true);
   assert.equal(res.body.points.length, 2);
@@ -664,7 +717,9 @@ test('buoys: live observations, the station names and the three-hour limit', asy
   const world = makeWorld();
   const handler = handlerOf(ocean(t, world, { clock: () => clock }));
 
-  const res = await request(handler, { url: '/layer/buoys?bbox=-88.5,29.5,-87,30.5' });
+  const res = await request(handler, {
+    url: '/layer/buoys?bbox=-88.5,29.5,-87,30.5',
+  });
   assert.equal(res.status, 200);
   assert.equal(res.body.total, 1, 'only 42012 is in that box');
   assert.equal(res.body.dataAsOf, '2026-11-29');
@@ -677,13 +732,23 @@ test('buoys: live observations, the station names and the three-hour limit', asy
   assert.equal(buoy.properties.observed, '2026-11-29 01:20 UTC');
   assert.equal(buoy.properties.observedMs, Date.UTC(2026, 10, 29, 1, 20));
   assert.equal(buoy.properties.__gevKind, 'buoy');
-  assert.equal(world.callsMatching('activestations.xml'), 1, 'names fetched once');
+  assert.equal(
+    world.callsMatching('activestations.xml'),
+    1,
+    'names fetched once',
+  );
 
   clock = T0 + 5 * MINUTE;
-  const cached = await request(handler, { url: '/layer/buoys?bbox=-88.5,29.5,-87,30.5' });
+  const cached = await request(handler, {
+    url: '/layer/buoys?bbox=-88.5,29.5,-87,30.5',
+  });
   assert.equal(cached.body.total, 1);
   assert.equal(cached.body.stale, false);
-  assert.equal(world.callsMatching('latest_obs.txt'), 1, 'observations are cached');
+  assert.equal(
+    world.callsMatching('latest_obs.txt'),
+    1,
+    'observations are cached',
+  );
 
   // Past three hours the observations are no longer live weather.
   world.state['noaa-ndbc'] = 'down';
@@ -771,15 +836,30 @@ test('the card facts come first, in order, with the data date inside the first e
     const keys = Object.keys(feature.properties);
     const plain = keys.filter((key) => !key.startsWith('__gev'));
     const gev = keys.filter((key) => key.startsWith('__gev'));
-    assert.deepEqual(keys.slice(0, plain.length), plain, `${layer}: __gev last`);
-    assert.equal(gev.length, keys.length - plain.length, `${layer}: __gev count`);
+    assert.deepEqual(
+      keys.slice(0, plain.length),
+      plain,
+      `${layer}: __gev last`,
+    );
+    assert.equal(
+      gev.length,
+      keys.length - plain.length,
+      `${layer}: __gev count`,
+    );
 
     // The listed facts appear in the listed order, all before any other plain
     // key, and the data date is one of the eight the card can show.
     const facts = plain.filter((key) => order.includes(key));
-    assert.deepEqual(facts, order.filter((key) => facts.includes(key)));
+    assert.deepEqual(
+      facts,
+      order.filter((key) => facts.includes(key)),
+    );
     const extras = plain.filter((key) => !order.includes(key));
-    assert.deepEqual(plain.slice(facts.length), extras, `${layer}: extras last`);
+    assert.deepEqual(
+      plain.slice(facts.length),
+      extras,
+      `${layer}: extras last`,
+    );
     // The card shows the first eight facts of that order. The data date must be
     // one of them; buoys are the exception the brief keeps — they carry the
     // observation time inside the window and the data date after it.
