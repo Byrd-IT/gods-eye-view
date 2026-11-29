@@ -230,6 +230,22 @@ function areaBox(area) {
   return area.kind === 'gulf' ? [...GULF_BBOX] : [...area.bbox];
 }
 
+/**
+ * A report's time in ms. The vessel streams are time-series indices whose
+ * stored source gives `@timestamp` back as epoch milliseconds (a number), not
+ * the ISO string that was indexed (seen live 2026-11-28: every row was dropped
+ * as "no time" until this read both forms).
+ * @param {unknown} value
+ * @returns {number} NaN when it is neither
+ */
+export function reportTime(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
+  if (typeof value !== 'string' || !value.trim()) return NaN;
+  const text = value.trim();
+  if (/^\d{10,16}$/.test(text)) return Number(text);
+  return Date.parse(text);
+}
+
 /** Whether box `inner` [w, s, e, n] lies wholly inside box `outer`. */
 function within(inner, outer) {
   return (
@@ -387,7 +403,7 @@ export function createHistoryJob({
       for (const hit of answer?.hits ?? []) {
         const source = hit?._source ?? {};
         const place = parseLocation(source.location);
-        const t = Date.parse(source['@timestamp']);
+        const t = reportTime(source['@timestamp']);
         const bucket = rows.get(String(source.mmsi ?? ''));
         if (!bucket || !place || !Number.isFinite(t)) continue;
         const sog =

@@ -8,7 +8,12 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HISTORY_LIMITS, STREAMS, createHistoryJob } from './historyJob.js';
+import {
+  HISTORY_LIMITS,
+  STREAMS,
+  createHistoryJob,
+  reportTime,
+} from './historyJob.js';
 
 const BODY = {
   mmsi: ['369112000', '367162710'],
@@ -326,4 +331,54 @@ test('a map view inside the Gulf pulls the Gulf (to find home) and asks spots fo
       bottom_right: { lat: 34, lon: -75 },
     });
   }
+});
+
+test('report times are read as epoch ms (how the streams answer) and as ISO', async () => {
+  assert.equal(reportTime(1748736158000), 1748736158000);
+  assert.equal(reportTime('1748736158000'), 1748736158000);
+  assert.equal(reportTime('2025-06-01T00:02:38.000Z'), 1748736158000);
+  assert.ok(Number.isNaN(reportTime(null)));
+  assert.ok(Number.isNaN(reportTime('')));
+  assert.ok(Number.isNaN(reportTime({})));
+
+  // the live shape end to end: numeric @timestamp rows reach computeSpots
+  let given = null;
+  const es = fakeEs({
+    searchAll: (index) =>
+      index === STREAMS.noaa
+        ? {
+            hits: [
+              {
+                _source: {
+                  '@timestamp': 1748736158000,
+                  mmsi: '369112000',
+                  location: { lat: 30.27593, lon: -87.56915 },
+                  sog_kn: 0,
+                },
+              },
+              {
+                _source: {
+                  '@timestamp': 1748737238000,
+                  mmsi: '369112000',
+                  location: { lat: 30.27593, lon: -87.56916 },
+                  sog_kn: 0,
+                },
+              },
+            ],
+            truncated: false,
+          }
+        : { hits: [], truncated: false },
+  });
+  const job = createHistoryJob({
+    es,
+    computeSpots: (rows) => {
+      given = rows;
+      return { spots: [], boats: {} };
+    },
+    thinTrack: () => [],
+  });
+  const answer = await job.run(BODY, { user: 'alice' });
+  assert.equal(given.get('369112000').length, 2);
+  assert.equal(given.get('369112000')[0].t, 1748736158000);
+  assert.equal(answer.timings.rows, 2);
 });
