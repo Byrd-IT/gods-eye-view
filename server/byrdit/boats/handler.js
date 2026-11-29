@@ -50,6 +50,12 @@ export const API_PREFIX = '/api/byrdit/boats';
 export const MAX_BODY_BYTES = 65_536;
 /** Reports counted per directory hit: the page is at most 100 rows. */
 export const REPORT_WINDOW_DAYS = 365;
+/**
+ * Directory searches with `reports=1` per user per minute: each one runs a
+ * terms aggregation on both position streams, so typing in the finder with
+ * the box ticked must not turn into a stream of them.
+ */
+export const REPORT_SEARCHES_PER_MINUTE = 20;
 
 const UNAVAILABLE = 'Boat history is not available right now';
 const SHORT_CODE = /^[a-z0-9_]{1,40}$/;
@@ -151,6 +157,7 @@ function logEs(error) {
  *   loadModules?: () => Promise<{ computeSpots: Function,
  *     thinTrack: Function, normalizeDoc: Function }>,
  *   env?: object,
+ *   now?: () => number,
  * }} [deps]
  * @returns {(req, res, next) => void}
  */
@@ -161,6 +168,7 @@ export function createBoatsHandler({
   normalizeDoc,
   loadModules,
   env = process.env,
+  now = () => Date.now(),
 } = {}) {
   // Both are built on first use: a route this process never serves (or a test
   // with its own store and client) never creates the data root or the client.
@@ -234,11 +242,31 @@ export function createBoatsHandler({
     }
   }
 
+  const reportStamps = new Map();
+  /** Refuse a user's 21st `reports=1` search inside one minute (429 rate). */
+  function admitReportSearch(user) {
+    const at = now();
+    const recent = (reportStamps.get(user) ?? []).filter(
+      (t) => at - t < 60_000,
+    );
+    if (recent.length >= REPORT_SEARCHES_PER_MINUTE) {
+      reportStamps.set(user, recent);
+      throw new BoatsError(
+        'rate',
+        'Too many directory searches with the reports check: try again in a minute',
+        429,
+      );
+    }
+    recent.push(at);
+    reportStamps.set(user, recent);
+  }
+
   /** Per-boat report counts inside the box, on each stream separately. */
   async function reportCounts(mmsi, box, sinceMs) {
     const es = getEs();
-    const toMs = Date.now();
+    const toMs = now();
     const counts = new Map();
+    if (!mmsi.length) return counts;
     for (const index of [
       HISTORY_INDICES.vesselsNoaa,
       HISTORY_INDICES.vesselsLive,
@@ -259,10 +287,11 @@ export function createBoatsHandler({
     return counts;
   }
 
-  async function searchDirectory(url) {
+  async function searchDirectory(url, who) {
     const es = getEs();
     if (!es) return { status: 'off', boats: [], total: 0 };
     const query = parseDirectoryQuery(url.searchParams);
+    if (query.reports && query.area) admitReportSearch(who.user);
     let answer;
     try {
       answer = await es.search(
@@ -397,7 +426,7 @@ export function createBoatsHandler({
 
     if (parts[0] === 'directory' && parts.length === 2 && method === 'GET') {
       if (parts[1] === 'search')
-        return send(res, 200, await searchDirectory(url));
+        return send(res, 200, await searchDirectory(url, who));
       if (parts[1] === 'facets') return send(res, 200, await directoryFacets());
     }
 

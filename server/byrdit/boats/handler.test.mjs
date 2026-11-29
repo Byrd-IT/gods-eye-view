@@ -686,3 +686,66 @@ test('an ES error never leaks its message, URL or key into an answer or a log', 
     console.error = realError;
   }
 });
+
+test('reports=1 searches are rate limited per user; plain searches are not', async () => {
+  let clock = 1_000_000;
+  const es = fakeEs({
+    search: (index) =>
+      index === DIR
+        ? {
+            _shards: { total: 1 },
+            hits: {
+              total: { value: 1 },
+              hits: [{ _source: { mmsi: '369112000', name: 'Annie Girl' } }],
+            },
+          }
+        : { aggregations: { boats: { buckets: [] } } },
+  });
+  const root = tmpRoot();
+  const handler = createBoatsHandler({
+    store: createStore({ root }),
+    env: { GEV_TRUSTED_PROXIES: TRUSTED, GEV_BOATS_DIR: root },
+    es,
+    normalizeDoc: MODULES.normalizeDoc,
+    loadModules: async () => MODULES,
+    now: () => clock,
+  });
+  const ask = (url) => request(handler, { url });
+  for (let i = 0; i < 20; i += 1) {
+    const ok = await ask(
+      '/api/byrdit/boats/directory/search?area=gulf&reports=1',
+    );
+    assert.equal(ok.status, 200);
+  }
+  const refused = await ask(
+    '/api/byrdit/boats/directory/search?area=gulf&reports=1',
+  );
+  assert.equal(refused.status, 429);
+  assert.equal(refused.json.error, 'rate');
+  const plain = await ask('/api/byrdit/boats/directory/search?q=annie');
+  assert.equal(plain.status, 200);
+  clock += 60_001;
+  const again = await ask(
+    '/api/byrdit/boats/directory/search?area=gulf&reports=1',
+  );
+  assert.equal(again.status, 200);
+});
+
+test('reports=1 with no directory hits makes no position-stream query', async () => {
+  const es = fakeEs({
+    search: (index) =>
+      index === DIR
+        ? { _shards: { total: 1 }, hits: { total: { value: 0 }, hits: [] } }
+        : { aggregations: { boats: { buckets: [] } } },
+  });
+  const answer = await request(makeHandler({ es }), {
+    url: '/api/byrdit/boats/directory/search?area=gulf&reports=1&q=zzzz',
+  });
+  assert.equal(answer.status, 200);
+  assert.deepEqual(answer.json.boats, []);
+  assert.equal(
+    es.calls.filter((call) => call.kind === 'search' && call.index !== DIR)
+      .length,
+    0,
+  );
+});
