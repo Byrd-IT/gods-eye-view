@@ -165,11 +165,14 @@ test('root config retains existing named exports and standalone provider order',
   // The fishing-candidates API (read-only, two hardcoded logins) follows the
   // boat-history API, still before any provider.
   assert.equal(names[11], 'byrdit-fishing-candidates');
+  // The private AIS loiter-candidates layer (card t_7224d971) follows the
+  // fishing-candidates API, still before any provider.
+  assert.equal(names[12], 'byrdit-loiter-candidates');
   // Shared runtime config for the GEV_BASEMAP / GEV_BYRDIT_WAYBACK flag metas
   // (preview-only html middleware; nothing registers when this test env runs).
-  assert.equal(names[12], 'byrdit-feature-flags');
+  assert.equal(names[13], 'byrdit-feature-flags');
   const standaloneProviders = config.plugins
-    .slice(13, -8)
+    .slice(14, -8)
     .map((plugin) => plugin.name);
   assert.equal(
     standaloneProviders.filter((name) => name === 'gemini-live-proxy').length,

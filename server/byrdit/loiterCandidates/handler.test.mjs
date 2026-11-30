@@ -1,0 +1,177 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { createLoiterCandidatesHandler } from './handler.js';
+import { atomicWriteJson, loadCandidates } from './store.js';
+
+const PROXY_IP = '10.10.99.103';
+
+function makeReq({ url = '/api/byrdit/loiter-candidates', method = 'GET', headers = {} } = {}) {
+  return {
+    url,
+    method,
+    headers,
+    socket: { remoteAddress: headers.__peer ?? PROXY_IP },
+  };
+}
+
+function captured() {
+  const res = {
+    statusCode: null,
+    headers: {},
+    body: null,
+    setHeader(name, value) {
+      this.headers[name] = value;
+    },
+    end(text) {
+      this.body = text;
+    },
+  };
+  return res;
+}
+
+function env(extra = {}) {
+  return { GEV_TRUSTED_PROXIES: PROXY_IP, ...extra };
+}
+
+function withTempRoot(fn) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'loiter-handler-'));
+  try {
+    fn(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('byrdit (Brandon) and audis both get the data; a third login gets next() with no answer at all', () => {
+  withTempRoot((root) => {
+    atomicWriteJson(path.join(root, 'al.json'), {
+      points: [{ id: 'al.json#0', lat: 30.1, lon: -87.5, label: 'Loiter point' }],
+      scope: 'AL',
+      method: 'm',
+      generatedFrom: 'al.json',
+    });
+    const load = () => loadCandidates(root);
+    const handler = createLoiterCandidatesHandler({ env: env(), load });
+
+    for (const user of ['byrdit', 'audis']) {
+      let nextCalled = false;
+      const res = captured();
+      handler(makeReq({ headers: { 'x-gev-user': user } }), res, () => {
+        nextCalled = true;
+      });
+      assert.equal(nextCalled, false, `${user} must get a direct answer`);
+      assert.equal(res.statusCode, 200);
+      const body = JSON.parse(res.body);
+      assert.equal(body.points.length, 1);
+      assert.ok(Array.isArray(body.caveats) && body.caveats.length >= 4);
+    }
+
+    let nextCalled = false;
+    const resOther = captured();
+    handler(makeReq({ headers: { 'x-gev-user': 'todd' } }), resOther, () => {
+      nextCalled = true;
+    });
+    assert.equal(
+      nextCalled,
+      true,
+      'an unauthorized login must fall through to next(), not get a 403/404 body',
+    );
+    assert.equal(resOther.statusCode, null);
+    assert.equal(resOther.body, null);
+  });
+});
+
+test('no identity (untrusted peer / direct LAN) falls through to next()', () => {
+  const handler = createLoiterCandidatesHandler({
+    env: env(),
+    load: () => ({ points: [], sources: [] }),
+  });
+  let nextCalled = false;
+  const res = captured();
+  handler(
+    makeReq({ headers: { 'x-gev-user': 'byrdit', __peer: '203.0.113.9' } }),
+    res,
+    () => {
+      nextCalled = true;
+    },
+  );
+  assert.equal(nextCalled, true);
+  assert.equal(res.statusCode, null);
+});
+
+test('a request for a different path always falls through, even for byrdit', () => {
+  const handler = createLoiterCandidatesHandler({ env: env() });
+  let nextCalled = false;
+  const res = captured();
+  handler(
+    makeReq({ url: '/api/byrdit/trips', headers: { 'x-gev-user': 'byrdit' } }),
+    res,
+    () => {
+      nextCalled = true;
+    },
+  );
+  assert.equal(nextCalled, true);
+});
+
+test('a POST to the own path falls through too (GET/HEAD only)', () => {
+  const handler = createLoiterCandidatesHandler({ env: env() });
+  let nextCalled = false;
+  const res = captured();
+  handler(
+    makeReq({ method: 'POST', headers: { 'x-gev-user': 'byrdit' } }),
+    res,
+    () => {
+      nextCalled = true;
+    },
+  );
+  assert.equal(nextCalled, true);
+});
+
+test('a store read failure for an allowed caller answers empty, never an error body', () => {
+  const handler = createLoiterCandidatesHandler({
+    env: env(),
+    load: () => {
+      throw new Error('disk exploded /secret/path');
+    },
+  });
+  const res = captured();
+  handler(makeReq({ headers: { 'x-gev-user': 'byrdit' } }), res, () => {});
+  assert.equal(res.statusCode, 200);
+  const body = JSON.parse(res.body);
+  assert.deepEqual(body.points, []);
+  assert.ok(!res.body.includes('secret'));
+  assert.ok(!res.body.includes('disk exploded'));
+});
+
+test('env override GEV_LOITER_USERS replaces the default allow-list (malformed entries dropped)', () => {
+  withTempRoot((root) => {
+    atomicWriteJson(path.join(root, 'al.json'), {
+      points: [{ id: 'al.json#0', lat: 30.1, lon: -87.5, label: 'Loiter point' }],
+      scope: null,
+      method: null,
+      generatedFrom: 'al.json',
+    });
+    const load = () => loadCandidates(root);
+    const handler = createLoiterCandidatesHandler({
+      env: env({ GEV_LOITER_USERS: 'ryan, Emily ,../x' }),
+      load,
+    });
+    let nextCalled = false;
+    const resByrdit = captured();
+    handler(makeReq({ headers: { 'x-gev-user': 'byrdit' } }), resByrdit, () => {
+      nextCalled = true;
+    });
+    assert.equal(nextCalled, true, 'byrdit is no longer in the overridden list');
+
+    const resRyan = captured();
+    nextCalled = false;
+    handler(makeReq({ headers: { 'x-gev-user': 'ryan' } }), resRyan, () => {
+      nextCalled = true;
+    });
+    assert.equal(nextCalled, false);
+    assert.equal(resRyan.statusCode, 200);
+  });
+});

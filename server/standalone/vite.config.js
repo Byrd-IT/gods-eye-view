@@ -20,6 +20,7 @@ import { viewCapturePlugins } from '../byrdit/viewCapture/api.js';
 import { tripsPlugins } from '../byrdit/trips/api.js';
 import { boatsPlugins } from '../byrdit/boats/api.js';
 import { fishingCandidatesPlugins } from '../byrdit/fishingCandidates/api.js';
+import { loiterCandidatesPlugins } from '../byrdit/loiterCandidates/api.js';
 import { unwatchedRuntimeDirsPlugin } from './unwatched-cache.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -61,6 +62,7 @@ export function standaloneConfig(
       ...tripsPlugins(),
       ...boatsPlugins(),
       ...fishingCandidatesPlugins(),
+      ...loiterCandidatesPlugins(),
       ...historyPlugins(),
       ...basemapPlugins(),
       ...waybackPlugins(),
