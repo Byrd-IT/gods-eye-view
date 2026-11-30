@@ -14,7 +14,9 @@ const read = (file) =>
 /** The declarations of the first rule whose selector list is exactly `sel`. */
 const rule = (css, sel) =>
   css.match(
-    new RegExp(`(?:^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`),
+    new RegExp(
+      `(?:^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`,
+    ),
   )?.[1];
 
 /** Every `cls: '...'` value in a module that names `featureClass`. */
@@ -38,9 +40,21 @@ for (const [card, css] of [
 }
 
 for (const [module, css, prefix] of [
-  ['src/byrdit/tripPlanner/panel.js', 'src/ui/styles/trip-planner.css', 'gev-tp'],
-  ['src/byrdit/boatHistory/panel.js', 'src/ui/styles/boat-history.css', 'gev-bh'],
-  ['src/byrdit/boatHistory/finder.js', 'src/ui/styles/boat-history.css', 'gev-bh'],
+  [
+    'src/byrdit/tripPlanner/panel.js',
+    'src/ui/styles/trip-planner.css',
+    'gev-tp',
+  ],
+  [
+    'src/byrdit/boatHistory/panel.js',
+    'src/ui/styles/boat-history.css',
+    'gev-bh',
+  ],
+  [
+    'src/byrdit/boatHistory/finder.js',
+    'src/ui/styles/boat-history.css',
+    'gev-bh',
+  ],
 ]) {
   test(`${module}: fields, buttons and ticks wear the stock classes`, () => {
     const source = read(module);
@@ -57,16 +71,24 @@ for (const [module, css, prefix] of [
     for (const list of ticks)
       assert.ok(list.includes('ui-checkbox'), list.join(' '));
     // A primary action is the stock primary, not a blue of our own.
-    for (const list of buttons.filter((l) => l.includes(`${prefix}-btn--primary`)))
+    for (const list of buttons.filter((l) =>
+      l.includes(`${prefix}-btn--primary`),
+    ))
       assert.ok(list.includes('ui-button--primary'), list.join(' '));
     // Section headings are the layer panel's group heading.
-    for (const [heading] of source.matchAll(/el_?\(doc, 'h3'[^)]*\)|el_\('h3'[^)]*\)/g))
+    for (const [heading] of source.matchAll(
+      /el_?\(doc, 'h3'[^)]*\)|el_\('h3'[^)]*\)/g,
+    ))
       assert.match(heading, /cls: 'data-layer-group-heading'/, heading);
     // The card's own sheet only places them: no surface of its own.
     const sheet = read(css);
     for (const sel of [`.${prefix}-input`, `.${prefix}-btn`]) {
       const body = rule(sheet, sel) ?? '';
-      assert.doesNotMatch(body, /background|border|font|color/, `${sel} restyles the stock skin`);
+      assert.doesNotMatch(
+        body,
+        /background|border|font|color/,
+        `${sel} restyles the stock skin`,
+      );
     }
   });
 }
@@ -76,23 +98,43 @@ test('the Find boats pop-up uses real stock tokens and an opaque table header', 
   const dialog = rule(css, '.gev-bh-finder');
   assert.match(dialog, /background: var\(--menu-bg\);/);
   assert.match(dialog, /color: var\(--text-primary\);/);
-  assert.doesNotMatch(css, /--panel-bg|var\(--text,/, 'no tokens that do not exist');
+  assert.doesNotMatch(
+    css,
+    /--panel-bg|var\(--text,/,
+    'no tokens that do not exist',
+  );
   const header = rule(css, '.gev-bh-finder-table th');
   assert.match(header, /background: var\(--menu-bg\);/);
-  assert.doesNotMatch(header, /opacity/, 'a see-through sticky header lets rows show through');
+  assert.doesNotMatch(
+    header,
+    /opacity/,
+    'a see-through sticky header lets rows show through',
+  );
 });
 
 test('no browser-default controls are left in the drone, splat and photo tools', () => {
   const drone = read('src/byrdit/dronePlan/panel.js');
-  const typed = [...drone.matchAll(/cls: '(pp-text-input[^']*)'/g)].map((m) => m[1]);
+  const typed = [...drone.matchAll(/cls: '(pp-text-input[^']*)'/g)].map(
+    (m) => m[1],
+  );
   assert.ok(typed.length >= 10);
-  for (const list of typed) assert.match(list, /\bgev-field gev-field--compact\b/, list);
+  for (const list of typed)
+    assert.match(list, /\bgev-field gev-field--compact\b/, list);
   const review = read('src/byrdit/dronePlan/photoReviewPanel.js');
   assert.match(review, /clear\.className = 'data-toggle-chip';/);
   assert.match(review, /save\.className = 'data-toggle-chip';/);
-  assert.match(read('src/byrdit/ranchMaps/panel.js'), /cls: 'data-toggle-chip gev-rm-go'/);
+  assert.match(
+    read('src/byrdit/ranchMaps/panel.js'),
+    /cls: 'data-toggle-chip gev-rm-go'/,
+  );
   const areas = read('src/byrdit/splatAreas/panel.js');
-  assert.match(areas, /className \? `data-toggle-chip \$\{className\}` : 'data-toggle-chip'/);
+  assert.match(
+    areas,
+    /className \? `data-toggle-chip \$\{className\}` : 'data-toggle-chip'/,
+  );
   const coverage = read('src/byrdit/photoCoverage/panel.js');
-  assert.match(coverage, /const SKIN = \{ button: 'data-toggle-chip', select: FIELD_SKIN \};/);
+  assert.match(
+    coverage,
+    /const SKIN = \{ button: 'data-toggle-chip', select: FIELD_SKIN \};/,
+  );
 });

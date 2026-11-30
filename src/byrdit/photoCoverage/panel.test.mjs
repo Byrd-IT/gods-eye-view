@@ -383,7 +383,11 @@ test('selected photo: Overlay / Look through toggle, Previous / Next in Same are
   // A button also wears the stock chip skin (data-toggle-chip), so match the
   // feature class as one of its classes rather than the whole attribute.
   const btn = (cls) =>
-    root.find((n) => String(n.className || '').split(' ').includes(cls));
+    root.find((n) =>
+      String(n.className || '')
+        .split(' ')
+        .includes(cls),
+    );
   const where = () => btn('gev-photo-position').textContent;
   assert.equal(where(), `${rows[1].name}: 1 of 3`, 'same area: 3 overlap');
   assert.equal(btn('gev-photo-prev').disabled, true);
@@ -403,8 +407,9 @@ test('selected photo: Overlay / Look through toggle, Previous / Next in Same are
   assert.equal(look.textContent, 'Look through');
   // The view capture hears the mode change (generic describer, t_b5fa742a).
   assert.match(
-    collectCaptureDescriptions().find((e) => e.source.startsWith('photo-coverage'))
-      .text,
+    collectCaptureDescriptions().find((e) =>
+      e.source.startsWith('photo-coverage'),
+    ).text,
     /^DJI_20261116100001_0001_D\.JPG \(look\) · model s4_today$/,
   );
   assert.equal(look.getAttribute('aria-pressed'), 'true');
@@ -832,7 +837,9 @@ test('setCameras(false) hides the camera tools and redraws the ground only', asy
     false,
   );
   assert.equal(
-    p.visible(p.root.find((n) => n.getAttribute('aria-label') === 'Keep set name')),
+    p.visible(
+      p.root.find((n) => n.getAttribute('aria-label') === 'Keep set name'),
+    ),
     false,
   );
   // The status line and the ground legend stay.
@@ -939,7 +946,10 @@ test('the capture describer names the selection and its model', async () => {
   assert.equal(both.length, 2);
   assert.equal(new Set(both.map((entry) => entry.source)).size, 2);
   assert.equal(both[1].title, 'Selected cell');
-  assert.equal(both[1].text, 'coverage cell 0 · 1 photo sees this cell · model s4_today');
+  assert.equal(
+    both[1].text,
+    'coverage cell 0 · 1 photo sees this cell · model s4_today',
+  );
 
   // Detaching drops that panel's entry and leaves the other one alone.
   p.detach();
@@ -958,10 +968,14 @@ const refusedLoad = (code) => async (url) => {
   return {
     ok: false,
     status: 404,
-    json: async () => ({ error: code, message: 'server says /mnt/secret is gone' }),
+    json: async () => ({
+      error: code,
+      message: 'server says /mnt/secret is gone',
+    }),
   };
 };
-const statusLine = (root) => root.find((n) => n.getAttribute('role') === 'status');
+const statusLine = (root) =>
+  root.find((n) => n.getAttribute('role') === 'status');
 
 test('a NAS-missing map says so in the panel and tells the owning card', async () => {
   for (const [code, text] of [
@@ -1057,7 +1071,10 @@ test('a throwing callback never breaks the panel', async () => {
   p.detach.open();
   await tick();
   await tick();
-  assert.equal(statusLine(p.root).textContent, 'Map data is not on the NAS yet');
+  assert.equal(
+    statusLine(p.root).textContent,
+    'Map data is not on the NAS yet',
+  );
   p.detach();
 });
 
@@ -1105,7 +1122,8 @@ test('a failed draw keeps its status text: the keep sets are not loaded over it'
   await tick();
   await tick();
   await tick();
-  for (const url of p.loads) if (url.endsWith('/keepsets.json')) asked.push(url);
+  for (const url of p.loads)
+    if (url.endsWith('/keepsets.json')) asked.push(url);
   assert.deepEqual(asked, []);
   assert.equal(statusLine(p.root).textContent, 'Coverage map is unavailable');
   p.detach();
