@@ -12,6 +12,9 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import {
   createFishingCandidatesHandler,
   fishingCandidatesPlugins,
@@ -40,6 +43,21 @@ const DATA = {
   ],
 };
 const readCandidatesImpl = () => DATA;
+
+/**
+ * Isolated QA-viewers config for one test: a temp dir with one JSON file.
+ * `names === null` leaves it absent. Always removed afterwards.
+ */
+async function withQaViewers(names, fn) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'fishing-api-qa-'));
+  const file = path.join(dir, 'qa-viewers.json');
+  if (names !== null) writeFileSync(file, JSON.stringify(names));
+  try {
+    return await fn({ file, env: { ...ENV, GEV_QA_VIEWERS_FILE: file } });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 function fakeRes() {
   const res = {
@@ -265,4 +283,72 @@ test('plugins: the same two-hook vite shape as the other byrdit APIs', () => {
   assert.equal(used.length, 2);
   assert.equal(typeof used[0], 'function');
   assert.equal(used[0], used[1], 'one handler serves dev and preview');
+});
+
+// --- QA viewers: read access only, never a mutation -------------------------
+
+test('qa: a trusted qa-agent gets /me true and the points, read-only', async () => {
+  await withQaViewers(['qa-agent'], async ({ env }) => {
+    const h = createFishingCandidatesHandler({ env, readCandidatesImpl });
+    const me = await request(h, { user: 'qa-agent' });
+    assert.equal(me.status, 200);
+    assert.deepEqual(me.json, { available: true });
+
+    const data = await request(h, { user: 'qa-agent', url: PREFIX });
+    assert.equal(data.status, 200);
+    assert.deepEqual(data.json, DATA);
+    assert.equal(data.headers['cache-control'], 'no-store');
+  });
+});
+
+test('qa: every layer mutation stays 405 for qa-agent, with no points', async () => {
+  await withQaViewers(['qa-agent'], async ({ env }) => {
+    const h = createFishingCandidatesHandler({ env, readCandidatesImpl });
+    for (const method of ['HEAD', 'POST', 'PUT', 'DELETE', 'PATCH']) {
+      const answer = await request(h, { method, user: 'qa-agent', url: PREFIX });
+      assert.equal(answer.status, 405, `${method} must be refused`);
+      assert.deepEqual(answer.json, {
+        error: 'method',
+        message: 'Method not allowed',
+      });
+      assert.ok(!('points' in answer.json));
+    }
+    const me = await request(h, {
+      method: 'POST',
+      user: 'qa-agent',
+      url: `${PREFIX}/me`,
+    });
+    assert.equal(me.status, 405);
+  });
+});
+
+test('qa: another login and an untrusted qa-agent remain denied', async () => {
+  await withQaViewers(['qa-agent'], async ({ env }) => {
+    const h = createFishingCandidatesHandler({ env, readCandidatesImpl });
+    const other = await request(h, { user: 'todd', url: PREFIX });
+    assert.equal(other.status, 403);
+    assert.ok(!('points' in other.json));
+
+    const lan = await request(h, {
+      user: 'qa-agent',
+      url: PREFIX,
+      peer: LAN,
+    });
+    assert.equal(lan.status, 403);
+    assert.ok(!('points' in lan.json));
+
+    const noHeader = await request(h, { url: PREFIX });
+    assert.equal(noHeader.status, 403);
+  });
+});
+
+test('qa: a missing viewers file keeps qa-agent denied (fail closed)', async () => {
+  await withQaViewers(null, async ({ env }) => {
+    const h = createFishingCandidatesHandler({ env, readCandidatesImpl });
+    const me = await request(h, { user: 'qa-agent' });
+    assert.deepEqual(me.json, { available: false });
+    const data = await request(h, { user: 'qa-agent', url: PREFIX });
+    assert.equal(data.status, 403);
+    assert.ok(!('points' in data.json));
+  });
 });

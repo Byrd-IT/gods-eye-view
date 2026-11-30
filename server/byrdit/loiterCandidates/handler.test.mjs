@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createLoiterCandidatesHandler } from './handler.js';
@@ -34,6 +34,18 @@ function captured() {
 
 function env(extra = {}) {
   return { GEV_TRUSTED_PROXIES: PROXY_IP, ...extra };
+}
+
+/** Isolated QA-viewers config; `names === null` leaves the file absent. */
+async function withQaViewers(names, fn) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'loiter-handler-qa-'));
+  const file = path.join(dir, 'qa-viewers.json');
+  if (names !== null) writeFileSync(file, JSON.stringify(names));
+  try {
+    return await fn({ file, env: env({ GEV_QA_VIEWERS_FILE: file }) });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 function withTempRoot(fn) {
@@ -189,5 +201,90 @@ test('env override GEV_LOITER_USERS replaces the default allow-list (malformed e
     });
     assert.equal(nextCalled, false);
     assert.equal(resRyan.statusCode, 200);
+  });
+});
+
+// --- QA viewers: read access only -------------------------------------------
+
+test('qa: a trusted qa-agent gets the layer; another login and no identity still get next()', async () => {
+  await withQaViewers(['qa-agent'], async ({ env: qaEnv }) => {
+    const load = () => ({
+      points: [{ id: 'qa.json#0', lat: 30.1, lon: -87.5, label: 'QA point' }],
+      sources: [],
+    });
+    const handler = createLoiterCandidatesHandler({ env: qaEnv, load });
+
+    let nextCalled = false;
+    const resQa = captured();
+    handler(makeReq({ headers: { 'x-gev-user': 'qa-agent' } }), resQa, () => {
+      nextCalled = true;
+    });
+    assert.equal(nextCalled, false, 'qa-agent must get a direct answer');
+    assert.equal(resQa.statusCode, 200);
+    assert.equal(JSON.parse(resQa.body).points.length, 1);
+
+    for (const headers of [{ 'x-gev-user': 'todd' }, {}]) {
+      let fellThrough = false;
+      const res = captured();
+      handler(makeReq({ headers }), res, () => {
+        fellThrough = true;
+      });
+      assert.equal(fellThrough, true);
+      assert.equal(res.statusCode, null);
+      assert.equal(res.body, null);
+    }
+
+    // QA does not survive an untrusted peer either.
+    let lanFellThrough = false;
+    const resLan = captured();
+    handler(
+      makeReq({
+        headers: { 'x-gev-user': 'qa-agent', __peer: '203.0.113.9' },
+      }),
+      resLan,
+      () => {
+        lanFellThrough = true;
+      },
+    );
+    assert.equal(lanFellThrough, true);
+  });
+});
+
+test('qa: qa-agent POST and HEAD never reach a mutation (they fall through)', async () => {
+  await withQaViewers(['qa-agent'], async ({ env: qaEnv }) => {
+    const handler = createLoiterCandidatesHandler({
+      env: qaEnv,
+      load: () => ({ points: [], sources: [] }),
+    });
+    for (const method of ['POST', 'PUT', 'DELETE', 'PATCH', 'HEAD']) {
+      let nextCalled = false;
+      const res = captured();
+      handler(
+        makeReq({ method, headers: { 'x-gev-user': 'qa-agent' } }),
+        res,
+        () => {
+          nextCalled = true;
+        },
+      );
+      assert.equal(nextCalled, true, `${method} must not be served`);
+      assert.equal(res.statusCode, null);
+      assert.equal(res.body, null);
+    }
+  });
+});
+
+test('qa: a missing viewers file fails closed for qa-agent', async () => {
+  await withQaViewers(null, async ({ env: qaEnv }) => {
+    const handler = createLoiterCandidatesHandler({
+      env: qaEnv,
+      load: () => ({ points: [], sources: [] }),
+    });
+    let nextCalled = false;
+    const res = captured();
+    handler(makeReq({ headers: { 'x-gev-user': 'qa-agent' } }), res, () => {
+      nextCalled = true;
+    });
+    assert.equal(nextCalled, true);
+    assert.equal(res.statusCode, null);
   });
 });

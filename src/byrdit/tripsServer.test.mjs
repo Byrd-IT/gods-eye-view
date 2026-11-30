@@ -774,3 +774,233 @@ test('the list is newest-updated first and skips an unreadable trip', async () =
     await s.close();
   }
 });
+
+// --- trusted QA viewers: read every owner, change nothing -------------------
+
+/** A QA viewers file in the scratch area: <dir>/qa-viewers.json. */
+function viewersFile(text) {
+  const dir = mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), 'gevqa-'));
+  const file = path.join(dir, 'qa-viewers.json');
+  if (text !== undefined) writeFileSync(file, text);
+  return { dir, file };
+}
+
+const QA_ENV = (file) => ({ GEV_QA_VIEWERS_FILE: file });
+
+test("a trusted QA viewer lists and opens every owner's trips, and changes nothing", async () => {
+  const qa = viewersFile(JSON.stringify(['qa1']));
+  const s = await boot({ env: QA_ENV(qa.file) });
+  try {
+    const made = await s.call('POST', '', {
+      user: 'alice',
+      body: trip({ sharedWith: ['bob'], meta: { crew: 2 } }),
+    });
+    const id = made.json.trip.id;
+    const contentBefore = readFileSync(path.join(s.root, id, 'content'), 'utf8');
+    const metaBefore = readFileSync(path.join(s.root, id, 'meta.json'), 'utf8');
+
+    // /me names the viewer, and only then.
+    assert.deepEqual((await s.call('GET', '/me', { user: 'qa1' })).json, {
+      trips: true,
+      user: 'qa1',
+      admin: false,
+      qa: true,
+    });
+
+    // List: everyone's trips, unmarked (QA is a reviewer, not a sharee).
+    const listed = await s.call('GET', '', { user: 'qa1' });
+    assert.equal(listed.status, 200);
+    assert.deepEqual(listed.json.trips.map((t) => t.id), [id]);
+    assert.equal(listed.json.trips[0].owner, 'alice');
+    assert.equal(listed.json.trips[0].shared, undefined);
+    // Detail: the record and the file bytes exactly as saved.
+    const opened = await s.call('GET', `/${id}`, { user: 'qa1' });
+    assert.equal(opened.status, 200);
+    assert.equal(opened.json.content, contentBefore);
+    assert.equal(opened.json.trip.owner, 'alice');
+    assert.deepEqual(opened.json.trip.meta, { crew: 2 });
+    // ?scope=all is a read too, for the QA viewer as for the admin.
+    assert.equal((await s.call('GET', '/?scope=all', { user: 'qa1' })).status, 200);
+
+    // Every write fails: rename, replace, share list, delete, copy.
+    const rename = await s.call('PUT', `/${id}`, {
+      user: 'qa1',
+      body: { name: 'mine' },
+    });
+    assert.equal(rename.status, 403);
+    assert.equal(rename.json.error, 'forbidden');
+    assert.equal(
+      (
+        await s.call('PUT', `/${id}`, {
+          user: 'qa1',
+          body: { content: GEOJSON, format: 'geojson' },
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (await s.call('PUT', `/${id}`, { user: 'qa1', body: { sharedWith: ['bob'] } }))
+        .status,
+      403,
+    );
+    assert.equal((await s.call('DELETE', `/${id}`, { user: 'qa1' })).status, 403);
+    assert.equal(
+      (await s.call('POST', `/${id}/copy`, { user: 'qa1', body: {} })).status,
+      403,
+      'a copy is a write',
+    );
+    // The item on disk is byte-identical, and the owner still owns it.
+    assert.equal(
+      readFileSync(path.join(s.root, id, 'meta.json'), 'utf8'),
+      metaBefore,
+    );
+    assert.equal(readFileSync(path.join(s.root, id, 'content'), 'utf8'), contentBefore);
+    assert.equal(
+      (await s.call('GET', `/${id}`, { user: 'alice' })).json.trip.name,
+      'Orange Beach Dec 1',
+    );
+    // Normal access is untouched: bob's share still works, carol still sees nothing.
+    const bobRow = (await s.call('GET', '', { user: 'bob' })).json.trips;
+    assert.equal(bobRow.length, 1);
+    assert.equal(bobRow[0].shared, true);
+    assert.equal((await s.call('GET', `/${id}`, { user: 'carol' })).status, 404);
+    assert.deepEqual((await s.call('GET', '', { user: 'carol' })).json.trips, []);
+  } finally {
+    await s.close();
+    rmSync(qa.dir, { recursive: true, force: true });
+  }
+});
+
+test('a QA viewer sees trips saved after it was granted (future items too)', async () => {
+  const qa = viewersFile(JSON.stringify(['qa1']));
+  const s = await boot({ env: QA_ENV(qa.file) });
+  try {
+    assert.deepEqual((await s.call('GET', '', { user: 'qa1' })).json.trips, []);
+    const later = await s.call('POST', '', {
+      user: 'alice',
+      body: trip({ name: 'later' }),
+    });
+    const listed = (await s.call('GET', '', { user: 'qa1' })).json.trips;
+    assert.deepEqual(listed.map((t) => t.name), ['later']);
+    assert.equal(
+      (await s.call('GET', `/${later.json.trip.id}`, { user: 'qa1' })).status,
+      200,
+    );
+  } finally {
+    await s.close();
+    rmSync(qa.dir, { recursive: true, force: true });
+  }
+});
+
+test('the QA viewers file fails closed when missing, relative or malformed', async () => {
+  const dir = mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), 'gevqa-'));
+  const file = path.join(dir, 'qa-viewers.json');
+  const bodies = {
+    'empty file': '',
+    'not JSON': '{oops',
+    'not an array': '"qa1"',
+    'an object': JSON.stringify({ qa1: true }),
+    'a malformed entry': JSON.stringify(['qa1', 'bad name']),
+    'a non-string entry': JSON.stringify(['qa1', 7]),
+  };
+  const cases = [
+    ['unconfigured', undefined],
+    ['missing file', QA_ENV(path.join(dir, 'nope.json'))],
+    ['relative path', QA_ENV('qa-viewers.json')],
+    ...Object.keys(bodies).map((label) => [label, QA_ENV(file)]),
+  ];
+  try {
+    for (const [label, env] of cases) {
+      rmSync(file, { force: true });
+      if (label in bodies) writeFileSync(file, bodies[label]);
+      const s = await boot({ env: env ?? {} });
+      try {
+        const made = await s.call('POST', '', { user: 'alice', body: trip() });
+        const id = made.json.trip.id;
+        assert.deepEqual(
+          (await s.call('GET', '', { user: 'qa1' })).json.trips,
+          [],
+          `${label}: no cross-owner list`,
+        );
+        const opened = await s.call('GET', `/${id}`, { user: 'qa1' });
+        assert.equal(opened.status, 404, `${label}: 404, as if absent`);
+        assert.equal(opened.json.content, undefined);
+        assert.equal((await s.call('GET', '/me', { user: 'qa1' })).json.qa, undefined);
+        assert.equal((await s.call('GET', '/?scope=all', { user: 'qa1' })).status, 403);
+        // The owner is unaffected.
+        assert.equal((await s.call('GET', `/${id}`, { user: 'alice' })).status, 200);
+      } finally {
+        await s.close();
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('revoking a QA name takes effect on the very next request', async () => {
+  const qa = viewersFile(JSON.stringify(['qa1', 'qa2']));
+  const s = await boot({ env: QA_ENV(qa.file) });
+  try {
+    const id = (await s.call('POST', '', { user: 'alice', body: trip() })).json.trip.id;
+    assert.equal((await s.call('GET', `/${id}`, { user: 'qa1' })).status, 200);
+    // qa2 stays; qa1 is removed from the live file.
+    writeFileSync(qa.file, JSON.stringify(['qa2']));
+    assert.equal((await s.call('GET', `/${id}`, { user: 'qa1' })).status, 404);
+    assert.deepEqual((await s.call('GET', '', { user: 'qa1' })).json.trips, []);
+    assert.equal(
+      (await s.call('GET', `/${id}`, { user: 'qa2' })).status,
+      200,
+      'the other name still reads',
+    );
+    // Revoking everyone is the empty list.
+    writeFileSync(qa.file, '[]');
+    assert.equal((await s.call('GET', `/${id}`, { user: 'qa2' })).status, 404);
+  } finally {
+    await s.close();
+    rmSync(qa.dir, { recursive: true, force: true });
+  }
+});
+
+test('QA names never reach the share picker; a QA viewer keeps its own normal access', async () => {
+  const qa = viewersFile(JSON.stringify(['qa1']));
+  const s = await boot({ env: QA_ENV(qa.file), users: ['alice', 'bob'] });
+  try {
+    assert.deepEqual((await s.call('GET', '/users', { user: 'alice' })).json.users, [
+      'alice',
+      'bob',
+    ]);
+    assert.deepEqual((await s.call('GET', '/users', { user: 'qa1' })).json.users, [
+      'alice',
+      'bob',
+    ]);
+    // A QA viewer is still an ordinary owner of its own trips.
+    const own = await s.call('POST', '', {
+      user: 'qa1',
+      body: trip({ name: 'qa own' }),
+    });
+    assert.equal(own.status, 201);
+    assert.equal(own.json.trip.owner, 'qa1');
+    assert.equal(
+      (await s.call('PUT', `/${own.json.trip.id}`, { user: 'qa1', body: { name: 'renamed' } }))
+        .status,
+      200,
+    );
+    // And a QA name cannot be added to someone's share list: the file that
+    // grants QA reads never becomes a share picker source.
+    const other = await s.call('POST', '', { user: 'alice', body: trip() });
+    assert.equal(
+      (
+        await s.call('PUT', `/${other.json.trip.id}`, {
+          user: 'alice',
+          body: { sharedWith: ['qa1'] },
+        })
+      ).status,
+      400,
+      'not a login in users.json',
+    );
+  } finally {
+    await s.close();
+    rmSync(qa.dir, { recursive: true, force: true });
+  }
+});

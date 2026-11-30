@@ -12,16 +12,21 @@ import {
   libraryIdentity,
 } from '../../server/byrdit/planLibrary/identity.js';
 import { createStore } from '../../server/byrdit/planLibrary/store.js';
+import {
+  QA_VIEWERS_ENV,
+  isQaViewer,
+  qaViewers,
+} from '../../server/byrdit/planLibrary/qaViewers.js';
 import { createPlanLibraryHandler } from '../../server/byrdit/planLibrary/api.js';
 
 const PLAN = { schema: 'gevplan', areas: [{ kind: 'box' }], options: { aglM: 60 } };
 
-async function boot({ trusted = '127.0.0.1', now } = {}) {
+async function boot({ trusted = '127.0.0.1', now, env = {} } = {}) {
   const root = mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), 'gevlib-'));
   const store = createStore({ root, now });
   const handler = createPlanLibraryHandler({
     store,
-    env: { GEV_TRUSTED_PROXIES: trusted },
+    env: { GEV_TRUSTED_PROXIES: trusted, ...env },
   });
   const server = http.createServer((req, res) =>
     handler(req, res, () => {
@@ -594,5 +599,166 @@ test('valid normalized plan paths still reach the plan handler', async () => {
     assert.equal(out?.code, 401);
   } finally {
     await s.close();
+  }
+});
+
+// --- trusted QA viewers: read every owner, change nothing -------------------
+
+/** A QA viewers file in the scratch area: <dir>/qa-viewers.json. */
+function viewersFile(text) {
+  const dir = mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), 'gevqa-'));
+  const file = path.join(dir, 'qa-viewers.json');
+  if (text !== undefined) writeFileSync(file, text);
+  return { dir, file };
+}
+
+test('a trusted QA viewer reads every owner\'s plans, and writes nothing', async () => {
+  const qa = viewersFile(JSON.stringify(['qa1']));
+  const s = await boot({ env: { GEV_QA_VIEWERS_FILE: qa.file } });
+  try {
+    const id = (
+      await s.call('POST', '', { user: 'alice', body: { name: 'A', plan: PLAN } })
+    ).json.plan.id;
+    // /me names the viewer, and still offers no admin user picker.
+    assert.deepEqual((await s.call('GET', '/me', { user: 'qa1' })).json, {
+      library: true,
+      user: 'qa1',
+      admin: false,
+      qa: true,
+    });
+    // List: the default listing covers every owner.
+    const listed = await s.call('GET', '', { user: 'qa1' });
+    assert.equal(listed.status, 200);
+    assert.deepEqual(listed.json.plans.map((p) => p.owner), ['alice']);
+    assert.equal((await s.call('GET', '/?scope=all', { user: 'qa1' })).status, 200);
+    // Detail and versions of another owner's plan: read with ?owner=.
+    const opened = await s.call('GET', `/${id}?owner=alice`, { user: 'qa1' });
+    assert.equal(opened.status, 200);
+    assert.deepEqual(opened.json.plan, PLAN);
+    assert.equal(opened.json.meta.owner, 'alice');
+    assert.equal((await s.call('GET', `/${id}/versions?owner=alice`, { user: 'qa1' })).status, 200);
+    // Every write naming another owner is refused before it reaches the disk.
+    for (const [m, p, body] of [
+      ['PUT', `/${id}?owner=alice`, { plan: { changed: true } }],
+      ['PATCH', `/${id}?owner=alice`, { name: 'hacked' }],
+      ['DELETE', `/${id}?owner=alice`],
+      ['POST', `/${id}/restore?owner=alice`],
+      ['POST', `/${id}/versions/1/restore?owner=alice`],
+      ['POST', `/${id}/duplicate?owner=alice`, {}],
+    ]) {
+      const r = await s.call(m, p, { user: 'qa1', body });
+      assert.equal(r.status, 403, `${m} ${p} -> ${r.status}`);
+    }
+    // The plan itself is untouched, and still alice's.
+    const after = await s.call('GET', `/${id}`, { user: 'alice' });
+    assert.equal(after.json.meta.name, 'A');
+    assert.equal(after.json.meta.version, 1);
+    assert.equal(after.json.meta.owner, 'alice');
+    assert.deepEqual(after.json.plan, PLAN);
+    // Normal access is untouched: bob is still nobody, the owner still writes.
+    assert.equal((await s.call('GET', `/${id}?owner=alice`, { user: 'bob' })).status, 403);
+    assert.equal((await s.call('GET', '/?scope=all', { user: 'bob' })).status, 403);
+    assert.equal((await s.call('GET', `/${id}`, { user: 'bob' })).status, 404);
+    assert.equal(
+      (await s.call('PATCH', `/${id}`, { user: 'alice', body: { name: 'A2' } })).status,
+      200,
+    );
+  } finally {
+    await s.close();
+    rmSync(qa.dir, { recursive: true, force: true });
+  }
+});
+
+test('the QA viewers file fails closed: missing, relative, malformed and revoked', async () => {
+  const dir = mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), 'gevqa-'));
+  const file = path.join(dir, 'qa-viewers.json');
+  const bodies = {
+    'empty file': '',
+    'not JSON': '{oops',
+    'not an array': '"qa1"',
+    'a malformed entry': JSON.stringify(['qa1', 'bad name']),
+    'a non-string entry': JSON.stringify(['qa1', 7]),
+  };
+  const cases = [
+    ['unconfigured', {}],
+    ['missing file', { GEV_QA_VIEWERS_FILE: path.join(dir, 'nope.json') }],
+    ['relative path', { GEV_QA_VIEWERS_FILE: 'qa-viewers.json' }],
+    ...Object.keys(bodies).map((label) => [label, { GEV_QA_VIEWERS_FILE: file }]),
+  ];
+  try {
+    for (const [label, env] of cases) {
+      rmSync(file, { force: true });
+      if (label in bodies) writeFileSync(file, bodies[label]);
+      const s = await boot({ env });
+      try {
+        const id = (
+          await s.call('POST', '', { user: 'alice', body: { name: 'A', plan: PLAN } })
+        ).json.plan.id;
+        assert.deepEqual(
+          (await s.call('GET', '', { user: 'qa1' })).json.plans,
+          [],
+          `${label}: no cross-owner list`,
+        );
+        assert.equal(
+          (await s.call('GET', `/${id}?owner=alice`, { user: 'qa1' })).status,
+          403,
+          `${label}: no cross-owner detail`,
+        );
+        assert.equal((await s.call('GET', '/?scope=all', { user: 'qa1' })).status, 403);
+        assert.equal((await s.call('GET', '/me', { user: 'qa1' })).json.qa, undefined);
+        // Normal access and the owner are unaffected.
+        assert.equal((await s.call('GET', `/${id}`, { user: 'alice' })).status, 200);
+      } finally {
+        await s.close();
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  // Revocation is live: rewriting the file ends the read on the next call.
+  const qa = viewersFile(JSON.stringify(['qa1']));
+  const s = await boot({ env: { GEV_QA_VIEWERS_FILE: qa.file } });
+  try {
+    const id = (
+      await s.call('POST', '', { user: 'alice', body: { name: 'A', plan: PLAN } })
+    ).json.plan.id;
+    assert.equal((await s.call('GET', `/${id}?owner=alice`, { user: 'qa1' })).status, 200);
+    writeFileSync(qa.file, JSON.stringify(['qa2']));
+    assert.equal((await s.call('GET', `/${id}?owner=alice`, { user: 'qa1' })).status, 403);
+    assert.deepEqual((await s.call('GET', '', { user: 'qa1' })).json.plans, []);
+  } finally {
+    await s.close();
+    rmSync(qa.dir, { recursive: true, force: true });
+  }
+});
+
+test('qaViewers(): one live-read JSON array of login names, empty when unusable', () => {
+  const dir = mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), 'gevqa-'));
+  const file = path.join(dir, 'qa-viewers.json');
+  const env = (path) => ({ [QA_VIEWERS_ENV]: path });
+  try {
+    assert.deepEqual(qaViewers({}), [], 'unconfigured');
+    assert.deepEqual(qaViewers({ [QA_VIEWERS_ENV]: 'relative/list.json' }), [], 'relative path');
+    assert.deepEqual(qaViewers(env(path.join(dir, 'missing.json'))), [], 'missing file');
+    for (const bad of ['', '{oops', '"qa1"', '{}', '["QA1","bad name"]', '["qa1",7]', 'null']) {
+      writeFileSync(file, bad);
+      assert.deepEqual(qaViewers(env(file)), [], `malformed: ${bad}`);
+    }
+    writeFileSync(file, '[]');
+    assert.deepEqual(qaViewers(env(file)), [], 'an empty list grants nobody');
+    writeFileSync(file, JSON.stringify(['QA1', 'qa2', 'qa1']));
+    assert.deepEqual(qaViewers(env(file)), ['qa1', 'qa2'], 'lower-cased, deduplicated');
+    assert.equal(isQaViewer('qa1', env(file)), true);
+    assert.equal(isQaViewer('QA1', env(file)), true);
+    assert.equal(isQaViewer('bob', env(file)), false);
+    assert.equal(isQaViewer('', env(file)), false);
+    assert.equal(isQaViewer(null, env(file)), false);
+    // The file is read per call: changing it changes the answer at once.
+    writeFileSync(file, '["bob"]');
+    assert.equal(isQaViewer('qa1', env(file)), false);
+    assert.equal(isQaViewer('bob', env(file)), true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -14,12 +14,15 @@
 //
 // Identity: libraryIdentity() only (X-GEV-User from a trusted proxy peer).
 // Every call is scoped to that user. The admin may add ?owner=<user> to the
-// GET routes to READ another user's plans; every write ignores that and is
+// GET routes to READ another user's plans — as may a trusted QA viewer named
+// in GEV_QA_VIEWERS_FILE (qaViewers.js, read per request) — and the QA
+// viewer's default list covers every owner. Every write ignores ?owner= and is
 // refused when it names someone else. No identity: 401 and nothing is read.
 // State changes need the header X-Requested-With: gev and, when the browser
 // sends an Origin, the Origin host must be the Host header (CSRF).
 
 import { libraryIdentity, cleanUserName } from './identity.js';
+import { isQaViewer } from './qaViewers.js';
 import { LibraryError, MAX_PLAN_BYTES, createStore } from './store.js';
 
 export const API_PREFIX = '/api/byrdit/plans';
@@ -145,13 +148,16 @@ export function createPlanLibraryHandler({
     if (write && !admitsStateChange(req)) {
       throw new LibraryError('csrf', 'Missing or foreign request origin', 403);
     }
+    // Trusted QA viewers read across owners; the file is read per request,
+    // so a revoked name loses access on the next call.
+    const qa = isQaViewer(who.user, env);
     // Whose plans: always the caller's own, unless the admin READS another's.
     const asked = url.searchParams.get('owner');
     let owner = who.user;
     const other = asked ? cleanUserName(asked) : null;
     if (asked && !other) throw new LibraryError('bad-user', 'Bad user name');
     if (other && other !== who.user) {
-      if (!who.admin)
+      if (!who.admin && !qa)
         throw new LibraryError('forbidden', 'Not your plans', 403);
       if (write)
         throw new LibraryError(
@@ -168,14 +174,15 @@ export function createPlanLibraryHandler({
         library: true,
         user: who.user,
         admin: who.admin,
+        ...(qa ? { qa: true } : {}),
         users: who.admin ? store.users() : undefined,
       });
     }
     if (!parts.length) {
       if (method === 'GET') {
         const trash = url.searchParams.get('trash') === '1';
-        if (url.searchParams.get('scope') === 'all') {
-          if (!who.admin)
+        if (url.searchParams.get('scope') === 'all' || qa) {
+          if (!who.admin && !qa)
             throw new LibraryError('forbidden', 'Admin only', 403);
           const plans = store
             .users()

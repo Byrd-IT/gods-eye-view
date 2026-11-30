@@ -14,7 +14,8 @@
 // Visibility: a trip is its owner's, plus the names in its `sharedWith` list
 // (logins from <root>/users.json, names only). Listing returns the caller's
 // own trips and the ones shared with them; opening one is the same rule; the
-// admin may read across owners and never write. Only the owner may rename,
+// admin (and a trusted QA viewer, `qa`) may read across owners and never
+// write. Only the owner may rename,
 // replace, delete or change `sharedWith`; a recipient is view only and may
 // save a linked copy of their own (`copiedFrom`). The owner is the caller's
 // identity ('local' when GEV is opened by direct LAN address, where the proxy
@@ -369,9 +370,12 @@ export function createStore({
     return out.sort();
   }
 
-  /** Whether a caller may open this trip (owner, a share, or the admin). */
-  function visible(record, who, admin) {
-    if (admin) return true;
+  /**
+   * Whether a caller may open this trip (owner, a share, the admin, or a
+   * trusted QA viewer). QA reads across owners and writes nothing.
+   */
+  function visible(record, who, admin, qa = false) {
+    if (admin || qa) return true;
     if (record.owner === who) return true;
     return Array.isArray(record.sharedWith) && record.sharedWith.includes(who);
   }
@@ -387,8 +391,10 @@ export function createStore({
   }
 
   /** One record as a caller sees it: `shared` marks someone else's trip. */
-  function view(record, who, admin) {
-    return record.owner === who || admin ? record : { ...record, shared: true };
+  function view(record, who, admin, qa = false) {
+    return record.owner === who || admin || qa
+      ? record
+      : { ...record, shared: true };
   }
 
   return {
@@ -403,7 +409,7 @@ export function createStore({
      * The caller's own trips and the ones shared with them, newest update
      * first. `admin` with `scope: 'all'` reads across owners instead.
      */
-    list(owner, { admin = false, scope } = {}) {
+    list(owner, { admin = false, qa = false, scope } = {}) {
       sweepTmp();
       const out = [];
       for (const id of liveIds()) {
@@ -414,10 +420,10 @@ export function createStore({
           continue;
         }
         if (scope === 'all') {
-          if (!admin) continue;
+          if (!admin && !qa) continue;
           out.push(record);
-        } else if (visible(record, owner, false)) {
-          out.push(view(record, owner, false));
+        } else if (visible(record, owner, false, qa)) {
+          out.push(view(record, owner, false, qa));
         }
       }
       return out.sort((a, b) => b.updated - a.updated);
@@ -433,9 +439,9 @@ export function createStore({
      * with no claim on it sees exactly what a caller sees for a trip that is
      * not there.
      */
-    get(owner, id, { admin = false } = {}) {
+    get(owner, id, { admin = false, qa = false } = {}) {
       const record = loadMeta(id);
-      if (!visible(record, owner, admin)) {
+      if (!visible(record, owner, admin, qa)) {
         throw new TripError('not-found', 'No such trip', 404);
       }
       let bytes;
@@ -448,7 +454,7 @@ export function createStore({
         throw error;
       }
       return {
-        record: view(record, owner, admin),
+        record: view(record, owner, admin, qa),
         content:
           record.format === 'kmz'
             ? bytes.toString('base64')
@@ -492,10 +498,10 @@ export function createStore({
     },
 
     /** Rename, replace the file, change the share list. Owner only. */
-    update(owner, id, body, { admin = false } = {}) {
+    update(owner, id, body, { admin = false, qa = false } = {}) {
       const who = checkOwner(owner);
       const record = loadMeta(id);
-      if (!visible(record, who, admin)) {
+      if (!visible(record, who, admin, qa)) {
         throw new TripError('not-found', 'No such trip', 404);
       }
       // The admin reads across owners; nobody but the owner writes.
@@ -532,9 +538,9 @@ export function createStore({
      * The recipient's own copy of a trip they may open: a new trip, owned by
      * them, carrying `copiedFrom`. The original is never altered.
      */
-    copy(owner, id, { admin = false } = {}) {
+    copy(owner, id, { admin = false, qa = false } = {}) {
       const who = checkOwner(owner);
-      const { record, content } = this.get(who, id, { admin });
+      const { record, content } = this.get(who, id, { admin, qa });
       // The admin reads across owners and writes nothing: a copy is a new
       // record, and only an owner or a recipient makes one.
       if (record.owner !== who) {
@@ -565,10 +571,10 @@ export function createStore({
     },
 
     /** Soft delete: the whole trip directory moves under trash/, kept. */
-    remove(owner, id, { admin = false } = {}) {
+    remove(owner, id, { admin = false, qa = false } = {}) {
       const who = checkOwner(owner);
       const record = loadMeta(id);
-      if (!visible(record, who, admin)) {
+      if (!visible(record, who, admin, qa)) {
         throw new TripError('not-found', 'No such trip', 404);
       }
       canChange(who, record);

@@ -19,8 +19,14 @@
 // false`. A malformed name is no identity (libraryIdentity() refuses rather
 // than repairs it), and a name it did accept is already lower-cased, so a plain
 // membership test is the whole rule.
+//
+// QA viewers (qaViewers.js) may READ this layer too: they are trusted logins
+// named in the live GEV_QA_VIEWERS_FILE, honoured only after the same
+// trusted-proxy + normalised-name identity check. They gain nothing else:
+// this API is read-only, and api.js refuses every non-GET for every caller.
 
 import { libraryIdentity } from '../planLibrary/identity.js';
+import { isQaViewer } from '../planLibrary/qaViewers.js';
 
 /**
  * The only logins this feature answers to. Hardcoded on purpose: this is the
@@ -37,7 +43,12 @@ export const ALLOWED_USERS = Object.freeze(['audis', 'byrdit', 'phil']);
 export function fishingCandidatesIdentity(req, env = process.env) {
   const who = libraryIdentity(req, env);
   // No identity (untrusted peer, no header, or a malformed name): not allowed,
-  // and no name to report.
+  // and no name to report. In particular an untrusted caller cannot buy QA
+  // access by naming a viewer in the header.
   if (!who) return { user: null, allowed: false };
-  return { user: who.user, allowed: ALLOWED_USERS.includes(who.user) };
+  return {
+    user: who.user,
+    allowed:
+      ALLOWED_USERS.includes(who.user) || isQaViewer(who.user, env),
+  };
 }

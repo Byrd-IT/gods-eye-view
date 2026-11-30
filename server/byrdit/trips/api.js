@@ -15,9 +15,11 @@
 // Visibility: a caller lists and opens the trips they own and the ones shared
 // with them (marked `shared: true`); anything else is 404, the same answer a
 // trip that does not exist gives. The admin may read across owners (?scope=all
-// and any trip) and never write. Only the owner renames, replaces, deletes or
-// changes `sharedWith`; a recipient may copy. 'local' (no proxy login) sees
-// only 'local' trips and cannot share.
+// and any trip) and never write. A trusted QA viewer (GEV_QA_VIEWERS_FILE,
+// server/byrdit/planLibrary/qaViewers.js) may likewise READ every owner's
+// trips — existing and future — and write nothing. Only the owner renames,
+// replaces, deletes or changes `sharedWith`; a recipient may copy. 'local'
+// (no proxy login) sees only 'local' trips and cannot share.
 //
 // Identity: libraryIdentity() — the X-GEV-User header Nginx Proxy Manager sets
 // from the login, honoured only when the TCP peer is a trusted proxy. Without
@@ -31,6 +33,7 @@
 
 import { libraryIdentity } from '../planLibrary/identity.js';
 import { admitsStateChange } from '../planLibrary/api.js';
+import { isQaViewer } from '../planLibrary/qaViewers.js';
 import {
   createStore,
   defaultRoot,
@@ -149,12 +152,17 @@ export function createTripsHandler({ store, env = process.env } = {}) {
     if (write && !admitsStateChange(req)) {
       throw new TripError('csrf', 'Missing or foreign request origin', 403);
     }
+    // Read across owners: the admin, and a trusted QA viewer. The viewers
+    // file is read here, per request, so a revoked name loses access at once.
+    const qa = who.user !== LOCAL_OWNER && isQaViewer(who.user, env);
+    const readAs = { admin: who.admin === true, qa };
 
     if (parts[0] === 'me' && parts.length === 1 && method === 'GET') {
       return send(res, 200, {
         trips: true,
         user: who.user,
         admin: who.admin === true,
+        ...(qa ? { qa: true } : {}),
       });
     }
     if (parts[0] === 'users' && parts.length === 1 && method === 'GET') {
@@ -167,12 +175,12 @@ export function createTripsHandler({ store, env = process.env } = {}) {
     if (!parts.length) {
       if (method === 'GET') {
         const scope = url.searchParams.get('scope') === 'all' ? 'all' : null;
-        if (scope === 'all' && !who.admin) {
+        if (scope === 'all' && !who.admin && !qa) {
           throw new TripError('forbidden', 'Admin only', 403);
         }
         return send(res, 200, {
           trips: getStore().list(who.user, {
-            admin: who.admin === true,
+            ...readAs,
             ...(scope ? { scope } : {}),
           }),
         });
@@ -187,27 +195,26 @@ export function createTripsHandler({ store, env = process.env } = {}) {
     if (parts.length > 2) {
       throw new TripError('not-found', 'No such route', 404);
     }
-    const admin = { admin: who.admin === true };
     if (parts.length === 2) {
       if (parts[1] !== 'copy' || method !== 'POST') {
         throw new TripError('not-found', 'No such route', 404);
       }
       // A copy keeps the original's name and records where it came from.
       await readBody(req, 65_536);
-      return send(res, 201, { trip: getStore().copy(who.user, id, admin) });
+      return send(res, 201, { trip: getStore().copy(who.user, id, readAs) });
     }
     if (method === 'GET') {
-      const { record, content } = getStore().get(who.user, id, admin);
+      const { record, content } = getStore().get(who.user, id, readAs);
       return send(res, 200, { trip: record, content });
     }
     if (method === 'PUT') {
       const body = await readBody(req, MAX_BODY_BYTES);
       return send(res, 200, {
-        trip: getStore().update(who.user, id, body, admin),
+        trip: getStore().update(who.user, id, body, readAs),
       });
     }
     if (method === 'DELETE') {
-      getStore().remove(who.user, id, admin);
+      getStore().remove(who.user, id, readAs);
       return send(res, 200, { deleted: true, id });
     }
     throw new TripError('method', 'Method not allowed', 405);

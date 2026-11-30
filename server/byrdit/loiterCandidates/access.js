@@ -10,6 +10,12 @@
 // NPM sets from the basic-auth login, honoured only from a trusted proxy
 // (libraryIdentity()). A caller with no identity (direct LAN address) is
 // NEVER allowed, however GEV_LOITER_USERS is set.
+//
+// QA viewers (qaViewers.js) may READ this private layer too, but only after
+// that same identity check, and only through the GET-only handler: no QA
+// name widens the mutation surface, because there is none.
+
+import { isQaViewer } from '../planLibrary/qaViewers.js';
 
 const USER_NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 
@@ -48,5 +54,8 @@ export function allowedUsers(env = process.env) {
  */
 export function isAllowedCaller(who, env = process.env) {
   if (!who || typeof who.user !== 'string') return false;
-  return allowedUsers(env).has(who.user);
+  if (allowedUsers(env).has(who.user)) return true;
+  // `who.user` is already the normalised login from libraryIdentity(); a QA
+  // viewer gets read access only, never a write path (the handler is GET-only).
+  return isQaViewer(who.user, env);
 }
