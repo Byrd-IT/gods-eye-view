@@ -443,7 +443,7 @@ export function attachRanchMapsPanel({
     const go =
       kind === 'splat'
         ? el(doc, 'button', head, {
-            cls: 'gev-rm-go',
+            cls: 'data-toggle-chip gev-rm-go',
             text: t('Go to'),
             attrs: { type: 'button' },
           })

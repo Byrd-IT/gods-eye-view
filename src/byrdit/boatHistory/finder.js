@@ -138,7 +138,7 @@ export function openBoatFinder({
   el(doc, 'h2', head, { text: 'Find boats', cls: 'gev-bh-finder-title' });
   const closeBtn = el(doc, 'button', head, {
     text: 'Close',
-    cls: 'gev-bh-btn gev-bh-close',
+    cls: 'gev-action-button gev-bh-btn gev-bh-close',
     attrs: { type: 'button', 'aria-label': 'Close' },
   });
 
@@ -151,7 +151,7 @@ export function openBoatFinder({
   const manual = el(doc, 'div', dialog, { cls: 'gev-bh-finder-manual' });
   el(doc, 'span', manual, { text: 'MMSI', cls: 'gev-bh-label' });
   const manualInput = el(doc, 'input', manual, {
-    cls: 'gev-bh-input',
+    cls: 'gev-field gev-field--compact gev-bh-input',
     attrs: {
       type: 'text',
       inputmode: 'numeric',
@@ -162,7 +162,7 @@ export function openBoatFinder({
   });
   const manualAdd = el(doc, 'button', manual, {
     text: 'Add',
-    cls: 'gev-bh-btn',
+    cls: 'gev-action-button gev-bh-btn',
     attrs: { type: 'button', 'data-bh-manual-add': '' },
   });
 
@@ -172,7 +172,7 @@ export function openBoatFinder({
     controls,
     'Name, call sign or MMSI',
     el(doc, 'input', null, {
-      cls: 'gev-bh-input',
+      cls: 'gev-field gev-field--compact gev-bh-input',
       attrs: {
         type: 'search',
         placeholder: 'Name, call sign or MMSI',
@@ -185,7 +185,7 @@ export function openBoatFinder({
     controls,
     'Type',
     el(doc, 'select', null, {
-      cls: 'gev-bh-input',
+      cls: 'gev-field gev-field--compact gev-bh-input',
       attrs: { 'data-bh-type': '' },
     }),
   );
@@ -194,7 +194,7 @@ export function openBoatFinder({
     controls,
     'Flag',
     el(doc, 'select', null, {
-      cls: 'gev-bh-input',
+      cls: 'gev-field gev-field--compact gev-bh-input',
       attrs: { 'data-bh-flag': '' },
     }),
   );
@@ -203,7 +203,7 @@ export function openBoatFinder({
     controls,
     'Length ft min',
     el(doc, 'input', null, {
-      cls: 'gev-bh-input',
+      cls: 'gev-field gev-field--compact gev-bh-input',
       attrs: { type: 'number', min: '0', 'data-bh-len-min': '' },
     }),
   );
@@ -212,7 +212,7 @@ export function openBoatFinder({
     controls,
     'Length ft max',
     el(doc, 'input', null, {
-      cls: 'gev-bh-input',
+      cls: 'gev-field gev-field--compact gev-bh-input',
       attrs: { type: 'number', min: '0', 'data-bh-len-max': '' },
     }),
   );
@@ -221,7 +221,7 @@ export function openBoatFinder({
     controls,
     'Last seen since',
     el(doc, 'input', null, {
-      cls: 'gev-bh-input',
+      cls: 'gev-field gev-field--compact gev-bh-input',
       attrs: { type: 'date', 'data-bh-seen-since': '' },
     }),
   );
@@ -230,7 +230,7 @@ export function openBoatFinder({
     controls,
     'Area',
     el(doc, 'select', null, {
-      cls: 'gev-bh-input',
+      cls: 'gev-field gev-field--compact gev-bh-input',
       attrs: { 'data-bh-area': '' },
     }),
   );
@@ -240,7 +240,7 @@ export function openBoatFinder({
       attrs: { value: choice.id },
     });
   }
-  const reportsRow = el(doc, 'label', controls, { cls: 'gev-bh-check' });
+  const reportsRow = el(doc, 'label', controls, { cls: 'ui-checkbox gev-bh-check' });
   const reportsCheck = el(doc, 'input', reportsRow, {
     attrs: { type: 'checkbox', 'data-bh-reports': '' },
   });
@@ -250,7 +250,7 @@ export function openBoatFinder({
     controls,
     'Sort',
     el(doc, 'select', null, {
-      cls: 'gev-bh-input',
+      cls: 'gev-field gev-field--compact gev-bh-input',
       attrs: { 'data-bh-sort': '' },
     }),
   );
@@ -265,7 +265,7 @@ export function openBoatFinder({
     controls,
     'Direction',
     el(doc, 'select', null, {
-      cls: 'gev-bh-input',
+      cls: 'gev-field gev-field--compact gev-bh-input',
       attrs: { 'data-bh-dir': '' },
     }),
   );
@@ -285,7 +285,7 @@ export function openBoatFinder({
   const actions = el(doc, 'div', dialog, { cls: 'gev-bh-finder-actions' });
   const addTicked = el(doc, 'button', actions, {
     text: 'Add ticked',
-    cls: 'gev-bh-btn gev-bh-btn--primary',
+    cls: 'gev-action-button ui-button--primary gev-bh-btn gev-bh-btn--primary',
     attrs: { type: 'button', 'data-bh-add-ticked': '' },
   });
   const note = el(doc, 'p', actions, { cls: 'gev-bh-finder-note' });
@@ -425,7 +425,7 @@ export function openBoatFinder({
     const addCell = el(doc, 'td', row);
     const addBtn = el(doc, 'button', addCell, {
       text: 'Add',
-      cls: 'gev-bh-btn',
+      cls: 'gev-action-button gev-bh-btn',
       attrs: { type: 'button', 'data-bh-add': boat.mmsi },
     });
     addBtn.addEventListener('click', () => void addOne(boat, addBtn));

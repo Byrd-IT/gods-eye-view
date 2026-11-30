@@ -126,7 +126,12 @@ export function attachSplatAreasPanel({
     return node;
   }
   function button(text, parent, onClick, className = '') {
-    const node = el('button', text, parent, className);
+    const node = el(
+      'button',
+      text,
+      parent,
+      className ? `data-toggle-chip ${className}` : 'data-toggle-chip',
+    );
     node.type = 'button';
     node.addEventListener('click', (event) => {
       event?.preventDefault?.();
@@ -173,7 +178,7 @@ export function attachSplatAreasPanel({
   live.setAttribute('aria-live', 'polite');
   const draftBox = el('div', '', controls, 'gev-splat-areas-draft');
   const nameLabel = el('label', t('Area name'), draftBox);
-  const nameInput = el('input', '', nameLabel);
+  const nameInput = el('input', '', nameLabel, 'gev-field gev-field--compact');
   nameInput.type = 'text';
   nameInput.maxLength = MAX_NAME_LENGTH;
   nameInput.setAttribute('maxlength', String(MAX_NAME_LENGTH));
@@ -633,7 +638,7 @@ export function attachSplatAreasPanel({
     }
     if (renaming === area.id) {
       const form = el('div', '', item, 'gev-splat-areas-rename');
-      const input = el('input', '', form);
+      const input = el('input', '', form, 'gev-field gev-field--compact');
       input.type = 'text';
       input.value = area.name;
       input.maxLength = MAX_NAME_LENGTH;

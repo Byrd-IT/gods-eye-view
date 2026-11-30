@@ -21,6 +21,8 @@ import {
 import { registerCleanViewHider } from '../viewCapture/cleanView.js';
 
 const THUMB = /^thumbs\/[A-Za-z0-9][A-Za-z0-9._-]{0,150}\.jpg$/;
+/** The app's shared field skin (src/ui/styles/form-field.css). */
+const FIELD_SKIN = 'gev-field gev-field--compact';
 /** The photo's thumbnail through the coverage proxy, or '' for a bad path. */
 function thumbUrl(model, photo) {
   return typeof photo?.thumb === 'string' && THUMB.test(photo.thumb)
@@ -102,8 +104,12 @@ export function attachCoveragePanel({
   const headingEl = doc.createElement('h3');
   headingEl.textContent = heading;
   section.append(headingEl);
-  function el(tag, label, parent = section) {
+  // Buttons, pickers and typed fields wear the app's own skins (the layer
+  // panel's chip, the shared field), not the browser's default controls.
+  const SKIN = { button: 'data-toggle-chip', select: FIELD_SKIN };
+  function el(tag, label, parent = section, cls = SKIN[tag]) {
     const n = doc.createElement(tag);
+    if (cls) n.className = cls;
     if (label) n.textContent = label;
     parent.append(n);
     return n;
@@ -179,23 +185,23 @@ export function attachCoveragePanel({
       load();
     }
   }
-  const filterDate = el('input', '', controls);
+  const filterDate = el('input', '', controls, FIELD_SKIN);
   filterDate.type = 'date';
   filterDate.value = '';
   filterDate.setAttribute('aria-label', 'Flight date');
-  const minHeight = el('input', '', controls);
+  const minHeight = el('input', '', controls, FIELD_SKIN);
   minHeight.type = 'number';
   minHeight.placeholder = 'Min height ft';
   minHeight.setAttribute('aria-label', 'Minimum height in feet');
-  const maxHeight = el('input', '', controls);
+  const maxHeight = el('input', '', controls, FIELD_SKIN);
   maxHeight.type = 'number';
   maxHeight.placeholder = 'Max height ft';
   maxHeight.setAttribute('aria-label', 'Maximum height in feet');
-  const minPitch = el('input', '', controls);
+  const minPitch = el('input', '', controls, FIELD_SKIN);
   minPitch.type = 'number';
   minPitch.placeholder = 'Min pitch degrees';
   minPitch.setAttribute('aria-label', 'Minimum pitch in degrees');
-  const maxPitch = el('input', '', controls);
+  const maxPitch = el('input', '', controls, FIELD_SKIN);
   maxPitch.type = 'number';
   maxPitch.placeholder = 'Max pitch degrees';
   maxPitch.setAttribute('aria-label', 'Maximum pitch in degrees');
@@ -234,7 +240,7 @@ export function attachCoveragePanel({
   const discardSelected = el('button', 'Discard selected', cameraTools);
   discardSelected.type = 'button';
   const detail = el('div', '', cameraTools);
-  const saveName = el('input', '', cameraTools);
+  const saveName = el('input', '', cameraTools, FIELD_SKIN);
   saveName.placeholder = 'Keep set name';
   saveName.setAttribute('aria-label', 'Keep set name');
   const save = el('button', 'Save keep set', cameraTools);
@@ -349,7 +355,7 @@ export function attachCoveragePanel({
     box.setAttribute('aria-label', t('Photo view'));
     const look = el('button', '', box);
     look.type = 'button';
-    look.className = 'gev-photo-look';
+    look.className = 'data-toggle-chip gev-photo-look';
     function paintLook() {
       const on = viewMode === 'look';
       look.textContent = on ? t('Look through') : t('Overlay');
@@ -370,16 +376,16 @@ export function attachCoveragePanel({
     const at = navPosition(list, index);
     const prev = el('button', t('Previous camera'), box);
     prev.type = 'button';
-    prev.className = 'gev-photo-prev';
+    prev.className = 'data-toggle-chip gev-photo-prev';
     prev.disabled = !at.canPrev;
     prev.onclick = () => go(-1);
     const next = el('button', t('Next camera'), box);
     next.type = 'button';
-    next.className = 'gev-photo-next';
+    next.className = 'data-toggle-chip gev-photo-next';
     next.disabled = !at.canNext;
     next.onclick = () => go(1);
     const order = el('select', '', box);
-    order.className = 'gev-photo-order';
+    order.className = `${FIELD_SKIN} gev-photo-order`;
     order.setAttribute('aria-label', t('Previous and next order'));
     for (const [value, label] of [
       ['area', t('Same area')],

@@ -1619,7 +1619,7 @@ export function initDronePlan({
         });
       }
       const height = el(doc, 'input', row, {
-        cls: 'pp-text-input gev-dp-obstacle-height',
+        cls: 'pp-text-input gev-field gev-field--compact gev-dp-obstacle-height',
         attrs: {
           type: 'number',
           min: '0',
@@ -2146,7 +2146,7 @@ export function initDronePlan({
       });
       host = ui.timingTimed;
       ui.timedInterval = el(doc, 'input', null, {
-        cls: 'pp-text-input gev-dp-text',
+        cls: 'pp-text-input gev-field gev-field--compact gev-dp-text',
         attrs: {
           type: 'number',
           max: String(MAX_TIMED_INTERVAL_S),
@@ -2393,7 +2393,7 @@ export function initDronePlan({
     host = ui.cameraBlock;
     field(t('Camera settings preset'), ui.cameraPreset, { value: false });
     ui.minPhotoInterval = el(doc, 'input', null, {
-      cls: 'pp-text-input gev-dp-text',
+      cls: 'pp-text-input gev-field gev-field--compact gev-dp-text',
       attrs: {
         type: 'number',
         min: '0.1',
@@ -2565,7 +2565,7 @@ export function initDronePlan({
       ui.radius,
     ));
     ui.rings = el(doc, 'input', null, {
-      cls: 'pp-text-input gev-dp-text',
+      cls: 'pp-text-input gev-field gev-field--compact gev-dp-text',
       attrs: {
         type: 'text',
         inputmode: 'numeric',
@@ -2581,7 +2581,7 @@ export function initDronePlan({
       { value: false },
     ));
     ui.angles = el(doc, 'input', null, {
-      cls: 'pp-text-input gev-dp-text',
+      cls: 'pp-text-input gev-field gev-field--compact gev-dp-text',
       attrs: {
         type: 'text',
         inputmode: 'numeric',
@@ -2608,7 +2608,7 @@ export function initDronePlan({
       value: false,
     }));
     ui.outwardPitch = el(doc, 'input', null, {
-      cls: 'pp-text-input gev-dp-text',
+      cls: 'pp-text-input gev-field gev-field--compact gev-dp-text',
       attrs: {
         type: 'text',
         inputmode: 'numeric',
@@ -2851,7 +2851,7 @@ export function initDronePlan({
       },
     ));
     ui.photoSpacing = el(doc, 'input', null, {
-      cls: 'pp-text-input gev-dp-text',
+      cls: 'pp-text-input gev-field gev-field--compact gev-dp-text',
       attrs: {
         type: 'number',
         min: '0.1',
@@ -2867,7 +2867,7 @@ export function initDronePlan({
     buildTimingSection({ field, select });
     into('flight');
     ui.battery = el(doc, 'input', null, {
-      cls: 'pp-text-input gev-dp-text',
+      cls: 'pp-text-input gev-field gev-field--compact gev-dp-text',
       attrs: {
         type: 'number',
         min: '5',
@@ -2878,7 +2878,7 @@ export function initDronePlan({
     });
     field(t('Battery (min)'), ui.battery, { value: false });
     ui.maxWaypoints = el(doc, 'input', null, {
-      cls: 'pp-text-input gev-dp-text',
+      cls: 'pp-text-input gev-field gev-field--compact gev-dp-text',
       attrs: {
         type: 'number',
         min: String(MIN_WAYPOINTS_PER_MISSION),
@@ -2889,7 +2889,7 @@ export function initDronePlan({
     });
     field(t('Maximum waypoints per file'), ui.maxWaypoints, { value: false });
     ui.usableBattery = el(doc, 'input', null, {
-      cls: 'pp-text-input gev-dp-text',
+      cls: 'pp-text-input gev-field gev-field--compact gev-dp-text',
       attrs: {
         type: 'number',
         min: '5',
@@ -3074,7 +3074,7 @@ export function initDronePlan({
     const advanced = el(doc, 'details', host, { cls: 'gev-dp-advanced' });
     el(doc, 'summary', advanced, { text: t('DJI model code') });
     ui.enum = el(doc, 'input', null, {
-      cls: 'pp-text-input gev-dp-text',
+      cls: 'pp-text-input gev-field gev-field--compact gev-dp-text',
       attrs: {
         type: 'number',
         min: '0',

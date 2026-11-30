@@ -56,7 +56,7 @@ function numberField(doc, parent, { key, label, unit, step = 'any' }, state) {
   const row = el(doc, 'label', parent, { cls: 'gev-tp-field' });
   el(doc, 'span', row, { text: label, cls: 'gev-tp-label' });
   const input = el(doc, 'input', row, {
-    cls: 'gev-tp-input',
+    cls: 'gev-field gev-field--compact gev-tp-input',
     attrs: {
       type: 'number',
       step,
@@ -79,7 +79,7 @@ function textField(doc, parent, { key, label, placeholder = '' }, state) {
   const row = el(doc, 'label', parent, { cls: 'gev-tp-field' });
   el(doc, 'span', row, { text: label, cls: 'gev-tp-label' });
   const input = el(doc, 'input', row, {
-    cls: 'gev-tp-input',
+    cls: 'gev-field gev-field--compact gev-tp-input',
     attrs: {
       type: 'text',
       placeholder,
@@ -100,7 +100,7 @@ function selectField(doc, parent, { key, label, choices }, state) {
   const row = el(doc, 'label', parent, { cls: 'gev-tp-field' });
   el(doc, 'span', row, { text: label, cls: 'gev-tp-label' });
   const select = el(doc, 'select', row, {
-    cls: 'gev-tp-input',
+    cls: 'gev-field gev-field--compact gev-tp-input',
     attrs: { 'data-tp-field': key },
   });
   for (const choice of choices) {
@@ -120,7 +120,7 @@ function selectField(doc, parent, { key, label, choices }, state) {
 
 /** An on/off field. */
 function checkField(doc, parent, { key, label }, state) {
-  const row = el(doc, 'label', parent, { cls: 'gev-tp-check' });
+  const row = el(doc, 'label', parent, { cls: 'ui-checkbox gev-tp-check' });
   const input = el(doc, 'input', row, {
     attrs: { type: 'checkbox', 'data-tp-field': key },
   });
@@ -209,10 +209,10 @@ export function initTripPlanner({
 
   // ------------------------------------------------------------- sections --
   const marksSection = el(doc, 'section', body, { cls: 'gev-tp-section' });
-  el(doc, 'h3', marksSection, { text: 'Where the marks come from' });
+  el(doc, 'h3', marksSection, { cls: 'data-layer-group-heading', text: 'Where the marks come from' });
   const sourceRow = el(doc, 'div', marksSection, { cls: 'gev-tp-sources' });
   for (const source of MARK_SOURCES) {
-    const label = el(doc, 'label', sourceRow, { cls: 'gev-tp-check' });
+    const label = el(doc, 'label', sourceRow, { cls: 'ui-checkbox gev-tp-check' });
     const input = el(doc, 'input', label, {
       attrs: {
         type: 'radio',
@@ -264,7 +264,7 @@ export function initTripPlanner({
   const filterRow = el(doc, 'label', marksSection, { cls: 'gev-tp-gpx' });
   el(doc, 'span', filterRow, { text: 'Find a mark', cls: 'gev-tp-label' });
   const markFilter = el(doc, 'input', filterRow, {
-    cls: 'gev-tp-input',
+    cls: 'gev-field gev-field--compact gev-tp-input',
     attrs: {
       type: 'search',
       'data-tp-mark-filter': '',
@@ -280,12 +280,12 @@ export function initTripPlanner({
   const markActions = el(doc, 'div', marksSection, { cls: 'gev-tp-row' });
   const tickAll = el(doc, 'button', markActions, {
     text: 'Tick all shown',
-    cls: 'gev-tp-btn',
+    cls: 'gev-action-button gev-tp-btn',
     attrs: { type: 'button' },
   });
   const tickNone = el(doc, 'button', markActions, {
     text: 'Untick all',
-    cls: 'gev-tp-btn',
+    cls: 'gev-action-button gev-tp-btn',
     attrs: { type: 'button' },
   });
   tickAll.addEventListener('click', () => {
@@ -298,7 +298,7 @@ export function initTripPlanner({
   });
 
   const boatSection = el(doc, 'section', body, { cls: 'gev-tp-section' });
-  el(doc, 'h3', boatSection, { text: 'Boat' });
+  el(doc, 'h3', boatSection, { cls: 'data-layer-group-heading', text: 'Boat' });
   const boatGrid = el(doc, 'div', boatSection, { cls: 'gev-tp-grid' });
   textField(doc, boatGrid, { key: 'boatName', label: 'Boat' }, state);
   numberField(
@@ -369,7 +369,7 @@ export function initTripPlanner({
   );
 
   const tripSection = el(doc, 'section', body, { cls: 'gev-tp-section' });
-  el(doc, 'h3', tripSection, { text: 'Trip' });
+  el(doc, 'h3', tripSection, { cls: 'data-layer-group-heading', text: 'Trip' });
   const tripGrid = el(doc, 'div', tripSection, { cls: 'gev-tp-grid' });
   textField(
     doc,
@@ -500,7 +500,7 @@ export function initTripPlanner({
   }
 
   const conditionsSection = el(doc, 'section', body, { cls: 'gev-tp-section' });
-  el(doc, 'h3', conditionsSection, {
+  el(doc, 'h3', conditionsSection, { cls: 'data-layer-group-heading',
     text: 'Conditions you typed (v1 reads no forecast)',
   });
   const conditionsGrid = el(doc, 'div', conditionsSection, {
@@ -560,21 +560,21 @@ export function initTripPlanner({
   );
 
   const tripsSection = el(doc, 'section', body, { cls: 'gev-tp-section' });
-  el(doc, 'h3', tripsSection, { text: 'Saved trips' });
+  el(doc, 'h3', tripsSection, { cls: 'data-layer-group-heading', text: 'Saved trips' });
   const tripsRow = el(doc, 'div', tripsSection, { cls: 'gev-tp-row' });
   const tripSelect = el(doc, 'select', tripsRow, {
-    cls: 'gev-tp-input',
+    cls: 'gev-field gev-field--compact gev-tp-input',
     attrs: { 'data-tp-trips': '' },
   });
   el(doc, 'option', tripSelect, { text: 'None loaded', attrs: { value: '' } });
   const refreshBtn = el(doc, 'button', tripsRow, {
     text: 'Refresh',
-    cls: 'gev-tp-btn',
+    cls: 'gev-action-button gev-tp-btn',
     attrs: { type: 'button' },
   });
   const openBtn = el(doc, 'button', tripsRow, {
     text: 'Open',
-    cls: 'gev-tp-btn',
+    cls: 'gev-action-button gev-tp-btn',
     attrs: { type: 'button' },
   });
   refreshBtn.addEventListener('click', () => void refreshTrips());
@@ -589,17 +589,17 @@ export function initTripPlanner({
   const actions = el(doc, 'div', footer, { cls: 'gev-tp-actions' });
   const buildBtn = el(doc, 'button', actions, {
     text: 'Build plan',
-    cls: 'gev-tp-btn gev-tp-btn--primary',
+    cls: 'gev-action-button ui-button--primary gev-tp-btn gev-tp-btn--primary',
     attrs: { type: 'button', 'data-tp-action': 'build' },
   });
   const drawBtn = el(doc, 'button', actions, {
     text: 'Draw on the map',
-    cls: 'gev-tp-btn',
+    cls: 'gev-action-button gev-tp-btn',
     attrs: { type: 'button', 'data-tp-action': 'draw', disabled: '' },
   });
   const saveBtn = el(doc, 'button', actions, {
     text: 'Save as a trip',
-    cls: 'gev-tp-btn',
+    cls: 'gev-action-button gev-tp-btn',
     attrs: { type: 'button', 'data-tp-action': 'save', disabled: '' },
   });
   const statusLine = el(doc, 'p', footer, { cls: 'gev-tp-status' });

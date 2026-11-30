@@ -34,8 +34,10 @@ export function mountPhotoReviewPanel({
   input.setAttribute('multiple', '');
   input.setAttribute('accept', '.jpg,.jpeg,image/jpeg');
   const clear = add('button', root, t('CLEAR PHOTOS'));
+  clear.className = 'data-toggle-chip';
   clear.setAttribute('type', 'button');
   const save = add('button', root, t('SAVE QUALITY REPORT (JSON)'));
+  save.className = 'data-toggle-chip';
   save.setAttribute('type', 'button');
   save.disabled = true;
   const status = add('p', root, '', 'quality-status');

@@ -207,7 +207,7 @@ export function initBoatHistory({
     const row = el_('label', parent, { cls: 'gev-bh-field' });
     el_('span', row, { text: label, cls: 'gev-bh-label' });
     const input = el_('input', row, {
-      cls: 'gev-bh-input',
+      cls: 'gev-field gev-field--compact gev-bh-input',
       attrs: {
         type: 'number',
         step,
@@ -228,10 +228,10 @@ export function initBoatHistory({
   // ------------------------------------------------------- shared boats --
   const sharedSection = el_('section', body, { cls: 'gev-bh-section' });
   const sharedHead = el_('div', sharedSection, { cls: 'gev-bh-head' });
-  el_('h3', sharedHead, { text: 'Shared boats' });
+  el_('h3', sharedHead, { cls: 'data-layer-group-heading', text: 'Shared boats' });
   const findBtn = el_('button', sharedHead, {
     text: 'Find boats...',
-    cls: 'gev-bh-btn',
+    cls: 'gev-action-button gev-bh-btn',
     attrs: { type: 'button', 'data-bh-action': 'find' },
   });
   const sharedList = el_('div', sharedSection, { cls: 'gev-bh-boats' });
@@ -239,12 +239,12 @@ export function initBoatHistory({
 
   // ------------------------------------------------------------ history --
   const historySection = el_('section', body, { cls: 'gev-bh-section' });
-  el_('h3', historySection, { text: 'History' });
+  el_('h3', historySection, { cls: 'data-layer-group-heading', text: 'History' });
   const rangeRow = el_('div', historySection, { cls: 'gev-bh-grid' });
   const fromRow = el_('label', rangeRow, { cls: 'gev-bh-field' });
   el_('span', fromRow, { text: 'From', cls: 'gev-bh-label' });
   const fromInput = el_('input', fromRow, {
-    cls: 'gev-bh-input',
+    cls: 'gev-field gev-field--compact gev-bh-input',
     attrs: {
       type: 'date',
       'data-bh-field': 'from',
@@ -258,7 +258,7 @@ export function initBoatHistory({
   const toRow = el_('label', rangeRow, { cls: 'gev-bh-field' });
   el_('span', toRow, { text: 'To', cls: 'gev-bh-label' });
   const toInput = el_('input', toRow, {
-    cls: 'gev-bh-input',
+    cls: 'gev-field gev-field--compact gev-bh-input',
     attrs: {
       type: 'date',
       'data-bh-field': 'to',
@@ -271,7 +271,7 @@ export function initBoatHistory({
   state.fields.to = toInput;
 
   const modeRow = el_('div', historySection, { cls: 'gev-bh-radios' });
-  const modeStopped = el_('label', modeRow, { cls: 'gev-bh-check' });
+  const modeStopped = el_('label', modeRow, { cls: 'ui-checkbox gev-bh-check' });
   const stoppedRadio = el_('input', modeStopped, {
     attrs: {
       type: 'radio',
@@ -282,7 +282,7 @@ export function initBoatHistory({
   });
   stoppedRadio.checked = true;
   el_('span', modeStopped, { text: 'Stopped' });
-  const modeBand = el_('label', modeRow, { cls: 'gev-bh-check' });
+  const modeBand = el_('label', modeRow, { cls: 'ui-checkbox gev-bh-check' });
   const bandRadio = el_('input', modeBand, {
     attrs: {
       type: 'radio',
@@ -348,7 +348,7 @@ export function initBoatHistory({
 
   const areaRow = el_('div', historySection, { cls: 'gev-bh-radios' });
   el_('span', areaRow, { text: 'Area', cls: 'gev-bh-label' });
-  const areaView = el_('label', areaRow, { cls: 'gev-bh-check' });
+  const areaView = el_('label', areaRow, { cls: 'ui-checkbox gev-bh-check' });
   const viewRadio = el_('input', areaView, {
     attrs: {
       type: 'radio',
@@ -359,7 +359,7 @@ export function initBoatHistory({
   });
   viewRadio.checked = true;
   el_('span', areaView, { text: 'Map view' });
-  const areaGulf = el_('label', areaRow, { cls: 'gev-bh-check' });
+  const areaGulf = el_('label', areaRow, { cls: 'ui-checkbox gev-bh-check' });
   const gulfRadio = el_('input', areaGulf, {
     attrs: {
       type: 'radio',
@@ -380,7 +380,7 @@ export function initBoatHistory({
   const trackRow = el_('label', historySection, { cls: 'gev-bh-field' });
   el_('span', trackRow, { text: 'Track boat', cls: 'gev-bh-label' });
   const trackSelect = el_('select', trackRow, {
-    cls: 'gev-bh-input',
+    cls: 'gev-field gev-field--compact gev-bh-input',
     attrs: { 'data-bh-field': 'trackMmsi' },
   });
   trackSelect.addEventListener('change', () => {
@@ -391,7 +391,7 @@ export function initBoatHistory({
   const runRow = el_('div', historySection, { cls: 'gev-bh-actions' });
   const runBtn = el_('button', runRow, {
     text: 'Run',
-    cls: 'gev-bh-btn gev-bh-btn--primary',
+    cls: 'gev-action-button ui-button--primary gev-bh-btn gev-bh-btn--primary',
     attrs: { type: 'button', 'data-bh-action': 'run' },
   });
   const mapNote = el_('p', historySection, {
@@ -401,7 +401,7 @@ export function initBoatHistory({
 
   // ------------------------------------------------------------ results --
   const resultSection = el_('section', body, { cls: 'gev-bh-section' });
-  el_('h3', resultSection, { text: 'Spots' });
+  el_('h3', resultSection, { cls: 'data-layer-group-heading', text: 'Spots' });
   const boatLines = el_('div', resultSection, { cls: 'gev-bh-boat-lines' });
   const honestLines = el_('div', resultSection, { cls: 'gev-bh-honest' });
   const timingsLine = el_('p', resultSection, { cls: 'gev-bh-note' });
@@ -411,17 +411,17 @@ export function initBoatHistory({
   const resultActions = el_('div', resultSection, { cls: 'gev-bh-actions' });
   const marksBtn = el_('button', resultActions, {
     text: 'Use as marks',
-    cls: 'gev-bh-btn',
+    cls: 'gev-action-button gev-bh-btn',
     attrs: { type: 'button', 'data-bh-action': 'marks', disabled: '' },
   });
   const gpxBtn = el_('button', resultActions, {
     text: 'Download GPX',
-    cls: 'gev-bh-btn',
+    cls: 'gev-action-button gev-bh-btn',
     attrs: { type: 'button', 'data-bh-action': 'gpx', disabled: '' },
   });
   const saveBtn = el_('button', resultActions, {
     text: 'Save as trip',
-    cls: 'gev-bh-btn',
+    cls: 'gev-action-button gev-bh-btn',
     attrs: { type: 'button', 'data-bh-action': 'save', disabled: '' },
   });
   const statusLine = el_('p', body, {
@@ -508,7 +508,7 @@ export function initBoatHistory({
       if (boat.canRemove) {
         const remove = el_('button', row, {
           text: 'Remove',
-          cls: 'gev-bh-btn gev-bh-btn--quiet',
+          cls: 'gev-action-button gev-action-button--compact gev-bh-btn gev-bh-btn--quiet',
           attrs: { type: 'button', 'data-bh-remove': boat.mmsi },
         });
         remove.addEventListener('click', () => void removeBoat(boat.mmsi));
