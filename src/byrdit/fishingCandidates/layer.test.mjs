@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DEFAULT_CONFIDENCE_NOTE,
+  MAX_OWN_DETAILS,
   MARKER_RGBA,
   MARKER_SIZE_PX,
   UNKNOWN_BOAT,
@@ -49,7 +50,10 @@ test('candidateLabel: a boat with no name is skipped, and none named is Unknown 
     'Test Boat Beta',
   );
   assert.equal(candidateLabel(point({ boats: [] })), UNKNOWN_BOAT);
-  assert.equal(candidateLabel(point({ boats: [{ mmsi: '333333333' }] })), UNKNOWN_BOAT);
+  assert.equal(
+    candidateLabel(point({ boats: [{ mmsi: '333333333' }] })),
+    UNKNOWN_BOAT,
+  );
   assert.equal(candidateLabel(point({ boats: undefined })), UNKNOWN_BOAT);
 });
 
@@ -90,7 +94,9 @@ test('candidateDetails: a server confidence note is carried after AIS', () => {
   assert.ok(lines[1].length <= 48);
   assert.ok(lines[1].includes('AIS'));
   assert.ok(lines[1].startsWith('10,018 ft'));
-  const already = candidateDetails(point({ confidence_note: 'AIS candidate only' }));
+  const already = candidateDetails(
+    point({ confidence_note: 'AIS candidate only' }),
+  );
   assert.equal(already[1], '10,018 ft to reef/platform · AIS candidate only');
 });
 
@@ -107,7 +113,10 @@ test('candidateDetails: no boats and a non-finite distance are still two lines',
 });
 
 test('candidateDrawItems: one icon and one card per finite point', () => {
-  const items = candidateDrawItems([point(), point({ id: 'p2', lat: 1.0, lon: 2.0 })]);
+  const items = candidateDrawItems([
+    point(),
+    point({ id: 'p2', lat: 1.0, lon: 2.0 }),
+  ]);
   assert.equal(items.icons.length, 2);
   assert.equal(items.cards.length, 2);
 
@@ -119,7 +128,10 @@ test('candidateDrawItems: one icon and one card per finite point', () => {
   assert.equal(icon.label, 'Test Boat Alpha');
   assert.deepEqual(icon.size, [MARKER_SIZE_PX, MARKER_SIZE_PX]);
   assert.equal(typeof icon.image.svg, 'string');
-  assert.ok(icon.image.svg.includes('rgba(184,255,33,1)'), 'the pin is drawn in the marker colour');
+  assert.ok(
+    icon.image.svg.includes('rgba(184,255,33,1)'),
+    'the pin is drawn in the marker colour',
+  );
   // Degrees in, no engine: the caller converts.
   assert.equal(icon.pos, undefined);
 
@@ -160,4 +172,64 @@ test('MARKER_RGBA is a four-channel colour distinct from the ADS-B pink', () => 
   assert.ok(MARKER_RGBA.every((channel) => channel >= 0 && channel <= 1));
   // The local ADS-B aircraft pink (#ff4fd8) is [1, 0.31, 0.847]: not ours.
   assert.notDeepEqual([...MARKER_RGBA].slice(0, 3), [1, 0.31, 0.847]);
+});
+
+// Card t_b1458923: a point may bring its own label and card lines.
+test('candidateLabel: a point label wins over the boat names and is clamped', () => {
+  assert.equal(
+    candidateLabel(point({ label: ' Test mark label ' })),
+    'Test mark label',
+  );
+  const long = candidateLabel(point({ label: 'x'.repeat(60) }));
+  assert.equal(long.length, 34);
+  assert.ok(long.endsWith('...'));
+  // Blank or non-string labels fall back to the boats.
+  assert.equal(candidateLabel(point({ label: '   ' })), 'Test Boat Alpha');
+  assert.equal(candidateLabel(point({ label: 42 })), 'Test Boat Alpha');
+  assert.equal(candidateLabel(point({ label: null })), 'Test Boat Alpha');
+});
+
+test('candidateDetails: own lines are shown as given, clamped, capped', () => {
+  const lines = candidateDetails(
+    point({ details: [' Line one ', 'y'.repeat(60), '', 7, { x: 1 }, null] }),
+  );
+  assert.deepEqual(lines, ['Line one', `${'y'.repeat(45)}...`, '7']);
+  const many = candidateDetails(
+    point({ details: Array.from({ length: 10 }, (_, i) => `L${i}`) }),
+  );
+  assert.equal(many.length, MAX_OWN_DETAILS);
+  assert.equal(many[0], 'L0');
+  for (const line of many) assert.ok(line.length <= 48);
+});
+
+test('candidateDetails: empty or unusable own lines fall back to the boat lines', () => {
+  const fallback = [
+    'Boats: Test Boat Alpha (9d)',
+    '10,018 ft to reef/platform · AIS candidate only',
+  ];
+  assert.deepEqual(candidateDetails(point({ details: [] })), fallback);
+  assert.deepEqual(
+    candidateDetails(point({ details: ['  ', null, Number.NaN] })),
+    fallback,
+  );
+  assert.deepEqual(
+    candidateDetails(point({ details: 'not an array' })),
+    fallback,
+  );
+});
+
+test('candidateDrawItems: own label and lines reach both the pin and the card', () => {
+  const items = candidateDrawItems([
+    point({
+      label: 'Test mark label',
+      details: ['Test line A', 'Test line B', 'Test line C'],
+    }),
+  ]);
+  assert.equal(items.icons[0].label, 'Test mark label');
+  assert.equal(items.cards[0].title, 'Test mark label');
+  assert.deepEqual(items.cards[0].details, [
+    'Test line A',
+    'Test line B',
+    'Test line C',
+  ]);
 });

@@ -58,12 +58,43 @@ function namedBoats(point) {
 }
 
 /**
- * The marker's label: the boat names, comma-separated, clamped to 34
- * characters ('Unknown boat' when the server named none).
+ * Most card lines a point may bring itself (`details` in the data file, card
+ * t_b1458923): enough for a dated, sourced mark, few enough that 22 ambient
+ * cards on one coast do not turn into a wall of text.
+ */
+export const MAX_OWN_DETAILS = 6;
+
+/**
+ * The point's own card lines, when the data file gives them: the strings of
+ * `details` (numbers are written out; anything else, and blank lines, are
+ * skipped), at most MAX_OWN_DETAILS, each clamped to 48 characters. Empty
+ * when the point brings none, so the boats/distance lines apply.
+ * @param {object} point
+ * @returns {string[]}
+ */
+function ownDetails(point) {
+  if (!Array.isArray(point?.details)) return [];
+  const lines = [];
+  for (const raw of point.details) {
+    if (lines.length >= MAX_OWN_DETAILS) break;
+    if (typeof raw !== 'string' && !Number.isFinite(raw)) continue;
+    const line = clean(raw);
+    if (line) lines.push(clamp(line, DETAIL_MAX, DETAIL_KEEP));
+  }
+  return lines;
+}
+
+/**
+ * The marker's label: the point's own `label` when the data file gives one
+ * (card t_b1458923, e.g. "Possible reef deployment stop"), else the boat
+ * names, comma-separated ('Unknown boat' when the server named none).
+ * Clamped to 34 characters either way.
  * @param {object} point A fishing candidate point.
  * @returns {string}
  */
 export function candidateLabel(point) {
+  const own = typeof point?.label === 'string' ? clean(point.label) : '';
+  if (own) return clamp(own, LABEL_MAX, LABEL_KEEP);
   const names = namedBoats(point).map((boat) => clean(boat.name));
   const text = names.length ? names.join(', ') : UNKNOWN_BOAT;
   return clamp(text, LABEL_MAX, LABEL_KEEP);
@@ -75,10 +106,14 @@ export function candidateLabel(point) {
  * to the nearest known feature and the confidence wording. The day count is
  * the longest run any ONE boat was seen on, not a sum: boats that share days
  * would count those days twice.
+ * A point that brings its own `details` lines (see ownDetails) shows those
+ * instead, as given, up to MAX_OWN_DETAILS lines.
  * @param {object} point A fishing candidate point.
  * @returns {string[]}
  */
 export function candidateDetails(point) {
+  const own = ownDetails(point);
+  if (own.length) return own;
   const boats = namedBoats(point);
   const names =
     boats.map((boat) => clean(boat.name)).join(', ') || UNKNOWN_BOAT;
