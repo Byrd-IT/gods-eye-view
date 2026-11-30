@@ -1,10 +1,11 @@
 // Byrd-IT fishing candidates: the middleware driven the way Vite drives it.
 //
 // These pin the server's contract and nothing else: /me answers one boolean to
-// anybody the proxy identified; the points go to 'audis' and 'byrdit' only; a
-// caller outside the list, and an unproxied LAN caller naming itself, get a flat
-// 403 with no points in the body; GET is the only method; an unknown path under
-// the prefix is a 404; a foreign path is left to the next middleware.
+// anybody the proxy identified; the points go to 'audis', 'byrdit' and
+// 'phil' only; a caller outside the list, and an unproxied LAN caller naming
+// itself, get a flat 403 with no points in the body; GET is the only method;
+// an unknown path under the prefix is a 404; a foreign path is left to the
+// next middleware.
 //
 // Every point in this file is an obvious placeholder (lat 1, lon 2). No real
 // coordinates, no real boats, no real file: the store is injected.
@@ -104,8 +105,8 @@ function handler(env = ENV) {
   return createFishingCandidatesHandler({ env, readCandidatesImpl });
 }
 
-test('me: audis and byrdit are available, and nothing else is', async () => {
-  for (const user of ['audis', 'byrdit']) {
+test('me: audis, byrdit and phil are available, and nothing else is', async () => {
+  for (const user of ['audis', 'byrdit', 'phil']) {
     const answer = await request(handler(), { user });
     assert.equal(answer.status, 200);
     assert.deepEqual(answer.json, { available: true });
@@ -136,8 +137,8 @@ test('me: reveals only the boolean', async () => {
   assert.deepEqual(Object.keys(answer.json), ['available']);
 });
 
-test('data: audis and byrdit get the store answer verbatim', async () => {
-  for (const user of ['audis', 'byrdit']) {
+test('data: audis, byrdit and phil get the store answer verbatim', async () => {
+  for (const user of ['audis', 'byrdit', 'phil']) {
     const answer = await request(handler(), { user, url: PREFIX });
     assert.equal(answer.status, 200);
     assert.deepEqual(answer.json, DATA);
@@ -176,7 +177,7 @@ test('data: another login gets 403 and no points in the body', async () => {
   });
   assert.ok(!('points' in answer.json));
   // Not the caller's own name, not the allow-list, not a count.
-  for (const name of ['todd', 'audis', 'byrdit', 'enabled']) {
+  for (const name of ['todd', 'audis', 'byrdit', 'phil', 'enabled']) {
     assert.ok(!answer.body.includes(name), `the 403 body mentioned ${name}`);
   }
 });

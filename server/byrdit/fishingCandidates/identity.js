@@ -5,8 +5,9 @@
 // points say where commercial fishing boats linger near bottom structure, so
 // the set is deliberately not for every GEV login.
 //
-// The allow-list below is HARDCODED: exactly two logins, and adding a third
-// takes a code change and a review. It is not read from an env var or a config
+// The allow-list below is HARDCODED: exactly three logins (phil added by card
+// t_a29f4a2b, owner go 2026-11-30), and adding another takes a code change
+// and a review. It is not read from an env var or a config
 // file on purpose -- a file can be edited in a hurry, a commit cannot.
 //
 // Identity itself is not invented here. libraryIdentity() (the plan library's
@@ -25,7 +26,7 @@ import { libraryIdentity } from '../planLibrary/identity.js';
  * The only logins this feature answers to. Hardcoded on purpose: this is the
  * access control, not a default that a config file may widen.
  */
-export const ALLOWED_USERS = Object.freeze(['audis', 'byrdit']);
+export const ALLOWED_USERS = Object.freeze(['audis', 'byrdit', 'phil']);
 
 /**
  * Who is asking, and whether this feature is offered to them.

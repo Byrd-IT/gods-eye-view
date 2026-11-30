@@ -13,8 +13,8 @@ function fakeRequest({ user, peer = PROXY } = {}) {
   return { headers, socket: { remoteAddress: peer } };
 }
 
-test('allow-list is exactly the two hardcoded logins', () => {
-  assert.deepEqual([...ALLOWED_USERS], ['audis', 'byrdit']);
+test('allow-list is exactly the three hardcoded logins', () => {
+  assert.deepEqual([...ALLOWED_USERS], ['audis', 'byrdit', 'phil']);
 });
 
 test('identity: a trusted proxy naming audis is allowed', () => {
@@ -25,6 +25,13 @@ test('identity: a trusted proxy naming audis is allowed', () => {
 test('identity: a trusted proxy naming byrdit is allowed', () => {
   const who = fishingCandidatesIdentity(fakeRequest({ user: 'byrdit' }), ENV);
   assert.deepEqual(who, { user: 'byrdit', allowed: true });
+});
+
+test('identity: a trusted proxy naming phil (stored as Phil in NPM) is allowed', () => {
+  for (const user of ['phil', 'Phil']) {
+    const who = fishingCandidatesIdentity(fakeRequest({ user }), ENV);
+    assert.deepEqual(who, { user: 'phil', allowed: true });
+  }
 });
 
 test('identity: the login name is normalised, so case does not matter', () => {

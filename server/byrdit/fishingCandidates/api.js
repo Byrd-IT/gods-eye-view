@@ -1,7 +1,7 @@
 // Byrd-IT: HTTP API of the fishing candidates layer, /api/byrdit/fishing-candidates/*.
 //
 //   GET /me    { available: boolean }   every caller, always 200
-//   GET /      { enabled, points }       the two logins in identity.js only
+//   GET /      { enabled, points }       the three logins in identity.js only
 //
 // Read-only by design: there is no POST, PUT or DELETE, no CSRF dance and no
 // body reading, because the app never writes this data. The points come from a
@@ -9,7 +9,8 @@
 // the app only reads it, fresh, on every request.
 //
 // Access: fishingCandidatesIdentity() (identity.js) — the plan library's
-// proxy-header rule, then a HARDCODED two-login allow-list ('audis', 'byrdit').
+// proxy-header rule, then a HARDCODED three-login allow-list
+// ('audis', 'byrdit', 'phil').
 // Everyone else, and every unmapped/LAN peer that cannot prove a login, gets
 // 403 with a flat "Not available for this login": no reason, no allow-list, no
 // point count. Only /me answers at all without the allow-list, and it answers
