@@ -162,11 +162,14 @@ test('root config retains existing named exports and standalone provider order',
   // API follows it - both still before any provider.
   assert.equal(names[9], 'byrdit-trips');
   assert.equal(names[10], 'byrdit-boats');
+  // The fishing-candidates API (read-only, two hardcoded logins) follows the
+  // boat-history API, still before any provider.
+  assert.equal(names[11], 'byrdit-fishing-candidates');
   // Shared runtime config for the GEV_BASEMAP / GEV_BYRDIT_WAYBACK flag metas
   // (preview-only html middleware; nothing registers when this test env runs).
-  assert.equal(names[11], 'byrdit-feature-flags');
+  assert.equal(names[12], 'byrdit-feature-flags');
   const standaloneProviders = config.plugins
-    .slice(12, -8)
+    .slice(13, -8)
     .map((plugin) => plugin.name);
   assert.equal(
     standaloneProviders.filter((name) => name === 'gemini-live-proxy').length,
