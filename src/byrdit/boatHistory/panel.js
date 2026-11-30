@@ -228,7 +228,10 @@ export function initBoatHistory({
   // ------------------------------------------------------- shared boats --
   const sharedSection = el_('section', body, { cls: 'gev-bh-section' });
   const sharedHead = el_('div', sharedSection, { cls: 'gev-bh-head' });
-  el_('h3', sharedHead, { cls: 'data-layer-group-heading', text: 'Shared boats' });
+  el_('h3', sharedHead, {
+    cls: 'data-layer-group-heading',
+    text: 'Shared boats',
+  });
   const findBtn = el_('button', sharedHead, {
     text: 'Find boats...',
     cls: 'gev-action-button gev-bh-btn',
@@ -239,7 +242,10 @@ export function initBoatHistory({
 
   // ------------------------------------------------------------ history --
   const historySection = el_('section', body, { cls: 'gev-bh-section' });
-  el_('h3', historySection, { cls: 'data-layer-group-heading', text: 'History' });
+  el_('h3', historySection, {
+    cls: 'data-layer-group-heading',
+    text: 'History',
+  });
   const rangeRow = el_('div', historySection, { cls: 'gev-bh-grid' });
   const fromRow = el_('label', rangeRow, { cls: 'gev-bh-field' });
   el_('span', fromRow, { text: 'From', cls: 'gev-bh-label' });
@@ -271,7 +277,9 @@ export function initBoatHistory({
   state.fields.to = toInput;
 
   const modeRow = el_('div', historySection, { cls: 'gev-bh-radios' });
-  const modeStopped = el_('label', modeRow, { cls: 'ui-checkbox gev-bh-check' });
+  const modeStopped = el_('label', modeRow, {
+    cls: 'ui-checkbox gev-bh-check',
+  });
   const stoppedRadio = el_('input', modeStopped, {
     attrs: {
       type: 'radio',

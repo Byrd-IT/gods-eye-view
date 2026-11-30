@@ -209,10 +209,15 @@ export function initTripPlanner({
 
   // ------------------------------------------------------------- sections --
   const marksSection = el(doc, 'section', body, { cls: 'gev-tp-section' });
-  el(doc, 'h3', marksSection, { cls: 'data-layer-group-heading', text: 'Where the marks come from' });
+  el(doc, 'h3', marksSection, {
+    cls: 'data-layer-group-heading',
+    text: 'Where the marks come from',
+  });
   const sourceRow = el(doc, 'div', marksSection, { cls: 'gev-tp-sources' });
   for (const source of MARK_SOURCES) {
-    const label = el(doc, 'label', sourceRow, { cls: 'ui-checkbox gev-tp-check' });
+    const label = el(doc, 'label', sourceRow, {
+      cls: 'ui-checkbox gev-tp-check',
+    });
     const input = el(doc, 'input', label, {
       attrs: {
         type: 'radio',
@@ -500,7 +505,8 @@ export function initTripPlanner({
   }
 
   const conditionsSection = el(doc, 'section', body, { cls: 'gev-tp-section' });
-  el(doc, 'h3', conditionsSection, { cls: 'data-layer-group-heading',
+  el(doc, 'h3', conditionsSection, {
+    cls: 'data-layer-group-heading',
     text: 'Conditions you typed (v1 reads no forecast)',
   });
   const conditionsGrid = el(doc, 'div', conditionsSection, {
@@ -560,7 +566,10 @@ export function initTripPlanner({
   );
 
   const tripsSection = el(doc, 'section', body, { cls: 'gev-tp-section' });
-  el(doc, 'h3', tripsSection, { cls: 'data-layer-group-heading', text: 'Saved trips' });
+  el(doc, 'h3', tripsSection, {
+    cls: 'data-layer-group-heading',
+    text: 'Saved trips',
+  });
   const tripsRow = el(doc, 'div', tripsSection, { cls: 'gev-tp-row' });
   const tripSelect = el(doc, 'select', tripsRow, {
     cls: 'gev-field gev-field--compact gev-tp-input',

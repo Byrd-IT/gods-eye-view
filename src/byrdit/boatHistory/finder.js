@@ -240,7 +240,9 @@ export function openBoatFinder({
       attrs: { value: choice.id },
     });
   }
-  const reportsRow = el(doc, 'label', controls, { cls: 'ui-checkbox gev-bh-check' });
+  const reportsRow = el(doc, 'label', controls, {
+    cls: 'ui-checkbox gev-bh-check',
+  });
   const reportsCheck = el(doc, 'input', reportsRow, {
     attrs: { type: 'checkbox', 'data-bh-reports': '' },
   });
