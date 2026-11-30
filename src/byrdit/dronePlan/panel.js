@@ -5541,7 +5541,7 @@ export function initDronePlan({
         40;
       const radius = target.radiusM ?? planRadius;
       const size = el(doc, 'input', row, {
-        cls: 'pp-text-input gev-dp-text gev-dp-target-size',
+        cls: 'pp-text-input gev-field gev-field--compact gev-dp-text gev-dp-target-size',
         attrs: {
           type: 'text',
           inputmode: 'decimal',
@@ -5563,7 +5563,7 @@ export function initDronePlan({
       });
       const arc = (key, label) => {
         const input = el(doc, 'input', row, {
-          cls: 'pp-text-input gev-dp-text gev-dp-target-arc',
+          cls: 'pp-text-input gev-field gev-field--compact gev-dp-text gev-dp-target-arc',
           attrs: {
             type: 'text',
             inputmode: 'numeric',
@@ -5643,7 +5643,7 @@ export function initDronePlan({
         updateLookAtPath(path.id, { targetId: pick.value }),
       );
       const height = el(doc, 'input', row, {
-        cls: 'pp-text-input gev-dp-text gev-dp-target-size',
+        cls: 'pp-text-input gev-field gev-field--compact gev-dp-text gev-dp-target-size',
         attrs: {
           type: 'text',
           inputmode: 'decimal',
