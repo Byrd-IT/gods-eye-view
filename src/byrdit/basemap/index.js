@@ -36,6 +36,7 @@ import { attachRanchMapsPanel } from '../ranchMaps/panel.js';
 import { attachCoveragePanel } from '../photoCoverage/panel.js';
 import { createCoverageStore } from '../photoCoverage/store.js';
 import { attachSplatAreasPanel } from '../splatAreas/panel.js';
+import { attachFishingCandidatesLayer } from '../fishingCandidates/mount.js';
 
 /**
  * Entry point used by src/app/scene.js (BASEMAP.md 4.3).
@@ -283,6 +284,14 @@ export async function openBasemap({
       const detachCoverage = toolsHost
         ? attachCoveragePanel({ viewer, container: toolsHost, fetchImpl })
         : null;
+      // Fishing candidates (owner order 2026-11-29, card t_0adc41a7): a private
+      // overlay for exactly two logins, server-gated; see
+      // src/byrdit/fishingCandidates. No panel row, no toggle UI — invisible to
+      // any other login by design. Mounted once here, never polled.
+      const detachFishingCandidates = attachFishingCandidatesLayer({
+        viewer,
+        fetchImpl,
+      });
       if (splatCard) {
         if (detachSplatAreas || detachCoverage) splatCard.show();
       } else if (detachCoverage) {
@@ -361,6 +370,12 @@ export async function openBasemap({
         overlays?.();
         detachCoverage?.();
         detachSplatAreas?.();
+        // Fishing candidates mount asynchronously: undo whatever landed, and
+        // swallow the refusal (a login the server turned away has nothing).
+        detachFishingCandidates?.then?.(
+          (layer) => layer?.destroy?.(),
+          () => {},
+        );
         coverageCard?.hide();
         splatCard?.hide();
         ranchCard?.hide();
