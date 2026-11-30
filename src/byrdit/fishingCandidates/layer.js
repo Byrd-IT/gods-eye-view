@@ -117,7 +117,7 @@ export function candidateDetails(point) {
       : `AIS: ${sent}`;
   const place = [
     Number.isFinite(distance)
-      ? `${Math.round(distance).toLocaleString()} ft`
+      ? `${Math.round(distance).toLocaleString('en-US')} ft`
       : '',
     feature ? `to ${feature}` : '',
   ]

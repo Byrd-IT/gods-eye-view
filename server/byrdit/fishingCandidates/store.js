@@ -3,7 +3,7 @@
 // One JSON file holds the whole feature:
 //
 //   { "enabled": true,
-//     "points": [ { "id": "fc_0001", "lat": 30.12, "lon": -87.56,
+//     "points": [ { "id": "fc_0001", "lat": 1.0, "lon": 2.0,
 //                    "boats": [ { "name": "...", "mmsi": "...", "days_seen": 12 } ],
 //                    "distance_to_nearest_feature_ft": 10018,
 //                    "nearest_feature": "optional free text",
