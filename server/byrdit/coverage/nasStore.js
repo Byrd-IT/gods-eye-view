@@ -23,10 +23,12 @@
 // other consumer; the overlay's big map is what this reader prefers, because
 // that is the form GEV downloads and it is what the per-asset byte cap is
 // measured on. The envelope is still confined to the same folder, still capped
-// at 64 MiB, and its header is checked here (schema, kind, row/column/element
-// bounds, base64 blob shape) so a malformed or oversized sidecar is never
-// passed on: the reader falls back to the plain document. The client expands
-// the envelope (src/byrdit/photoCoverage/store.js) under the same bounds.
+// at 64 MiB, and its header and payload are checked here (schema, kind,
+// row/column/element bounds, base64 blob shape, and the decoder's own bounded
+// varint walk) so a malformed or oversized sidecar is never passed on: the
+// reader falls back to the plain document. The client expands the envelope
+// (src/byrdit/photoCoverage/store.js) under the same bounds, and falls back to
+// the plain document itself if an expansion ever fails.
 //
 // The share is an NFSv3 `hard` mount: when the NAS is down the kernel hangs
 // filesystem calls instead of failing them, and libuv's pool is only four
@@ -42,7 +44,7 @@ import { constants as FS_CONSTANTS } from 'node:fs';
 import * as nodeFs from 'node:fs/promises';
 import path from 'node:path';
 import { COVERAGE_ASSET_LIMITS, CoverageError } from './api.js';
-import { expandCompact } from '../../../src/byrdit/photoCoverage/compactCodec.js';
+import { expandCompact, validateCompactEnvelope } from '../../../src/byrdit/photoCoverage/compactCodec.js';
 
 export const COVERAGE_NAS_ROOT_ENV = 'GEV_COVERAGE_NAS_ROOT';
 export const DEFAULT_COVERAGE_NAS_ROOT = '/mnt/byrd_it_public_share/map_builds';
@@ -231,7 +233,8 @@ function photosEnvelopeOk(doc) {
   if (absent !== undefined) {
     if (!absent || typeof absent !== 'object' || Array.isArray(absent)) return false;
     for (const [name, bits] of Object.entries(absent)) {
-      if (!seen.has(name) || !blobOk(bits, Math.ceil(n / 8) + 4)) return false;
+      // Exactly ceil(n/8) bytes, the length the decoder insists on.
+      if (!seen.has(name) || !blobOk(bits, Math.ceil(n / 8))) return false;
     }
   }
   return true;
@@ -240,9 +243,11 @@ function photosEnvelopeOk(doc) {
 /**
  * True when `bytes` is a compact envelope of the given kind that this reader is
  * willing to hand to the client: the JSON parses, the schema and kind match the
- * asset, and every declared count is inside a decode bound. Nothing is expanded
- * here (that is the client's job), so a dense file cannot cost this process more
- * than the bytes it already read.
+ * asset, every declared count is inside a decode bound, and the payload passes
+ * the same bounded structural walk the browser decoder runs. Nothing is
+ * expanded here — the walk allocates no row arrays — so a dense file cannot
+ * cost this process more than the bytes it already read, and an envelope the
+ * client would refuse is never handed out.
  * @param {Buffer} bytes
  * @param {string} kind 'cells' | 'photos'
  * @returns {boolean}
@@ -258,7 +263,16 @@ function compactEnvelopeOk(bytes, kind) {
   if (doc.schema !== COVERAGE_COMPACT_SCHEMA || doc.kind !== kind) return false;
   if (doc.model !== undefined && (typeof doc.model !== 'string' || !COVERAGE_MODEL_ID.test(doc.model)))
     return false;
-  return kind === 'cells' ? cellsEnvelopeOk(doc) : photosEnvelopeOk(doc);
+  if (!(kind === 'cells' ? cellsEnvelopeOk(doc) : photosEnvelopeOk(doc))) return false;
+  // The cheap header bound above only limits blob sizes; this is the decoder's
+  // own walk (varints, per-cell bound, ascending k, exact bitmap length,
+  // trailing bytes), so "valid here" means "expandable there".
+  try {
+    validateCompactEnvelope(doc, kind);
+  } catch {
+    return false;
+  }
+  return true;
 }
 
 export function createNasReader({

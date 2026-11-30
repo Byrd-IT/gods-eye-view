@@ -590,3 +590,31 @@ test('load expands compact documents and opts in only for cells and photos', asy
   assert.deepEqual(headers('/photos.json'), { 'x-gev-cov-compact': '1' });
   assert.equal(headers('/model.json'), undefined);
 });
+
+test('a compact document this client cannot expand falls back to the plain one', async () => {
+  // The server validates the envelope with the same walk, so this is defence
+  // against a client running a different codec: a broken twin must never lose
+  // the map while the raw document is intact.
+  const broken = {
+    ...compactFixture.cells.env,
+    photos: { ...compactFixture.cells.env.photos, count: 1 },
+  };
+  const asked = [];
+  const store = createCoverageStore({
+    fetchImpl: async (url, options) => {
+      asked.push([url, options?.headers ? 'compact' : 'plain']);
+      if (url.endsWith('/model.json')) return ok({ id: model });
+      if (url.endsWith('/photos.json')) return ok(compactFixture.photos.env);
+      if (url.endsWith('/cells.json'))
+        return options?.headers ? ok(broken) : ok(cells);
+      return ok({});
+    },
+  });
+  const snapshot = await store.load(model);
+  assert.equal(snapshot.photos.length, 3);
+  assert.deepEqual(snapshot.cells.k, [0]);
+  assert.deepEqual(
+    asked.filter(([url]) => url.endsWith('/cells.json')).map(([, how]) => how),
+    ['compact', 'plain'],
+  );
+});

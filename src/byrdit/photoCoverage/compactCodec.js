@@ -68,8 +68,10 @@ function readVarint(bytes, at) {
   throw compactError();
 }
 
-/** cells envelope -> the raw `{...header, k, photos}` document. */
-function decodeCellsCompact(env) {
+/** cells envelope -> the raw `{...header, k, photos}` document.
+ *  With `collect` false it only walks and validates: no row array is built, so
+ *  a dense payload cannot cost the caller more than the bytes it already holds. */
+function decodeCellsCompact(env, collect) {
   const n = env.n;
   if (!Number.isSafeInteger(n) || n < 1 || n > COMPACT_MAX_CELLS)
     throw compactError();
@@ -95,7 +97,7 @@ function decodeCellsCompact(env) {
   const kbuf = base64Bytes(kf.data);
   const pbuf = base64Bytes(pf.data);
   const kat = { pos: 0 };
-  const k = new Array(n);
+  const k = collect ? new Array(n) : null;
   let prev = 0;
   for (let i = 0; i < n; i += 1) {
     const delta = readVarint(kbuf, kat);
@@ -103,17 +105,17 @@ function decodeCellsCompact(env) {
     const value = i ? prev + delta : delta;
     if (!Number.isSafeInteger(value) || value > COMPACT_MAX_INDEX)
       throw compactError();
-    k[i] = value;
+    if (collect) k[i] = value;
     prev = value;
   }
   if (kat.pos !== kbuf.length) throw compactError();
   const pat = { pos: 0 };
-  const photos = new Array(n);
+  const photos = collect ? new Array(n) : null;
   let seen = 0;
   for (let c = 0; c < n; c += 1) {
     const rows = readVarint(pbuf, pat);
     if (rows > COMPACT_MAX_PER_CELL) throw compactError();
-    const row = new Array(rows);
+    const row = collect ? new Array(rows) : null;
     let last = 0;
     for (let i = 0; i < rows; i += 1) {
       const delta = readVarint(pbuf, pat);
@@ -127,14 +129,15 @@ function decodeCellsCompact(env) {
         value > COMPACT_MAX_INDEX
       )
         throw compactError();
-      row[i] = value;
+      if (collect) row[i] = value;
       last = value;
     }
     seen += rows;
     if (seen > count) throw compactError();
-    photos[c] = row;
+    if (collect) photos[c] = row;
   }
   if (pat.pos !== pbuf.length || seen !== count) throw compactError();
+  if (!collect) return null;
   const out = { ...env, k, photos };
   delete out.schema;
   delete out.kind;
@@ -142,8 +145,10 @@ function decodeCellsCompact(env) {
   return out;
 }
 
-/** photos envelope -> the raw `{...header, photos}` document. */
-function decodePhotosCompact(env) {
+/** photos envelope -> the raw `{...header, photos}` document. With `collect`
+ *  false only the header, the bitmaps and the column lengths are checked:
+ *  no per-row object is built. */
+function decodePhotosCompact(env, collect) {
   const n = env.n;
   if (!Number.isSafeInteger(n) || n < 1 || n > COMPACT_MAX_PHOTO_ROWS)
     throw compactError();
@@ -188,6 +193,7 @@ function decodePhotosCompact(env) {
     if (bytes.length !== Math.ceil(n / 8)) throw compactError();
     missing.set(name, bytes);
   }
+  if (!collect) return null;
   const photos = new Array(n);
   for (let i = 0; i < n; i += 1) {
     const row = {};
@@ -202,6 +208,24 @@ function decodePhotosCompact(env) {
 }
 
 /**
+ * Validate a compact envelope exactly the way expandCompact() would, without
+ * building the expanded document. Every declared count, varint, per-cell bound,
+ * ascending key, exact bitmap length and the trailing-byte rule are checked by
+ * the same walk the decoder uses, so a server-side gate can never pass an
+ * envelope the browser would refuse — and a dense payload costs the caller no
+ * more memory than the bytes it already read.
+ * @param {unknown} doc
+ * @param {'cells'|'photos'} kind
+ */
+export function validateCompactEnvelope(doc, kind) {
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc))
+    throw compactError();
+  if (doc.schema !== COMPACT_SCHEMA || doc.kind !== kind) throw compactError();
+  if (kind === 'cells') decodeCellsCompact(doc, false);
+  else decodePhotosCompact(doc, false);
+}
+
+/**
  * The document a coverage fetch returned: a compact envelope of `kind` expanded
  * to the raw shape, or the document itself when it is a legacy raw file.
  * @param {unknown} doc
@@ -212,5 +236,7 @@ export function expandCompact(doc, kind) {
   if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return doc;
   if (doc.schema !== COMPACT_SCHEMA) return doc;
   if (doc.kind !== kind) throw new Error('Mismatched coverage model');
-  return kind === 'cells' ? decodeCellsCompact(doc) : decodePhotosCompact(doc);
+  return kind === 'cells'
+    ? decodeCellsCompact(doc, true)
+    : decodePhotosCompact(doc, true);
 }

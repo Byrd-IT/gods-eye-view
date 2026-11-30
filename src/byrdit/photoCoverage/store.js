@@ -287,21 +287,36 @@ export function createCoverageStore({ fetchImpl = globalThis.fetch } = {}) {
       if (!isModelId(model)) throw new Error('Unknown coverage model');
       const g = ++generation;
       state = null;
-      const [meta, pdDoc, cellsDoc] = await Promise.all(
-        ['model.json', 'photos.json', 'cells.json'].map((file) =>
-          // Opt in to the compact sidecar only for the two documents that may
-          // have one; the server still falls back to the raw file when absent.
-          json(`${model}/${file}`, {
-            headers:
-              file === 'model.json' ? undefined : { 'x-gev-cov-compact': '1' },
-          }),
-        ),
-      );
-      if (g !== generation) return null;
       // A compact sidecar is expanded back to the raw document here; a legacy
       // raw file passes through untouched. Both cost what the document costs.
-      const pd = expandCompact(pdDoc, 'photos');
-      const cells = expandCompact(cellsDoc, 'cells');
+      const fetchDoc = (file, compact) =>
+        json(
+          `${model}/${file}`,
+          compact ? { headers: { 'x-gev-cov-compact': '1' } } : undefined,
+        );
+      const expandDoc = async (file, kind, doc) => {
+        try {
+          return expandCompact(doc, kind);
+        } catch {
+          // An envelope this client cannot expand is not a reason to lose the
+          // map: ask again without the opt-in and use the untouched plain
+          // document, exactly as a legacy client would. A plain document is
+          // never expanded, so this second call cannot throw for that reason.
+          const plain = await fetchDoc(file, false);
+          if (g !== generation) return null;
+          return expandCompact(plain, kind);
+        }
+      };
+      const [meta, pdDoc, cellsDoc] = await Promise.all([
+        fetchDoc('model.json', false),
+        fetchDoc('photos.json', true),
+        fetchDoc('cells.json', true),
+      ]);
+      if (g !== generation) return null;
+      const pd = await expandDoc('photos.json', 'photos', pdDoc);
+      if (!pd) return null;
+      const cells = await expandDoc('cells.json', 'cells', cellsDoc);
+      if (!cells) return null;
       if (meta.id !== model || pd.model !== model || cells.model !== model)
         throw new Error('Mismatched coverage model');
       coverageCounts(cells, pd.photos);

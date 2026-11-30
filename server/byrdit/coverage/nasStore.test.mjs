@@ -26,6 +26,10 @@ import {
   createNasReader,
   isCoverageNasRel,
 } from './nasStore.js';
+import {
+  COMPACT_MAX_PER_CELL,
+  expandCompact,
+} from '../../../src/byrdit/photoCoverage/compactCodec.js';
 
 const dirs = [];
 async function tempRoot() {
@@ -460,6 +464,93 @@ test('a compact sidecar is used only when valid, and falls back to plain', async
   await assert.rejects(
     narrow.readAsset(dir, 'cells.json', 1024, { compact: true }),
     (error) => error.code === 'nas-too-large',
+  );
+});
+
+test('a compact sidecar the shared decoder refuses is never handed out, either kind', async () => {
+  const root = await tempRoot();
+  const dir = await publish(root, '_coverage/s4_today');
+  const reader = createNasReader({ root, logger: { info() {}, error() {} } });
+  const plainCells = '{"cells":["from plain"]}';
+  const plainPhotos = JSON.stringify(PHOTOS);
+  await writeFile(path.join(dir, 'cells.json'), plainCells);
+  await writeFile(path.join(dir, 'photos.json'), plainPhotos);
+
+  const bytesOf = (text) => [...Buffer.from(text, 'base64')];
+  const b64Of = (bytes) => Buffer.from(bytes).toString('base64');
+  const rows = Array.from({ length: 9 }, (_, i) => (i % 2 ? { a: i } : { a: i, b: i }));
+
+  const cases = [];
+  const add = (kind, env, plain, why) => cases.push({ kind, env, plain, why });
+
+  // cells: one byte past the n k-varints (the payload must end exactly).
+  let cellsEnv = compactCells({ k: [0, 4], photos: [[0], [0, 1]] });
+  cellsEnv.k.data = b64Of([...bytesOf(cellsEnv.k.data), 0x00]);
+  add('cells', cellsEnv, plainCells, 'trailing byte');
+
+  // cells: k not strictly ascending — a zero delta after the first row.
+  cellsEnv = compactCells({ k: [0, 4], photos: [[0], [0]] });
+  cellsEnv.k.data = b64Of([0x00, 0x00]);
+  add('cells', cellsEnv, plainCells, 'non-ascending k');
+
+  // cells: a row that claims more indices than COMPACT_MAX_PER_CELL.
+  cellsEnv = compactCells({ k: [0], photos: [[0]] });
+  const over = [];
+  putVarint(over, COMPACT_MAX_PER_CELL + 1);
+  cellsEnv.photos.data = b64Of(over);
+  cellsEnv.photos.count = COMPACT_MAX_PER_CELL + 1;
+  add('cells', cellsEnv, plainCells, 'per-cell bound');
+
+  // cells: an over-long varint (six continuation bytes) and a truncated one.
+  cellsEnv = compactCells({ k: [0], photos: [[0]] });
+  cellsEnv.k.data = b64Of([0x80, 0x80, 0x80, 0x80, 0x80, 0x01]);
+  add('cells', cellsEnv, plainCells, 'over-long varint');
+  cellsEnv = compactCells({ k: [0], photos: [[0]] });
+  cellsEnv.k.data = b64Of([0x80]);
+  add('cells', cellsEnv, plainCells, 'truncated varint');
+
+  // cells: an index total that disagrees with the payload.
+  cellsEnv = compactCells({ k: [0], photos: [[0]] });
+  cellsEnv.photos.count = 2;
+  add('cells', cellsEnv, plainCells, 'count mismatch');
+
+  // photos: the absent bitmap must be exactly ceil(n/8) bytes.
+  let photosEnv = compactPhotos({ photos: rows });
+  assert.ok(photosEnv.absent?.b, 'fixture must carry an absent bitmap');
+  photosEnv.absent.b = b64Of([...bytesOf(photosEnv.absent.b), 0x00]);
+  add('photos', photosEnv, plainPhotos, 'absent bitmap one byte too long');
+  photosEnv = compactPhotos({ photos: rows });
+  photosEnv.absent.b = b64Of(bytesOf(photosEnv.absent.b).slice(0, 1));
+  add('photos', photosEnv, plainPhotos, 'absent bitmap one byte too short');
+
+  // photos: a value column shorter than the declared row count.
+  photosEnv = compactPhotos({ photos: rows });
+  photosEnv.values[0] = photosEnv.values[0].slice(0, 8);
+  add('photos', photosEnv, plainPhotos, 'short value column');
+
+  for (const { kind, env, plain, why } of cases) {
+    // The browser decoder is the contract: it must refuse this exact document.
+    assert.throws(() => expandCompact(env, kind), /Invalid coverage asset/, why);
+    await writeFile(path.join(dir, `${kind}.compact.json`), JSON.stringify(env));
+    assert.equal(
+      (await reader.readAsset(dir, `${kind}.json`, 4096, { compact: true })).toString('utf8'),
+      plain,
+      `${kind}: ${why} falls back to the plain document`,
+    );
+  }
+
+  // The gate is not simply refusing everything: valid envelopes still serve.
+  const goodCells = JSON.stringify(compactCells({ k: [0], photos: [[0]] }));
+  const goodPhotos = JSON.stringify(compactPhotos({ photos: rows }));
+  await writeFile(path.join(dir, 'cells.compact.json'), goodCells);
+  await writeFile(path.join(dir, 'photos.compact.json'), goodPhotos);
+  assert.equal(
+    (await reader.readAsset(dir, 'cells.json', 4096, { compact: true })).toString('utf8'),
+    goodCells,
+  );
+  assert.equal(
+    (await reader.readAsset(dir, 'photos.json', 4096, { compact: true })).toString('utf8'),
+    goodPhotos,
   );
 });
 
