@@ -30,9 +30,13 @@ function send(res, status, body) {
   res.end(text);
 }
 
-/** A raw (unparsed) request target that belongs to this API, GET-only. */
+/** A raw (unparsed) request target that belongs to this API. GET-only: a
+ * HEAD on this path falls through to `next()` like any other method this
+ * handler doesn't serve, rather than getting a JSON body sized as if it
+ * were a GET (HEAD must not have a body at all).
+ */
 function isOwnTarget(req) {
-  if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+  if (req.method !== 'GET') return false;
   if (typeof req.url !== 'string') return false;
   return new RegExp(
     `^(?:[a-zA-Z][a-zA-Z0-9+.-]*://[^/?#]*)?${API_PREFIX.replace(/[/]/g, '\\/')}(?=[/?#]|$)`,

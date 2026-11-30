@@ -1,14 +1,31 @@
 // Byrd-IT: AIS loiter-point candidates -> plain GeoJSON Feature objects for
 // the map (card t_7224d971). Pure, browser-safe, no DOM, no network. Shape
 // matches what `createLocalGeoJsonLayer` (src/data/localGeojsonCore.js)
-// reads: `properties.name` becomes the on-globe label, and EVERY property
-// becomes a click-card fact on the global-context-panel once the layer
-// registers it (see gev-ui-feature-build pitfall "do not add marker-size or
-// other simplestyle keys to the properties: they show up as card facts" —
-// that renderer has no concept of simplestyle, so this module emits only
-// plain scalar facts plus one readable `description` blurb; it does NOT use
-// the session file-import path (`geoFileImport`), which silently discards
-// every property but `name` and never shows anything on click).
+// reads: `properties.name` becomes the on-globe label, and every OTHER
+// property becomes a click-card fact or paragraph once the layer registers
+// it (see gev-ui-feature-build pitfall "do not add marker-size or other
+// simplestyle keys to the properties: they show up as card facts" — that
+// renderer has no concept of simplestyle, so this module emits only plain
+// scalar facts; it does NOT use the session file-import path
+// (`geoFileImport`), which silently discards every property but `name` and
+// never shows anything on click).
+//
+// Two length limits in src/data/entityContext.js shape what is kept here
+// (verified live against both real research files on 2026-11-29; 7 of the
+// 13 real points exceeded 1000 chars with everything in one field):
+//   - MAX_FACTS = 8: generic scalar properties become fact rows, capped at
+//     8; `description` and the geometry-ish fields (id/lat/lon/name) are in
+//     HIDDEN_FACTS and do not count against that cap.
+//   - MAX_DESCRIPTION = 1000 (characters): the one field named
+//     `description` is shown as the card's paragraph, truncated past this.
+// So the 5 standing caveats — identical on every point, and the thing most
+// important never to lose — go in their OWN short `caveats` fact, never
+// folded into `description`; the boat list (the part that can grow
+// unboundedly on a busy point) is capped and the rest counted, so
+// `description` itself stays comfortably under the 1000-char cap too.
+
+/** Longest boat list spelled out in the description before "+N more". */
+const MAX_BOATS_IN_DESCRIPTION = 6;
 
 function fixed(value, decimals) {
   return typeof value === 'number' && Number.isFinite(value)
@@ -31,13 +48,19 @@ function boatLine(boat) {
   return bits.join(', ');
 }
 
-/** The multi-line description block for one point, per the card's PER POINT SHOW list. */
-function descriptionFor(point, caveats) {
+/** The multi-line description block for one point: everything EXCEPT the
+ * standing caveats, which get their own `caveats` fact (see module header).
+ */
+function descriptionFor(point) {
   const lines = [];
   lines.push(`Lat/lon: ${fixed(point.lat, 4)}, ${fixed(point.lon, 4)}`);
   if (point.boats?.length) {
     lines.push('Boats:');
-    for (const boat of point.boats) lines.push(`- ${boatLine(boat)}`);
+    const shown = point.boats.slice(0, MAX_BOATS_IN_DESCRIPTION);
+    for (const boat of shown) lines.push(`- ${boatLine(boat)}`);
+    const extra = point.boats.length - shown.length;
+    if (extra > 0)
+      lines.push(`- (+${extra} more boat${extra === 1 ? '' : 's'})`);
   } else if (typeof point.distinctBoats === 'number') {
     lines.push(
       `Boats: ${point.distinctBoats} distinct (no individual identity in this source)${point.vesselTypeMix ? ` — ${point.vesselTypeMix}` : ''}`,
@@ -56,9 +79,6 @@ function descriptionFor(point, caveats) {
     lines.push(`Days active: ${point.daysActive}`);
   const confidence = point.confidence ?? point.tier ?? point.rankLabel;
   if (confidence) lines.push(`Confidence note: ${confidence}`);
-  lines.push('');
-  lines.push('Caveats:');
-  for (const caveat of caveats) lines.push(`- ${caveat}`);
   return lines.join('\n');
 }
 
@@ -72,6 +92,7 @@ function descriptionFor(point, caveats) {
  * @returns {object[]}
  */
 export function candidatesToFeatures({ points = [], caveats = [] } = {}) {
+  const caveatsFact = caveats.join(' | ');
   return points
     .filter(
       (point) => typeof point.lat === 'number' && typeof point.lon === 'number',
@@ -81,15 +102,14 @@ export function candidatesToFeatures({ points = [], caveats = [] } = {}) {
       geometry: { type: 'Point', coordinates: [point.lon, point.lat] },
       properties: {
         name: point.label ?? 'Loiter point',
-        region: point.region ?? null,
-        sourceFile: point.sourceFile ?? null,
         tier: point.tier ?? null,
         rank: point.rank ?? point.rankLabel ?? null,
         distinctBoats: point.distinctBoats ?? null,
         daysActive: point.daysActive ?? null,
         nearestFeature: point.nearestFeature ?? null,
         nearestFeatureFt: point.nearestFeatureFt ?? null,
-        description: descriptionFor(point, caveats),
+        caveats: caveatsFact || null,
+        description: descriptionFor(point),
       },
     }));
 }

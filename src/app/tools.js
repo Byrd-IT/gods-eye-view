@@ -292,12 +292,24 @@ export function createApplicationTools({
   // row, so its click-card facts (lat/lon, boats, nearest feature,
   // confidence, caveats) exist only for the two accounts the fetch above
   // actually succeeds for.
+  // A teardown guard registered synchronously, before the fetch starts:
+  // if the application tears down while the fetch (or the layer's own
+  // enable()) is still in flight, the layer this resolves to is destroyed
+  // immediately instead of being left running with no tools-phase cleanup.
+  let loiterCandidatesTornDown = false;
+  defer(() => {
+    loiterCandidatesTornDown = true;
+  });
   initLoiterCandidates({
     viewer,
     services: localGeoJsonServices,
     createLayer: createLocalGeoJsonLayer,
   }).then((loiterCandidates) => {
     if (!loiterCandidates) return;
+    if (loiterCandidatesTornDown) {
+      loiterCandidates.destroy();
+      return;
+    }
     window.__gevLoiterCandidates = loiterCandidates;
     defer(() => {
       if (window.__gevLoiterCandidates === loiterCandidates) {

@@ -116,7 +116,7 @@ test('a request for a different path always falls through, even for byrdit', () 
   assert.equal(nextCalled, true);
 });
 
-test('a POST to the own path falls through too (GET/HEAD only)', () => {
+test('a POST to the own path falls through too (GET only)', () => {
   const handler = createLoiterCandidatesHandler({ env: env() });
   let nextCalled = false;
   const res = captured();
@@ -128,6 +128,22 @@ test('a POST to the own path falls through too (GET/HEAD only)', () => {
     },
   );
   assert.equal(nextCalled, true);
+});
+
+test('a HEAD request falls through too (never answers a GET-shaped JSON body with a HEAD status)', () => {
+  const handler = createLoiterCandidatesHandler({ env: env() });
+  let nextCalled = false;
+  const res = captured();
+  handler(
+    makeReq({ method: 'HEAD', headers: { 'x-gev-user': 'byrdit' } }),
+    res,
+    () => {
+      nextCalled = true;
+    },
+  );
+  assert.equal(nextCalled, true);
+  assert.equal(res.statusCode, null);
+  assert.equal(res.body, null);
 });
 
 test('a store read failure for an allowed caller answers empty, never an error body', () => {
