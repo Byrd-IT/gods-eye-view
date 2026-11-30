@@ -24,6 +24,7 @@ import { initBoatHistory } from '../byrdit/boatHistory/panel.js';
 import { createBoatsClient } from '../byrdit/boatHistory/client.js';
 import { createBoatsVoice } from '../byrdit/boatHistory/boatsVoice.js';
 import { initLoiterCandidates } from '../byrdit/loiterCandidates/init.js';
+import { createLocalGeoJsonLayer } from '../data/localGeojsonCore.js';
 import { findCamera } from '../render/rendererOf.js';
 import { createBuildingFootprintProvider } from '../byrdit/dronePlan/buildingFootprints.js';
 import { fetchOpenObstacles } from '../byrdit/dronePlan/obstacleData.js';
@@ -286,11 +287,15 @@ export function createApplicationTools({
   // map layer visible only to the two accounts the server answers for
   // (byrdit, audis). No panel, no toggle, no error toast for anyone else --
   // an unauthorized caller's fetch answers null and nothing is ever drawn.
-  // Drawn once at session start through the same file-import path as the
-  // boat-history spots, so it needs no new map-rendering code.
+  // Built on createLocalGeoJsonLayer (same factory oceanLayers/usgsWater
+  // use), called directly rather than registered as a Data Layers catalog
+  // row, so its click-card facts (lat/lon, boats, nearest feature,
+  // confidence, caveats) exist only for the two accounts the fetch above
+  // actually succeeds for.
   initLoiterCandidates({
-    draw: (file) => geoFileImport?.importFiles([file]) ?? null,
-    removeLayer: (id) => geoFileImport?.remove?.(id) ?? false,
+    viewer,
+    services: localGeoJsonServices,
+    createLayer: createLocalGeoJsonLayer,
   }).then((loiterCandidates) => {
     if (!loiterCandidates) return;
     window.__gevLoiterCandidates = loiterCandidates;

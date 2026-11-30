@@ -1,102 +1,162 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { initLoiterCandidates } from './init.js';
-
-class FakeFile {
-  constructor(parts, name, options) {
-    this.parts = parts;
-    this.name = name;
-    this.options = options;
-  }
-}
+import { initLoiterCandidates, LAYER_ID } from './init.js';
 
 function fetchReturning(body, status = 200) {
   return async () => ({ status, json: async () => body });
 }
 
-test('unauthorized/no-data caller (fetch answers null-shaped): nothing is drawn', async () => {
-  let drawCalled = false;
-  const result = await initLoiterCandidates({
-    draw: () => {
-      drawCalled = true;
-      return { id: 'x' };
-    },
-    fetchImpl: fetchReturning({ error: 'not-found' }, 404),
-    FileCtor: FakeFile,
-  });
-  assert.equal(result, null);
-  assert.equal(drawCalled, false);
+function fakeViewer() {
+  return { id: 'fake-viewer' };
+}
+
+function fakeServices() {
+  return { id: 'fake-services' };
+}
+
+test('no viewer, no services, or no createLayer function: returns null without calling fetch', async () => {
+  let fetchCalled = false;
+  const fetchImpl = async () => {
+    fetchCalled = true;
+    return { status: 200, json: async () => ({ points: [] }) };
+  };
+  assert.equal(
+    await initLoiterCandidates({ viewer: null, services: fakeServices(), fetchImpl, createLayer: () => ({}) }),
+    null,
+  );
+  assert.equal(
+    await initLoiterCandidates({ viewer: fakeViewer(), services: null, fetchImpl, createLayer: () => ({}) }),
+    null,
+  );
+  assert.equal(
+    await initLoiterCandidates({ viewer: fakeViewer(), services: fakeServices(), fetchImpl, createLayer: undefined }),
+    null,
+  );
+  assert.equal(fetchCalled, false);
 });
 
-test('an authorized caller with points draws exactly one file and returns its id', async () => {
-  let drawnFile = null;
+test('unauthorized/no-data caller (fetch answers null-shaped): no layer is created', async () => {
+  let createCalled = false;
   const result = await initLoiterCandidates({
-    draw: (file) => {
-      drawnFile = file;
-      return { id: 'layer-42', ok: true };
+    viewer: fakeViewer(),
+    services: fakeServices(),
+    fetchImpl: fetchReturning({ error: 'not-found' }, 404),
+    createLayer: () => {
+      createCalled = true;
+      return { enable: async () => {} };
     },
+  });
+  assert.equal(result, null);
+  assert.equal(createCalled, false);
+});
+
+test('zero points (allowed but no candidates loaded yet): no layer is created', async () => {
+  let createCalled = false;
+  const result = await initLoiterCandidates({
+    viewer: fakeViewer(),
+    services: fakeServices(),
+    fetchImpl: fetchReturning({ points: [], caveats: [] }),
+    createLayer: () => {
+      createCalled = true;
+      return { enable: async () => {} };
+    },
+  });
+  assert.equal(result, null);
+  assert.equal(createCalled, false);
+});
+
+test('an authorized caller with points creates the layer with the right id/options and enables it on the real viewer', async () => {
+  let capturedOptions = null;
+  let capturedServices = null;
+  let enabledWith = null;
+  const viewer = fakeViewer();
+  const services = fakeServices();
+  const result = await initLoiterCandidates({
+    viewer,
+    services,
     fetchImpl: fetchReturning({
       points: [{ id: 'a', lat: 30.1, lon: -87.5, label: 'Lady D' }],
       caveats: ['c1'],
     }),
-    FileCtor: FakeFile,
+    createLayer: (options, svc) => {
+      capturedOptions = options;
+      capturedServices = svc;
+      return {
+        enable: async (v) => {
+          enabledWith = v;
+        },
+        destroy: () => {},
+      };
+    },
   });
-  assert.ok(drawnFile instanceof FakeFile);
-  assert.equal(drawnFile.name, 'AIS loiter candidates (private).geojson');
-  const geo = JSON.parse(drawnFile.parts[0]);
-  assert.equal(geo.features.length, 1);
-  assert.equal(result.drawnId, 'layer-42');
+  assert.equal(capturedOptions.id, LAYER_ID);
+  assert.equal(typeof capturedOptions.loadFeatures, 'function');
+  const features = await capturedOptions.loadFeatures();
+  assert.equal(features.length, 1);
+  assert.equal(features[0].properties.name, 'Lady D');
+  assert.equal(capturedServices, services);
+  assert.equal(enabledWith, viewer);
+  assert.ok(result.layer);
 });
 
-test('zero points (allowed but no candidates loaded yet) draws nothing', async () => {
-  let drawCalled = false;
+test('a layer whose enable() throws is destroyed and initLoiterCandidates returns null', async () => {
+  let destroyed = false;
   const result = await initLoiterCandidates({
-    draw: () => {
-      drawCalled = true;
-      return { id: 'x' };
-    },
-    fetchImpl: fetchReturning({ points: [], caveats: [] }),
-    FileCtor: FakeFile,
+    viewer: fakeViewer(),
+    services: fakeServices(),
+    fetchImpl: fetchReturning({ points: [{ id: 'a', lat: 1, lon: 1 }], caveats: [] }),
+    createLayer: () => ({
+      enable: async () => {
+        throw new Error('enable failed');
+      },
+      destroy: () => {
+        destroyed = true;
+      },
+    }),
   });
   assert.equal(result, null);
-  assert.equal(drawCalled, false);
+  assert.equal(destroyed, true);
 });
 
-test('a failed draw() returns null rather than throwing', async () => {
+test('a createLayer() that returns something with no enable() function returns null', async () => {
   const result = await initLoiterCandidates({
-    draw: () => {
-      throw new Error('import failed');
-    },
+    viewer: fakeViewer(),
+    services: fakeServices(),
     fetchImpl: fetchReturning({ points: [{ id: 'a', lat: 1, lon: 1 }], caveats: [] }),
-    FileCtor: FakeFile,
+    createLayer: () => null,
   });
   assert.equal(result, null);
 });
 
-test('destroy() calls removeLayer with the drawn id', async () => {
-  let removedId = null;
+test('destroy() calls layer.destroy(viewer)', async () => {
+  let destroyedWith = null;
+  const viewer = fakeViewer();
   const result = await initLoiterCandidates({
-    draw: () => ({ id: 'layer-7', ok: true }),
-    removeLayer: (id) => {
-      removedId = id;
-    },
+    viewer,
+    services: fakeServices(),
     fetchImpl: fetchReturning({ points: [{ id: 'a', lat: 1, lon: 1 }], caveats: [] }),
-    FileCtor: FakeFile,
+    createLayer: () => ({
+      enable: async () => {},
+      destroy: (v) => {
+        destroyedWith = v;
+      },
+    }),
   });
   result.destroy();
-  assert.equal(removedId, 'layer-7');
+  assert.equal(destroyedWith, viewer);
 });
 
-test('no draw function or no File constructor: returns null without calling fetch', async () => {
-  let fetchCalled = false;
+test('destroy() never throws even if layer.destroy() itself throws', async () => {
   const result = await initLoiterCandidates({
-    draw: null,
-    fetchImpl: async () => {
-      fetchCalled = true;
-      return { status: 200, json: async () => ({ points: [] }) };
-    },
-    FileCtor: FakeFile,
+    viewer: fakeViewer(),
+    services: fakeServices(),
+    fetchImpl: fetchReturning({ points: [{ id: 'a', lat: 1, lon: 1 }], caveats: [] }),
+    createLayer: () => ({
+      enable: async () => {},
+      destroy: () => {
+        throw new Error('destroy failed');
+      },
+    }),
   });
-  assert.equal(result, null);
-  assert.equal(fetchCalled, false);
+  assert.doesNotThrow(() => result.destroy());
 });
