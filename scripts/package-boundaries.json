@@ -4827,6 +4827,7 @@
       "src/byrdit/loiterCandidates/init.js",
       "src/byrdit/navControl/navControl.js",
       "src/byrdit/navControl/navMath.js",
+      "src/byrdit/photoCoverage/compactCodec.js",
       "src/byrdit/photoCoverage/coordinates.js",
       "src/byrdit/photoCoverage/coverageCore.js",
       "src/byrdit/photoCoverage/footprintMask.js",

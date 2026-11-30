@@ -696,7 +696,7 @@ test('saveKeepset accepts photos.json published only as a compact sidecar', asyn
   // in favour of the plain document, so a save never fails on a bad sidecar.
   await writeFile(path.join(dir, 'photos.json'), JSON.stringify(PHOTOS));
   const broken = compactPhotos(PHOTOS);
-  broken.photos = { ...broken.photos, data: 'AAAA' };
+  broken.absent = { ...broken.absent, name: 'AAAA' };
   await writeFile(path.join(dir, 'photos.compact.json'), JSON.stringify(broken));
   const second = await reader.saveKeepset(
     dir,

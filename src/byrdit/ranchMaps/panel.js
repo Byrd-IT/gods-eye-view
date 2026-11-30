@@ -196,9 +196,7 @@ function cleanVersions(ranchMaps) {
           : 0,
       build:
         isModelId(row.build) && row.build.startsWith('cm_') ? row.build : null,
-      unavailable: unavailableRaw
-        ? ranchReason(unavailableRaw[version])
-        : null,
+      unavailable: unavailableRaw ? ranchReason(unavailableRaw[version]) : null,
       marked: row.current === true,
     });
     if (listed.length >= MAX_VERSIONS) break;
