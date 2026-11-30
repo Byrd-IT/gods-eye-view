@@ -2,8 +2,9 @@
  * @module byrdit/fishingCandidates/mount
  * @description Mounts the fishing-candidates overlay for this session, once.
  *
- * Owner order 2026-11-29: these marks are visible to two logins only, and to
- * nobody else — a third login must not even be able to tell they exist. So
+ * Owner order 2026-11-29: these marks are visible only to the logins in the
+ * server allow-list (server/byrdit/fishingCandidates/identity.js), and to
+ * nobody else — any other login must not even be able to tell they exist. So
  * the server decides (GET .../me, then the data route's own `enabled` flag)
  * and this module only draws what it is handed: no panel row, no toggle, no
  * menu entry, no retry and no polling. One fetch pair per page load, and for
