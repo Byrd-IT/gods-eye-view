@@ -8,6 +8,9 @@
 //                    "distance_to_nearest_feature_ft": 10018,
 //                    "nearest_feature": "optional free text",
 //                    "confidence_note": "candidate - not proof of structure, AIS boats only" } ] }
+//   Optional per point (card t_b1458923): "label": "pin + card title" and
+//   "details": ["card line", ...] (max 6 lines of 48 chars) replace the
+//   boat-name label and the two boats/distance lines on the map.
 //
 // The file lives OUTSIDE the git checkout (GEV_FISHING_CANDIDATES_FILE, default
 // ~/gev-data/fishing-candidates/points.json) the same way the saved trips do,

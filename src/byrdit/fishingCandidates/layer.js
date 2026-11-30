@@ -101,7 +101,8 @@ export function candidateLabel(point) {
 }
 
 /**
- * The card's fact lines: at most two, each clamped to 48 characters.
+ * The card's fact lines, each clamped to 48 characters: the point's own
+ * `details` (up to MAX_OWN_DETAILS) when it brings them, else these two.
  * Line 1 carries the boats and how long they were seen; line 2 the distance
  * to the nearest known feature and the confidence wording. The day count is
  * the longest run any ONE boat was seen on, not a sum: boats that share days
