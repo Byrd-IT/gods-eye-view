@@ -17,6 +17,17 @@
 // `cov-publish.json` stamp. A folder without the stamp is treated as missing,
 // and an overlay that was copied in half therefore never serves half a model.
 //
+// `cells.json` and `photos.json` may also be published in a compact, lossless
+// form (`cells.compact.json` / `photos.compact.json`, schema
+// gev-cov-compact/1). The raw documents stay in place byte for byte for every
+// other consumer; the overlay's big map is what this reader prefers, because
+// that is the form GEV downloads and it is what the per-asset byte cap is
+// measured on. The envelope is still confined to the same folder, still capped
+// at 64 MiB, and its header is checked here (schema, kind, row/column/element
+// bounds, base64 blob shape) so a malformed or oversized sidecar is never
+// passed on: the reader falls back to the plain document. The client expands
+// the envelope (src/byrdit/photoCoverage/store.js) under the same bounds.
+//
 // The share is an NFSv3 `hard` mount: when the NAS is down the kernel hangs
 // filesystem calls instead of failing them, and libuv's pool is only four
 // threads. Every call is therefore bounded by `timeoutMs`, and while two or
@@ -31,10 +42,28 @@ import { constants as FS_CONSTANTS } from 'node:fs';
 import * as nodeFs from 'node:fs/promises';
 import path from 'node:path';
 import { COVERAGE_ASSET_LIMITS, CoverageError } from './api.js';
+import { expandCompact } from '../../../src/byrdit/photoCoverage/compactCodec.js';
 
 export const COVERAGE_NAS_ROOT_ENV = 'GEV_COVERAGE_NAS_ROOT';
 export const DEFAULT_COVERAGE_NAS_ROOT = '/mnt/byrd_it_public_share/map_builds';
 export const COVERAGE_SOURCE_ENV = 'GEV_COVERAGE_SOURCE';
+/** Largest compact sidecar this reader will hand out. */
+export const COVERAGE_COMPACT_MAX_BYTES = 64 * 1024 * 1024;
+/** Largest asset this reader will hand back when no compact form exists. */
+export const COVERAGE_DECOMPRESSED_MAX_BYTES = 64 * 1024 * 1024;
+/** The compact envelope schema the publisher writes and the client expands. */
+export const COVERAGE_COMPACT_SCHEMA = 'gev-cov-compact/1';
+/** Decode bounds, identical to cov_nas_publish and photoCoverage/store.js. */
+export const COVERAGE_COMPACT_MAX_CELLS = 300_000;
+export const COVERAGE_COMPACT_MAX_INDICES = 24_000_000;
+export const COVERAGE_COMPACT_MAX_PHOTO_ROWS = 160_000;
+export const COVERAGE_COMPACT_MAX_COLUMNS = 64;
+/** Only these assets may arrive as an optional compact sidecar. */
+const COMPACT_SIDECARS = new Map([
+  ['cells.json', { file: 'cells.compact.json', kind: 'cells' }],
+  ['photos.json', { file: 'photos.compact.json', kind: 'photos' }],
+]);
+const BASE64_BLOB = /^[A-Za-z0-9+/]*={0,2}$/;
 
 /** Longest a resolved model folder is trusted without asking the NAS again. */
 const DIR_CACHE_MS = 30_000;
@@ -146,14 +175,99 @@ function keepsetStem(name) {
  *   maxStuck?: number,
  *   fsImpl?: typeof nodeFs,
  *   logger?: { info?: (...a: unknown[]) => void, error?: (...a: unknown[]) => void },
+ *   compactMax?: number,
  * }} [config]
  */
+/**
+ * True when `value` is a base64 blob whose decoded size could be at most
+ * `maxBytes`. The alphabet and padding are checked first: a string that is not
+ * base64 is refused before anybody allocates for it.
+ * @param {unknown} value
+ * @param {number} maxBytes
+ */
+function blobOk(value, maxBytes) {
+  if (typeof value !== 'string' || !value.length) return false;
+  if (value.length % 4 || !BASE64_BLOB.test(value)) return false;
+  return value.length <= Math.ceil(maxBytes / 3) * 4;
+}
+
+/** The cells envelope: row count, the two blob headers, and the index total. */
+function cellsEnvelopeOk(doc) {
+  const n = doc.n;
+  if (!Number.isSafeInteger(n) || n < 1 || n > COVERAGE_COMPACT_MAX_CELLS) return false;
+  const k = doc.k;
+  const p = doc.photos;
+  if (!k || typeof k !== 'object' || k.encoding !== 'delta-varint-b64' || k.n !== n)
+    return false;
+  if (!p || typeof p !== 'object' || p.encoding !== 'zzd-varint-b64' || p.n !== n)
+    return false;
+  const count = p.count;
+  if (!Number.isSafeInteger(count) || count < 0 || count > COVERAGE_COMPACT_MAX_INDICES)
+    return false;
+  // k: one bounded varint per row; photos: a count per row plus bounded indices.
+  return blobOk(k.data, 5 * n) && blobOk(p.data, 5 * count + 3 * n);
+}
+
+/** The photos envelope: header document, unique columns, one value per row. */
+function photosEnvelopeOk(doc) {
+  const n = doc.n;
+  if (!Number.isSafeInteger(n) || n < 1 || n > COVERAGE_COMPACT_MAX_PHOTO_ROWS) return false;
+  const head = doc.doc;
+  if (!head || typeof head !== 'object' || Array.isArray(head) || 'photos' in head) return false;
+  const columns = doc.columns;
+  if (!Array.isArray(columns) || !columns.length || columns.length > COVERAGE_COMPACT_MAX_COLUMNS)
+    return false;
+  const seen = new Set();
+  for (const name of columns) {
+    if (typeof name !== 'string' || !name.length || name.length > 64 || seen.has(name))
+      return false;
+    seen.add(name);
+  }
+  const values = doc.values;
+  if (!Array.isArray(values) || values.length !== columns.length) return false;
+  for (const column of values)
+    if (!Array.isArray(column) || column.length !== n) return false;
+  const absent = doc.absent;
+  if (absent !== undefined) {
+    if (!absent || typeof absent !== 'object' || Array.isArray(absent)) return false;
+    for (const [name, bits] of Object.entries(absent)) {
+      if (!seen.has(name) || !blobOk(bits, Math.ceil(n / 8) + 4)) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * True when `bytes` is a compact envelope of the given kind that this reader is
+ * willing to hand to the client: the JSON parses, the schema and kind match the
+ * asset, and every declared count is inside a decode bound. Nothing is expanded
+ * here (that is the client's job), so a dense file cannot cost this process more
+ * than the bytes it already read.
+ * @param {Buffer} bytes
+ * @param {string} kind 'cells' | 'photos'
+ * @returns {boolean}
+ */
+function compactEnvelopeOk(bytes, kind) {
+  let doc;
+  try {
+    doc = JSON.parse(bytes.toString('utf8'));
+  } catch {
+    return false;
+  }
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return false;
+  if (doc.schema !== COVERAGE_COMPACT_SCHEMA || doc.kind !== kind) return false;
+  if (doc.model !== undefined && (typeof doc.model !== 'string' || !COVERAGE_MODEL_ID.test(doc.model)))
+    return false;
+  return kind === 'cells' ? cellsEnvelopeOk(doc) : photosEnvelopeOk(doc);
+}
+
 export function createNasReader({
   root = DEFAULT_COVERAGE_NAS_ROOT,
   timeoutMs = 10_000,
   maxStuck = 2,
   fsImpl = nodeFs,
   logger = console,
+  compactMax = COVERAGE_COMPACT_MAX_BYTES,
 } = {}) {
   const nasRoot =
     typeof root === 'string' && root ? root : DEFAULT_COVERAGE_NAS_ROOT;
@@ -161,6 +275,11 @@ export function createNasReader({
     Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 10_000;
   const stuckLimit =
     Number.isSafeInteger(maxStuck) && maxStuck > 0 ? maxStuck : 2;
+  // A bad override must never remove the sidecar cap; it can only lower it.
+  const sidecarMax =
+    Number.isSafeInteger(compactMax) && compactMax > 0
+      ? Math.min(compactMax, COVERAGE_COMPACT_MAX_BYTES)
+      : COVERAGE_COMPACT_MAX_BYTES;
   /** model dirs that resolved, keyed by id + manifest value. */
   const dirCache = new Map();
   /** one promise chain per directory, so saves never interleave. */
@@ -303,12 +422,24 @@ export function createNasReader({
 
   /**
    * Read one file inside a resolved overlay folder.
+   *
+   * `cells.json` and `photos.json` may also be published as a compact,
+   * lossless envelope (`<name>.compact.json`, schema gev-cov-compact/1). The
+   * envelope is what the client expands, and it is preferred for those two
+   * names because it is the form the per-asset cap is measured on. A sidecar
+   * that is missing, older than its plain sibling, malformed, or over the
+   * sidecar cap falls back to the plain document, so a legacy copy (or one
+   * with no sidecar) serves exactly as before.
+   *
    * @param {string} dir the folder from resolveModelDir()
    * @param {string} relFile a fixed name from the route table
    * @param {number} maxBytes the response cap for this asset
+   * @param {{compact?: boolean}} [options] `compact` is the API caller's opt-in;
+   *   without it even a published sidecar is ignored, so an existing client
+   *   keeps receiving the raw document it has always parsed.
    * @returns {Promise<Buffer>}
    */
-  async function readAsset(dir, relFile, maxBytes) {
+  async function readAsset(dir, relFile, maxBytes, { compact = false } = {}) {
     // Belt and braces: api.js builds these names itself, and none of them may
     // ever be absolute, contain a `..` segment or hide a NUL.
     if (
@@ -321,6 +452,53 @@ export function createNasReader({
     )
       throw new CoverageError('not-found', 404);
 
+    const limit =
+      Number.isSafeInteger(maxBytes) && maxBytes > 0
+        ? maxBytes
+        : (COVERAGE_ASSET_LIMITS[relFile] ?? COVERAGE_DECOMPRESSED_MAX_BYTES);
+
+    const side = compact ? COMPACT_SIDECARS.get(relFile) : null;
+    if (!side) return readPlainAsset(dir, relFile, limit);
+
+    // The sidecar cap is the asset cap (never more than the published ceiling),
+    // so a compact document is never handed out larger than its plain cap.
+    const sidecarLimit = Math.min(limit, sidecarMax);
+    let sidecarFailure = null;
+    try {
+      const got = await readCompactSidecar(dir, relFile, side, sidecarLimit);
+      if (got?.tooLarge) sidecarFailure = 'nas-too-large';
+      else if (got?.bytes) return got.bytes;
+    } catch (error) {
+      // A dead mount is not a reason to serve stale bytes; a bad sidecar is,
+      // and the plain document is tried next.
+      if (error instanceof CoverageError && error.code === 'nas-unreachable')
+        throw error;
+    }
+
+    try {
+      return await readPlainAsset(dir, relFile, limit);
+    } catch (error) {
+      // The only representation present was a sidecar over the cap: say the
+      // asset is too large, not that it is missing.
+      if (
+        sidecarFailure === 'nas-too-large' &&
+        error instanceof CoverageError &&
+        error.code === 'not-found'
+      )
+        throw new CoverageError('nas-too-large', 502);
+      throw error;
+    }
+  }
+
+  /**
+   * The unchanged plain-file read: realpath-confined, no symlinks, bounded by
+   * `maxBytes` both from stat and while reading.
+   * @param {string} dir
+   * @param {string} relFile
+   * @param {number} maxBytes
+   * @returns {Promise<Buffer>}
+   */
+  async function readPlainAsset(dir, relFile, maxBytes) {
     const target = path.join(dir, ...relFile.split('/'));
     let real;
     try {
@@ -348,28 +526,115 @@ export function createNasReader({
       throw unreachable();
     }
     try {
-      const stat = await handleCall(handle, 'stat');
-      if (!stat.isFile()) throw new CoverageError('not-found', 404);
-      if (stat.size > maxBytes)
-        throw new CoverageError('nas-too-large', 502);
-      const chunks = [];
-      let total = 0;
-      for (;;) {
-        const want = Math.min(READ_CHUNK, maxBytes + 1 - total);
-        if (want <= 0) break;
-        const chunk = Buffer.allocUnsafe(want);
-        const { bytesRead } = await handleCall(handle, 'read', chunk, 0, want, null);
-        if (!bytesRead) break;
-        chunks.push(chunk.subarray(0, bytesRead));
-        total += bytesRead;
-        // The file grew past the cap after the stat: refuse it whole.
-        if (total > maxBytes) throw new CoverageError('nas-too-large', 502);
-      }
-      return Buffer.concat(chunks, total);
+      const got = await readHandleBounded(handle, maxBytes);
+      if (got.missing) throw new CoverageError('not-found', 404);
+      if (got.tooLarge) throw new CoverageError('nas-too-large', 502);
+      return got.bytes;
     } catch (error) {
       if (error instanceof CoverageError) throw error;
       if (MISSING_CODES.has(errnoOf(error)))
         throw new CoverageError('not-found', 404);
+      throw unreachable();
+    } finally {
+      try {
+        await timed(handle.close());
+      } catch {
+        // A handle that will not close cannot change the answer.
+      }
+    }
+  }
+
+  /**
+   * Read and stat one open handle, refusing to buffer more than `limit` bytes.
+   * Returns a marker instead of throwing so the two callers can treat an
+   * oversize sidecar (ignore and fall back) differently from an oversize plain
+   * file (report it).
+   * @param {import('node:fs/promises').FileHandle} handle
+   * @param {number} limit
+   */
+  async function readHandleBounded(handle, limit) {
+    const stat = await handleCall(handle, 'stat');
+    if (!stat.isFile()) return { missing: true };
+    if (stat.size > limit) return { tooLarge: true };
+    const chunks = [];
+    let total = 0;
+    for (;;) {
+      const want = Math.min(READ_CHUNK, limit + 1 - total);
+      if (want <= 0) break;
+      const chunk = Buffer.allocUnsafe(want);
+      const { bytesRead } = await handleCall(handle, 'read', chunk, 0, want, null);
+      if (!bytesRead) break;
+      chunks.push(chunk.subarray(0, bytesRead));
+      total += bytesRead;
+      // The file grew past the cap after the stat: the caller decides.
+      if (total > limit) return { tooLarge: true };
+    }
+    return { bytes: Buffer.concat(chunks, total), mtimeMs: stat.mtimeMs };
+  }
+
+  /**
+   * `cells.compact.json` / `photos.compact.json`, if it is a usable, non-stale
+   * sidecar of the requested asset.
+   *
+   * Confinement is the same as readPlainAsset(): realpath under the overlay
+   * folder, O_NOFOLLOW, a regular file, and the sidecar cap. A plain sibling
+   * that is newer than the sidecar makes it stale and it is ignored - a
+   * republished plain document must never lose to an old sidecar. The envelope
+   * header is validated (schema, kind, bounds, base64 blob shape) before the
+   * bytes are handed out; the client still expands it under the same bounds.
+   * -> null means "use plain".
+   * @param {string} dir
+   * @param {string} relFile
+   * @param {{file: string, kind: string}} side
+   * @param {number} limit
+   * @returns {Promise<{bytes: Buffer} | {tooLarge: true} | null>}
+   */
+  async function readCompactSidecar(dir, relFile, side, limit) {
+    const target = path.join(dir, side.file);
+    let real;
+    try {
+      real = await fsCall('realpath', target);
+    } catch (error) {
+      if (error instanceof CoverageError) throw error;
+      if (MISSING_CODES.has(errnoOf(error))) return null;
+      throw unreachable();
+    }
+    if (!isInside(dir, real)) return null;
+
+    let plainMtime = null;
+    try {
+      const st = await fsCall('stat', path.join(dir, ...relFile.split('/')));
+      if (Number.isFinite(st.mtimeMs)) plainMtime = st.mtimeMs;
+    } catch (error) {
+      if (error instanceof CoverageError) throw error;
+      // No readable plain sibling: nothing can make the sidecar stale.
+    }
+
+    let handle;
+    try {
+      handle = await fsCall(
+        'open',
+        real,
+        FS_CONSTANTS.O_RDONLY | FS_CONSTANTS.O_NOFOLLOW | FS_CONSTANTS.O_NONBLOCK,
+      );
+    } catch (error) {
+      if (error instanceof CoverageError) throw error;
+      if (MISSING_CODES.has(errnoOf(error))) return null;
+      throw unreachable();
+    }
+    try {
+      const stat = await handleCall(handle, 'stat');
+      if (!stat.isFile()) return null;
+      if (stat.size > limit) return { tooLarge: true };
+      // Strictly older than the plain document: stale, serve the plain document.
+      if (plainMtime !== null && stat.mtimeMs < plainMtime) return null;
+      const got = await readHandleBounded(handle, limit);
+      if (got.missing) return null;
+      if (got.tooLarge) return { tooLarge: true };
+      return compactEnvelopeOk(got.bytes, side.kind) ? { bytes: got.bytes } : null;
+    } catch (error) {
+      if (error instanceof CoverageError) throw error;
+      if (MISSING_CODES.has(errnoOf(error))) return null;
       throw unreachable();
     } finally {
       try {
@@ -490,28 +755,56 @@ export function createNasReader({
     return { name, discard: [...new Set(discard)].sort(), note };
   }
 
-  /** The published photos of an overlay, by name, for the keep set check. */
-  async function placedPhotoNames(dir, photosMax) {
-    let bytes;
-    try {
-      bytes = await readAsset(dir, 'photos.json', photosMax);
-    } catch (error) {
-      if (error instanceof CoverageError) {
-        // A stamp without photos.json is a broken publish, not a bad request.
-        if (error.code === 'not-found')
-          throw new CoverageError('nas-missing', 404);
-        throw error;
+  /**
+   * The published photos document, expanded from a compact sidecar when one is
+   * preferred. A sidecar that passes the byte-level header check but fails the
+   * full bounded decode is ignored in favour of the untouched plain document:
+   * a bad sidecar must never make a save fail when the raw file is intact.
+   * @param {string} dir
+   * @param {number} limit
+   * @returns {Promise<any>}
+   */
+  async function readPhotosDocument(dir, limit) {
+    const parse = (bytes) => {
+      try {
+        return JSON.parse(bytes.toString('utf8'));
+      } catch {
+        throw new CoverageError('nas-missing', 404);
       }
-      throw unreachable();
-    }
-    let doc;
-    try {
-      doc = JSON.parse(bytes.toString('utf8'));
-    } catch {
-      throw new CoverageError('nas-missing', 404);
+    };
+    const read = async (compact) => {
+      try {
+        return await readAsset(dir, 'photos.json', limit, { compact });
+      } catch (error) {
+        // A stamp without photos.json is a broken publish, not a bad request.
+        if (error instanceof CoverageError) {
+          if (error.code === 'not-found') throw new CoverageError('nas-missing', 404);
+          throw error;
+        }
+        throw unreachable();
+      }
+    };
+    let doc = parse(await read(true));
+    if (
+      doc &&
+      typeof doc === 'object' &&
+      !Array.isArray(doc) &&
+      doc.schema === COVERAGE_COMPACT_SCHEMA
+    ) {
+      try {
+        doc = expandCompact(doc, 'photos');
+      } catch {
+        doc = parse(await read(false));
+      }
     }
     if (!doc || typeof doc !== 'object' || !Array.isArray(doc.photos))
       throw new CoverageError('nas-missing', 404);
+    return doc;
+  }
+
+  /** The published photos of an overlay, by name, for the keep set check. */
+  async function placedPhotoNames(dir, photosMax) {
+    const doc = await readPhotosDocument(dir, photosMax);
     const placed = [];
     for (const photo of doc.photos)
       if (photo && typeof photo === 'object' && photo.placed && typeof photo.name === 'string')

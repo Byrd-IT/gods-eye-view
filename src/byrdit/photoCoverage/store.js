@@ -1,4 +1,5 @@
 import { coverageCounts } from './coverageCore.js';
+import { expandCompact } from './compactCodec.js';
 import { defaultArea, rankGaps } from './gaps.js';
 
 const PREFIX = '/api/byrdit/coverage';
@@ -76,6 +77,24 @@ const RANCH_VERSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
 const RANCH_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const RANCH_DAYS_MAX = 1_000_000;
 const RANCH_MAX = 200;
+/** Longest unavailable reason a tooltip shows (the server's cap, too). */
+const RANCH_REASON_MAX = 200;
+/**
+ * A publisher's "unavailable" reason, sanitized again here so a listing from
+ * an untrusted path cannot inject control characters into the DOM.
+ * @param {unknown} value
+ * @returns {string|null}
+ */
+function cleanReason(value) {
+  if (typeof value !== 'string') return null;
+  const clean = value
+    .replace(/[\u0000-\u001F\u007F]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!clean) return null;
+  if (clean.length <= RANCH_REASON_MAX) return clean;
+  return `${clean.slice(0, RANCH_REASON_MAX - 1).trimEnd()}…`;
+}
 function cleanRanchVersion(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const int = (n, lo, hi) => Number.isSafeInteger(n) && n >= lo && n <= hi;
@@ -153,7 +172,29 @@ function cleanRanchMaps(block) {
     v.current = false;
   }
   if (!claimed) current = null;
-  return { current, versions };
+  // Additive, like the server: version -> sanitized reason, only for listed
+  // versions, and the key is absent when there is nothing to say so a listing
+  // from before the manifest carried it keeps the same shape.
+  const unavailable = {};
+  const rawUnavailable = block.unavailable_versions;
+  if (
+    rawUnavailable &&
+    typeof rawUnavailable === 'object' &&
+    !Array.isArray(rawUnavailable)
+  ) {
+    for (const [version, value] of Object.entries(rawUnavailable)) {
+      if (!seen.has(version)) continue;
+      const reason = cleanReason(value);
+      if (reason) unavailable[version] = reason;
+    }
+  }
+  return {
+    current,
+    versions,
+    ...(Object.keys(unavailable).length
+      ? { unavailable_versions: unavailable }
+      : {}),
+  };
 }
 /**
  * The two NAS failures the owner is told about by name. Every other failure
@@ -161,6 +202,11 @@ function cleanRanchMaps(block) {
  * one generic message. The server's own `message` is never displayed: the
  * browser owns the wording of every message it shows.
  */
+// ---- compact overlay documents (see tools/cov_nas_publish.py) --------------
+// The decoder lives in compactCodec.js because the server's keep-set reader
+// needs the same bounds and the same expansion.
+export { expandCompact };
+
 const NAS_MESSAGES = Object.freeze({
   'nas-missing': 'Map data is not on the NAS yet',
   'nas-unreachable': 'Map storage is not reachable',
@@ -241,12 +287,21 @@ export function createCoverageStore({ fetchImpl = globalThis.fetch } = {}) {
       if (!isModelId(model)) throw new Error('Unknown coverage model');
       const g = ++generation;
       state = null;
-      const [meta, pd, cells] = await Promise.all(
+      const [meta, pdDoc, cellsDoc] = await Promise.all(
         ['model.json', 'photos.json', 'cells.json'].map((file) =>
-          json(`${model}/${file}`),
+          // Opt in to the compact sidecar only for the two documents that may
+          // have one; the server still falls back to the raw file when absent.
+          json(`${model}/${file}`, {
+            headers:
+              file === 'model.json' ? undefined : { 'x-gev-cov-compact': '1' },
+          }),
         ),
       );
       if (g !== generation) return null;
+      // A compact sidecar is expanded back to the raw document here; a legacy
+      // raw file passes through untouched. Both cost what the document costs.
+      const pd = expandCompact(pdDoc, 'photos');
+      const cells = expandCompact(cellsDoc, 'cells');
       if (meta.id !== model || pd.model !== model || cells.model !== model)
         throw new Error('Mismatched coverage model');
       coverageCounts(cells, pd.photos);

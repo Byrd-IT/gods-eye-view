@@ -1,0 +1,83 @@
+{
+  "cells": {
+    "env": {
+      "cell_m": 10,
+      "k": {
+        "data": "AgME",
+        "encoding": "delta-varint-b64",
+        "n": 3
+      },
+      "kind": "cells",
+      "model": "s4_today",
+      "n": 3,
+      "nx": 2,
+      "ny": 2,
+      "photos": {
+        "count": 3,
+        "data": "AAIABAEB",
+        "encoding": "zzd-varint-b64",
+        "n": 3
+      },
+      "schema": "gev-cov-compact/1",
+      "x0": 10.5,
+      "y0": -3
+    },
+    "raw": {
+      "cell_m": 10,
+      "k": [2, 5, 9],
+      "model": "s4_today",
+      "nx": 2,
+      "ny": 2,
+      "photos": [[], [0, 2], [1]],
+      "x0": 10.5,
+      "y0": -3
+    }
+  },
+  "photos": {
+    "env": {
+      "absent": {
+        "key": "Ag==",
+        "note": "BA==",
+        "x": "AQ==",
+        "y": "AQ=="
+      },
+      "columns": ["name", "placed", "x", "y", "key", "note"],
+      "doc": {
+        "model": "s4_today"
+      },
+      "kind": "photos",
+      "n": 3,
+      "schema": "gev-cov-compact/1",
+      "values": [
+        ["a.jpg", "b.jpg", "c.jpg"],
+        [true, true, false],
+        [0, null, null],
+        [0, null, null],
+        [null, null, null],
+        [null, null, "tail"]
+      ]
+    },
+    "raw": {
+      "model": "s4_today",
+      "photos": [
+        {
+          "name": "a.jpg",
+          "placed": true,
+          "x": 0,
+          "y": 0
+        },
+        {
+          "key": null,
+          "name": "b.jpg",
+          "placed": true
+        },
+        {
+          "name": "c.jpg",
+          "note": "tail",
+          "placed": false
+        }
+      ]
+    }
+  },
+  "source": "tools/cov_nas_publish.py encode_cells/encode_photos"
+}

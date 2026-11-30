@@ -888,6 +888,89 @@ test('a version with no linked build cannot open coverage and says why', async (
   assert.equal(switches(row(h2.root, 'adjusted_h3weak'))[0].disabled, true);
 });
 
+test('a version with no build shows the manifest unavailable reason in the tooltip', async () => {
+  const maps = ranchMaps();
+  maps.versions[1].build = null;
+  maps.unavailable_versions = {
+    adjusted_h3weak: 'No COLMAP build finished for this capture',
+  };
+  const h = build({ maps: mapsWith({ ranchMaps: maps }) });
+  h.panel.update(uiState(SPLAT));
+  await settle();
+  const target = row(h.root, 'adjusted_h3weak');
+  const [map, cams] = switches(target);
+  for (const control of [map, cams]) {
+    assert.equal(control.disabled, true);
+    assert.equal(
+      control.getAttribute('title'),
+      'No COLMAP build finished for this capture',
+    );
+  }
+  setSwitch(map, true);
+  assert.equal(h.cov.calls.length, 0);
+});
+
+test('a listed version whose build the builds manifest does not list shows the reason', async () => {
+  const maps = ranchMaps();
+  maps.unavailable_versions = { [CURRENT]: 'Overlay copy to the NAS failed' };
+  const h = build({ maps: mapsWith({ builds: [], ranchMaps: maps }) });
+  h.panel.update(uiState(SPLAT));
+  await settle();
+  for (const control of switches(row(h.root, CURRENT))) {
+    assert.equal(control.disabled, true);
+    assert.equal(control.getAttribute('title'), 'Overlay copy to the NAS failed');
+  }
+
+  // A build the manifest actually lists is openable: a stale reason attached
+  // to that version does not disable it and is not a tooltip.
+  const h2 = build({ maps: mapsWith({ ranchMaps: maps }) });
+  h2.panel.update(uiState(SPLAT));
+  await settle();
+  for (const control of switches(row(h2.root, CURRENT))) {
+    assert.equal(control.disabled, false);
+    assert.equal(control.getAttribute('title'), null);
+  }
+});
+
+test('the unavailable reason is sanitized, capped and only read for listed versions', async () => {
+  const maps = ranchMaps();
+  maps.versions[1].build = null;
+  maps.unavailable_versions = {
+    adjusted_h3weak: '  Build\tfailed\nat part 3  ',
+    'not listed': 'never shown',
+    [CURRENT]: 42,
+  };
+  const h = build({ maps: mapsWith({ ranchMaps: maps }) });
+  h.panel.update(uiState(SPLAT));
+  await settle();
+  assert.equal(
+    switches(row(h.root, 'adjusted_h3weak'))[0].getAttribute('title'),
+    'Build failed at part 3',
+  );
+  // The current row has a usable build, so its bogus non-string reason is moot.
+  assert.equal(switches(row(h.root, CURRENT))[0].getAttribute('title'), null);
+
+  // A long reason is cut to the shared cap with a visible ellipsis.
+  maps.unavailable_versions.adjusted_h3weak = 'x'.repeat(500);
+  h.panel.refresh();
+  await settle();
+  const title = switches(row(h.root, 'adjusted_h3weak'))[0].getAttribute(
+    'title',
+  );
+  assert.equal(title.length, 200);
+  assert.ok(title.endsWith('…'));
+
+  // A malformed map (an array here) reads as no reasons: the generic text
+  // stays, exactly as before the manifest carried the key.
+  maps.unavailable_versions = ['Build failed'];
+  h.panel.refresh();
+  await settle();
+  assert.equal(
+    switches(row(h.root, 'adjusted_h3weak'))[0].getAttribute('title'),
+    'No coverage data for this map yet',
+  );
+});
+
 test('a build a version was published from is not listed again', async () => {
   const h = build({
     maps: mapsWith({

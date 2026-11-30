@@ -10,11 +10,15 @@ import {
   readFile,
   rm,
   symlink,
+  utimes,
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
+  COVERAGE_COMPACT_MAX_BYTES,
+  COVERAGE_COMPACT_SCHEMA,
+  COVERAGE_DECOMPRESSED_MAX_BYTES,
   COVERAGE_NAS_ROOT_ENV,
   COVERAGE_SOURCE_ENV,
   DEFAULT_COVERAGE_NAS_ROOT,
@@ -63,6 +67,73 @@ async function publish(root, rel, { stamp = true, keepsetDir = true } = {}) {
   await writeAsset(dir, 'thumbs/a.jpg', Buffer.from('jpeg'));
   if (stamp) await writeFile(path.join(dir, 'cov-publish.json'), STAMP);
   return dir;
+}
+
+const B64 = (bytes) => Buffer.from(bytes).toString('base64');
+function putVarint(out, value) {
+  while (value >= 0x80) {
+    out.push((value & 0x7f) | 0x80);
+    value = Math.floor(value / 128);
+  }
+  out.push(value);
+}
+function putZigzag(out, value) {
+  putVarint(out, value >= 0 ? value * 2 : -value * 2 - 1);
+}
+/** The publisher's cells envelope (tools/cov_nas_publish.py encode_cells). */
+function compactCells(doc) {
+  const { k, photos, ...head } = doc;
+  const kblob = [];
+  k.forEach((value, i) => putVarint(kblob, i ? value - k[i - 1] : value));
+  const pblob = [];
+  for (const row of photos) {
+    putVarint(pblob, row.length);
+    row.forEach((value, i) => putZigzag(pblob, i ? value - row[i - 1] : value));
+  }
+  return {
+    ...head,
+    schema: COVERAGE_COMPACT_SCHEMA,
+    kind: 'cells',
+    n: photos.length,
+    k: { encoding: 'delta-varint-b64', n: photos.length, data: B64(kblob) },
+    photos: {
+      encoding: 'zzd-varint-b64',
+      n: photos.length,
+      count: photos.reduce((sum, row) => sum + row.length, 0),
+      data: B64(pblob),
+    },
+  };
+}
+/** The publisher's photos envelope (tools/cov_nas_publish.py encode_photos). */
+function compactPhotos(doc) {
+  const { photos, ...head } = doc;
+  const columns = [];
+  const seen = new Set();
+  for (const row of photos)
+    for (const key of Object.keys(row))
+      if (!seen.has(key)) {
+        seen.add(key);
+        columns.push(key);
+      }
+  const values = columns.map((key) => photos.map((row) => (key in row ? row[key] : null)));
+  const absent = {};
+  for (let j = 0; j < columns.length; j += 1) {
+    if (photos.every((row) => columns[j] in row)) continue;
+    const bits = Buffer.alloc(Math.ceil(photos.length / 8));
+    photos.forEach((row, i) => {
+      if (columns[j] in row) bits[i >> 3] |= 1 << (i & 7);
+    });
+    absent[columns[j]] = B64(bits);
+  }
+  return {
+    schema: COVERAGE_COMPACT_SCHEMA,
+    kind: 'photos',
+    doc: head,
+    n: photos.length,
+    columns,
+    values,
+    ...(Object.keys(absent).length ? { absent } : {}),
+  };
 }
 
 /** A reader over the real fs that counts every call it makes. */
@@ -258,6 +329,161 @@ test('readAsset returns the exact bytes and refuses escapes and oversize files',
   );
 });
 
+test('readAsset serves a fresh cells/photos compact sidecar only on opt-in', async () => {
+  assert.equal(COVERAGE_COMPACT_MAX_BYTES, 64 * 1024 * 1024);
+  assert.equal(COVERAGE_DECOMPRESSED_MAX_BYTES, 64 * 1024 * 1024);
+  const root = await tempRoot();
+  const dir = await publish(root, '_coverage/s4_today');
+  const reader = createNasReader({ root, logger: { info() {}, error() {} } });
+  const cells = {
+    model: 's4_today',
+    nx: 2,
+    ny: 2,
+    x0: 0,
+    y0: 0,
+    cell_m: 10,
+    k: [0, 4],
+    photos: [[0], [0, 1, 2]],
+  };
+  const cellsEnv = JSON.stringify(compactCells(cells));
+  const photosEnv = JSON.stringify(compactPhotos(PHOTOS));
+  await writeFile(path.join(dir, 'cells.json'), JSON.stringify(cells));
+  await writeFile(path.join(dir, 'cells.compact.json'), cellsEnv);
+  await writeFile(path.join(dir, 'photos.compact.json'), photosEnv);
+  const old = new Date(Date.now() - 60_000);
+  await utimes(path.join(dir, 'cells.json'), old, old);
+  await utimes(path.join(dir, 'photos.json'), old, old);
+
+  // Legacy default: the untouched plain document, exactly as before.
+  assert.equal(
+    (await reader.readAsset(dir, 'cells.json', 4096)).toString('utf8'),
+    JSON.stringify(cells),
+  );
+  // Opt-in: the compact envelope, byte for byte.
+  assert.equal(
+    (await reader.readAsset(dir, 'cells.json', 4096, { compact: true })).toString('utf8'),
+    cellsEnv,
+  );
+  assert.equal(
+    (await reader.readAsset(dir, 'photos.json', 4096, { compact: true })).toString('utf8'),
+    photosEnv,
+  );
+
+  // Only cells/photos may have sidecars: a stray model/thumb/points one is
+  // never consulted, even by an opt-in reader.
+  await writeFile(path.join(dir, 'model.json.compact.json'), '{"label":"cmp"}');
+  await writeFile(path.join(dir, 'thumbs', 'a.jpg.compact.json'), 'not-an-image');
+  await writeFile(path.join(dir, 'points.bin.compact.json'), 'not-points');
+  assert.equal(
+    (await reader.readAsset(dir, 'model.json', 1024, { compact: true })).toString('utf8'),
+    '{"label":"nas"}',
+  );
+  assert.equal(
+    (await reader.readAsset(dir, 'thumbs/a.jpg', 1024, { compact: true })).toString('utf8'),
+    'jpeg',
+  );
+  assert.deepEqual(
+    await reader.readAsset(dir, 'points.bin', 1024, { compact: true }),
+    Buffer.from([0, 1, 2, 3]),
+  );
+});
+
+test('a compact sidecar older than its plain sibling is stale and ignored', async () => {
+  const root = await tempRoot();
+  const dir = await publish(root, '_coverage/s4_today');
+  const reader = createNasReader({ root, logger: { info() {}, error() {} } });
+  const side = path.join(dir, 'cells.compact.json');
+  const plain = path.join(dir, 'cells.json');
+  await writeFile(side, JSON.stringify(compactCells({ k: [0], photos: [[0]] })));
+  await writeFile(plain, '{"cells":["from plain"]}');
+  // A republished plain file is newer than the old sidecar.
+  await utimes(side, new Date(Date.now() - 120_000), new Date(Date.now() - 120_000));
+  await utimes(plain, new Date(), new Date());
+  assert.equal(
+    (await reader.readAsset(dir, 'cells.json', 1024, { compact: true })).toString('utf8'),
+    '{"cells":["from plain"]}',
+  );
+});
+
+test('a compact sidecar is used only when valid, and falls back to plain', async () => {
+  const root = await tempRoot();
+  const dir = await publish(root, '_coverage/s4_today');
+  const reader = createNasReader({ root, logger: { info() {}, error() {} } });
+  const side = path.join(dir, 'cells.compact.json');
+  const plain = path.join(dir, 'cells.json');
+
+  // Sidecar-only: still served, at the exact sidecar cap.
+  await rm(plain);
+  const exact = JSON.stringify(compactCells({ k: [0], photos: [[0]] }));
+  await writeFile(side, exact);
+  assert.equal(
+    (await reader.readAsset(dir, 'cells.json', exact.length, { compact: true })).toString('utf8'),
+    exact,
+  );
+
+  // Malformed JSON with no plain file: not an asset.
+  await writeFile(side, Buffer.from([1, 2, 3, 4]));
+  await assert.rejects(
+    reader.readAsset(dir, 'cells.json', 1024, { compact: true }),
+    (error) => error.code === 'not-found',
+  );
+
+  // Malformed, wrong-kind and over-bound headers beside a good plain file: plain wins.
+  await writeFile(plain, '{"cells":["plain"]}');
+  for (const bad of [
+    '{nope',
+    JSON.stringify({ ...JSON.parse(exact), schema: 'gev-cov-compact/2' }),
+    JSON.stringify({ ...JSON.parse(exact), kind: 'photos' }),
+    JSON.stringify({ ...JSON.parse(exact), n: 300_001 }),
+    JSON.stringify({ ...JSON.parse(exact), photos: { ...JSON.parse(exact).photos, count: 24_000_001 } }),
+  ]) {
+    await writeFile(side, bad);
+    assert.equal(
+      (await reader.readAsset(dir, 'cells.json', 1024, { compact: true })).toString('utf8'),
+      '{"cells":["plain"]}',
+      bad.slice(0, 40),
+    );
+  }
+
+  // An oversize sidecar (over the opt-in cap) is ignored too.
+  await writeFile(side, JSON.stringify(compactCells({ k: [0], photos: [[0]] })));
+  const narrow = createNasReader({
+    root,
+    compactMax: 8,
+    logger: { info() {}, error() {} },
+  });
+  assert.equal(
+    (await narrow.readAsset(dir, 'cells.json', 1024, { compact: true })).toString('utf8'),
+    '{"cells":["plain"]}',
+  );
+  await rm(plain);
+  await assert.rejects(
+    narrow.readAsset(dir, 'cells.json', 1024, { compact: true }),
+    (error) => error.code === 'nas-too-large',
+  );
+});
+
+test('a compact sidecar is held to the same confinement as the plain file', async () => {
+  const root = await tempRoot();
+  const dir = await publish(root, '_coverage/s4_today');
+  const reader = createNasReader({ root, logger: { info() {}, error() {} } });
+  const outside = path.join(root, 'outside.compact.json');
+  await writeFile(outside, JSON.stringify(compactCells({ k: [0], photos: [[0]] })));
+  await symlink(outside, path.join(dir, 'cells.compact.json'));
+
+  // The escape is not followed: the plain file is served.
+  assert.equal(
+    (await reader.readAsset(dir, 'cells.json', 1024, { compact: true })).toString('utf8'),
+    '{"cells":[]}',
+  );
+  // With no plain file, the escaped sidecar is simply not an asset.
+  await rm(path.join(dir, 'cells.json'));
+  await assert.rejects(
+    reader.readAsset(dir, 'cells.json', 1024, { compact: true }),
+    (error) => error.code === 'not-found',
+  );
+});
+
 test('a hung filesystem is bounded, then fails fast without new calls', async () => {
   let calls = 0;
   const hang = () => {
@@ -436,6 +662,50 @@ test('saveKeepset writes both files, never overwrites and validates input', asyn
       raw,
     );
   assert.equal((await nodeFs.readdir(path.join(dir, 'keepsets'))).length, 6);
+});
+
+test('saveKeepset accepts photos.json published only as a compact sidecar', async () => {
+  const root = await tempRoot();
+  const dir = await publish(root, '_coverage/s4_today');
+  const reader = createNasReader({ root, logger: { info() {}, error() {} } });
+  const body = Buffer.from(
+    JSON.stringify({ name: 'Compact Set', discard: ['b.jpg', 'a.jpg'] }),
+    'utf8',
+  );
+
+  // The publisher may leave only the compact sidecar readable under the cap:
+  // the save must still see the same placed photo names as the raw document.
+  await rm(path.join(dir, 'photos.json'));
+  await writeFile(
+    path.join(dir, 'photos.compact.json'),
+    JSON.stringify(compactPhotos(PHOTOS)),
+  );
+  const saved = await reader.saveKeepset(dir, 's4_today', body, 1024 * 1024);
+  assert.deepEqual(saved, {
+    ok: true,
+    file: 'Compact-Set',
+    kept: 0,
+    discarded: 2,
+  });
+  assert.equal(
+    await readFile(path.join(dir, 'keepsets', 'Compact-Set.train_exclude.txt'), 'utf8'),
+    'a.jpg\nb.jpg\n',
+  );
+
+  // A sidecar that passes the header check but not the blob decode is ignored
+  // in favour of the plain document, so a save never fails on a bad sidecar.
+  await writeFile(path.join(dir, 'photos.json'), JSON.stringify(PHOTOS));
+  const broken = compactPhotos(PHOTOS);
+  broken.photos = { ...broken.photos, data: 'AAAA' };
+  await writeFile(path.join(dir, 'photos.compact.json'), JSON.stringify(broken));
+  const second = await reader.saveKeepset(
+    dir,
+    's4_today',
+    Buffer.from(JSON.stringify({ name: 'Plain Set', discard: ['a.jpg'] }), 'utf8'),
+    1024 * 1024,
+  );
+  assert.equal(second.file, 'Plain-Set');
+  assert.equal(second.discarded, 1);
 });
 
 test('saveKeepset never replaces an orphan exclude list; it takes the next stem', async () => {

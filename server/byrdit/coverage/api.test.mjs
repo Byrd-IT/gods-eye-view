@@ -11,6 +11,7 @@ import {
   readFileSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,7 +28,10 @@ import {
   SPLAT_LAYER_ID,
   RANCH_VERSION_ID,
   COVERAGE_RANCH_MAPS_MAX,
+  COVERAGE_RANCH_REASON_MAX,
+  sanitizeRanchReason,
   readCoverageBuilds,
+  readCoverageUnavailable,
   readSplatCameras,
   readRanchMaps,
   COVERAGE_API_PREFIX,
@@ -1588,6 +1592,202 @@ test('readRanchMaps keeps only the first current row; a current mismatch means n
   assert.deepEqual(dup.versions, [RANCH_CURRENT]);
 });
 
+test('readRanchMaps does not read unavailable_versions: the builds manifest owns it', () => {
+  const block = {
+    current: RANCH_CURRENT.version,
+    versions: [RANCH_CURRENT, RANCH_OLD],
+    unavailable_versions: {
+      [RANCH_OLD.version]: 'COLMAP build failed',
+      'not-listed': 'never shown',
+    },
+  };
+  // The splat manifest's own copy is ignored so a stale duplicate can never
+  // win over the builds manifest the models route reads.
+  assert.deepEqual(readRanchMaps(ranchManifestFile(block)), {
+    current: RANCH_CURRENT.version,
+    versions: [RANCH_CURRENT, RANCH_OLD],
+  });
+});
+
+test('readCoverageUnavailable reads sanitized reasons only from the builds manifest', () => {
+  const got = readCoverageUnavailable(
+    manifest([GOOD], {
+      unavailable_versions: {
+        [RANCH_OLD.version]: '  COLMAP\tbuild\r\nfailed  ',
+        [RANCH_CURRENT.version]: 7,
+        'bad id': 'refused',
+        'not-listed': 'still returned here; the join filters it',
+        ['y'.repeat(82)]: 'too long a version',
+        'null-reason': null,
+      },
+    }),
+  );
+  assert.deepEqual(got, {
+    [RANCH_OLD.version]: 'COLMAP build failed',
+    'not-listed': 'still returned here; the join filters it',
+  });
+
+  // Missing/malformed file, schema or map is an empty map: no reasons.
+  assert.deepEqual(readCoverageUnavailable(path.join(tmpdir(), 'no-such-cov-file')), {});
+  assert.deepEqual(readCoverageUnavailable(undefined), {});
+  assert.deepEqual(readCoverageUnavailable(rawFile('{nope')), {});
+  assert.deepEqual(readCoverageUnavailable(manifest([GOOD], { schema: 'other/1' })), {});
+  for (const unavailable of [null, [], 'x', 4]) {
+    assert.deepEqual(
+      readCoverageUnavailable(manifest([GOOD], { unavailable_versions: unavailable })),
+      {},
+      JSON.stringify(unavailable),
+    );
+  }
+
+  // Long reasons are capped exactly like the server's tooltip copy.
+  const long = readCoverageUnavailable(
+    manifest([GOOD], { unavailable_versions: { [RANCH_OLD.version]: 'z'.repeat(500) } }),
+  )[RANCH_OLD.version];
+  assert.equal(long.length, COVERAGE_RANCH_REASON_MAX);
+  assert.ok(long.endsWith('…'));
+});
+
+test('sanitizeRanchReason collapses control characters and caps the tooltip', () => {
+  assert.equal(sanitizeRanchReason(' a\n\tb '), 'a b');
+  assert.equal(sanitizeRanchReason('   '), null);
+  assert.equal(sanitizeRanchReason(''), null);
+  assert.equal(sanitizeRanchReason(7), null);
+  assert.equal(sanitizeRanchReason(null), null);
+  const long = sanitizeRanchReason('y'.repeat(500));
+  assert.equal(long.length, COVERAGE_RANCH_REASON_MAX);
+  assert.ok(long.endsWith('…'));
+});
+
+test('coverage asset caps are 64 MiB for cells and photos only', () => {
+  assert.equal(COVERAGE_ASSET_LIMITS['cells.json'], 64 * 1024 * 1024);
+  assert.equal(COVERAGE_ASSET_LIMITS['photos.json'], 64 * 1024 * 1024);
+  assert.equal(COVERAGE_ASSET_LIMITS['model.json'], 2 * 1024 * 1024);
+  assert.equal(COVERAGE_ASSET_LIMITS['points.bin'], 64 * 1024 * 1024);
+  assert.equal(COVERAGE_ASSET_LIMITS.thumbs, 8 * 1024 * 1024);
+  assert.equal(COVERAGE_ASSET_LIMITS.keepsets, 4 * 1024 * 1024);
+  for (const name of ['cells.json', 'photos.json'])
+    assert.equal(
+      matchCoverageRoute(['s4_today', name]).maxBytes,
+      64 * 1024 * 1024,
+      name,
+    );
+  // A handler override is still honoured and is never turned off.
+  assert.equal(
+    matchCoverageRoute(['s4_today', 'cells.json'], { 'cells.json': 10 })
+      .maxBytes,
+    10,
+  );
+});
+
+test('models route joins builds-manifest reasons into ranchMaps, never into splats', async () => {
+  const block = { current: RANCH_CURRENT.version, versions: [RANCH_CURRENT, RANCH_OLD] };
+  const s = await boot({
+    readRanchMaps: () => block,
+    readUnavailableVersions: () => ({
+      [RANCH_OLD.version]: '  COLMAP\tbuild\r\nfailed  ',
+      [RANCH_CURRENT.version]: 7,
+      'not-listed': 'never shown',
+      'bad id': 'refused',
+    }),
+    readSplats: () => [SPLAT],
+  });
+  const empty = await boot({
+    readRanchMaps: () => block,
+    readUnavailableVersions: () => ({}),
+    readSplats: () => [SPLAT],
+  });
+  const broken = await boot({
+    readRanchMaps: () => block,
+    readUnavailableVersions: () => {
+      throw new Error('SECRET-REASON-PATH');
+    },
+  });
+  try {
+    const r = await s.call('GET', '/models');
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json.ranchMaps, {
+      ...block,
+      unavailable_versions: { [RANCH_OLD.version]: 'COLMAP build failed' },
+    });
+    assert.deepEqual(r.json.splats, [
+      { layer: SPLAT.layer, model: SPLAT.model, label: SPLAT.label, photos: SPLAT.photos },
+    ]);
+    assert.equal('unavailable_versions' in r.json.splats[0], false);
+
+    // Nothing to say keeps the exact pre-tooltip block, even with a map reader.
+    const none = await empty.call('GET', '/models');
+    assert.deepEqual(none.json.ranchMaps, block);
+    assert.equal('unavailable_versions' in none.json.ranchMaps, false);
+
+    // A throwing reader is no reasons, never a failed listing.
+    const bad = await broken.call('GET', '/models');
+    assert.equal(bad.status, 200);
+    assert.deepEqual(bad.json.ranchMaps, block);
+    assert.ok(!bad.text.includes('SECRET-REASON-PATH'));
+  } finally {
+    await s.close();
+    await empty.close();
+    await broken.close();
+  }
+});
+
+test('the builds manifest file feeds ranchMaps reasons and re-reads on change', async () => {
+  const file = manifest([GOOD], {
+    unavailable_versions: {
+      [RANCH_OLD.version]: '  Overlay\tcopy to the NAS failed  ',
+      'not-listed': 'never shown',
+    },
+  });
+  const maps = ranchManifestFile({
+    current: RANCH_CURRENT.version,
+    versions: [RANCH_CURRENT, RANCH_OLD],
+  });
+  const s = await boot({
+    env: { GEV_COVERAGE_BUILDS_FILE: file, GEV_SPLAT_CAMERAS_FILE: maps },
+  });
+  try {
+    let r = await s.call('GET', '/models');
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json.builds.map((b) => b.id), [GOOD.id]);
+    assert.deepEqual(r.json.ranchMaps, {
+      current: RANCH_CURRENT.version,
+      versions: [RANCH_CURRENT, RANCH_OLD],
+      unavailable_versions: { [RANCH_OLD.version]: 'Overlay copy to the NAS failed' },
+    });
+    // The splat listing is exactly the pre-bridge rows: no reason leaks in.
+    assert.deepEqual(r.json.splats, [
+      { layer: SPLAT.layer, model: SPLAT.model, label: SPLAT.label, photos: SPLAT.photos },
+    ]);
+    assert.equal('unavailable_versions' in r.json.splats[0], false);
+
+    // A republished manifest with new wording replaces the old reason.
+    writeFileSync(
+      file,
+      JSON.stringify({
+        schema: 'gev-coverage-builds/1',
+        builds: [GOOD],
+        unavailable_versions: { [RANCH_OLD.version]: 'Second reason' },
+      }),
+    );
+    r = await s.call('GET', '/models');
+    assert.deepEqual(r.json.ranchMaps.unavailable_versions, {
+      [RANCH_OLD.version]: 'Second reason',
+    });
+
+    // A broken manifest removes the reasons along with the builds.
+    writeFileSync(file, '{broken');
+    r = await s.call('GET', '/models');
+    assert.deepEqual(r.json.builds, []);
+    assert.deepEqual(r.json.ranchMaps, {
+      current: RANCH_CURRENT.version,
+      versions: [RANCH_CURRENT, RANCH_OLD],
+    });
+  } finally {
+    await s.close();
+  }
+});
+
 test('models route lists ranchMaps only when a valid block exists', async () => {
   const block = { current: RANCH_CURRENT.version, versions: [RANCH_CURRENT, RANCH_OLD] };
   const none = await boot({ readRanchMaps: () => null });
@@ -1869,6 +2069,65 @@ test('nas mode serves every kind off the mount, with no credential and no fetch'
       JSON.stringify(s.logs),
     );
     assert.ok(!JSON.stringify(s.logs).includes(root), 'no absolute path is logged');
+  } finally {
+    await s.close();
+  }
+});
+
+test('nas mode serves compact cells/photos only to an opted-in client', async () => {
+  const root = nasRoot();
+  const dir = nasOverlay(root, '_coverage/s4_today');
+  const cells = { cells: [{ id: 'a' }, { id: 'b' }] };
+  const photos = { photos: [{ name: 'a.jpg', placed: true }] };
+  const cellsEnv = {
+    schema: 'gev-cov-compact/1',
+    kind: 'cells',
+    n: 2,
+    k: { encoding: 'delta-varint-b64', n: 2, data: 'AAQ=' },
+    photos: { encoding: 'zzd-varint-b64', n: 2, count: 2, data: 'AQIBAg==' },
+  };
+  const photosEnv = {
+    schema: 'gev-cov-compact/1',
+    kind: 'photos',
+    doc: { model: 's4_today' },
+    n: 1,
+    columns: ['name', 'placed'],
+    values: [['a.jpg'], [true]],
+  };
+  writeFileSync(path.join(dir, 'cells.json'), JSON.stringify(cells));
+  writeFileSync(path.join(dir, 'photos.json'), JSON.stringify(photos));
+  writeFileSync(path.join(dir, 'cells.compact.json'), JSON.stringify(cellsEnv));
+  writeFileSync(path.join(dir, 'photos.compact.json'), JSON.stringify(photosEnv));
+  const old = new Date(Date.now() - 60_000);
+  utimesSync(path.join(dir, 'cells.json'), old, old);
+  utimesSync(path.join(dir, 'photos.json'), old, old);
+  const s = await boot({ env: { GEV_COVERAGE_NAS_ROOT: root } });
+  try {
+    // No opt-in header: the untouched raw documents, exactly as before.
+    const c = await s.call('GET', '/s4_today/cells.json');
+    assert.equal(c.status, 200);
+    assert.deepEqual(c.json, cells);
+    const p = await s.call('GET', '/s4_today/photos.json');
+    assert.equal(p.status, 200);
+    assert.deepEqual(p.json, photos);
+
+    // Opt-in: the compact envelope, same route and content type.
+    const opted = await s.call('GET', '/s4_today/cells.json', {
+      headers: { 'x-gev-cov-compact': '1' },
+    });
+    assert.equal(opted.status, 200);
+    assert.equal(opted.headers['content-type'], 'application/json; charset=utf-8');
+    assert.deepEqual(opted.json, cellsEnv);
+    assert.equal(s.calls.length, 0, 'the sidecar is read locally');
+
+    // Auth is unchanged: no identity is refused before any filesystem work.
+    const anon = await s.call('GET', '/s4_today/cells.json', {
+      user: undefined,
+      headers: { 'x-gev-cov-compact': '1' },
+    });
+    assert.equal(anon.status, 401);
+    assert.deepEqual(anon.json, { error: 'no-identity' });
+    assert.ok(!anon.text.includes(TOKEN));
   } finally {
     await s.close();
   }

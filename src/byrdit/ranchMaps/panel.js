@@ -121,12 +121,43 @@ function cleanSplats(rows) {
  * @returns {object[]} [] when the manifest carries no versions.
  */
 const MAX_CAPTURE_DAYS = 1_000_000;
+/** Longest unavailable reason shown in a tooltip (the server's cap, too). */
+const MAX_REASON = 200;
+
+/**
+ * The publisher's human-readable "unavailable" reason for a listed version,
+ * made safe for a tooltip. The server already sanitizes it; this repeats the
+ * rule so an injected lister cannot put control characters or an unbounded
+ * string in the DOM.
+ * @param {unknown} value
+ * @returns {string|null}
+ */
+function ranchReason(value) {
+  if (typeof value !== 'string') return null;
+  // eslint-disable-next-line no-control-regex
+  const clean = value
+    .replace(/[\u0000-\u001F\u007F]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!clean) return null;
+  if (clean.length <= MAX_REASON) return clean;
+  return `${clean.slice(0, MAX_REASON - 1).trimEnd()}…`;
+}
 
 function cleanVersions(ranchMaps) {
   if (!ranchMaps || typeof ranchMaps !== 'object' || Array.isArray(ranchMaps))
     return [];
   const listed = [];
   const seen = new Set();
+  // The manifest may explain, per version, why it cannot be opened. It is
+  // read once here; only listed versions get a reason and only a sanitized
+  // string is kept, so a bad map is simply no reasons.
+  const unavailableRaw =
+    ranchMaps.unavailable_versions &&
+    typeof ranchMaps.unavailable_versions === 'object' &&
+    !Array.isArray(ranchMaps.unavailable_versions)
+      ? ranchMaps.unavailable_versions
+      : null;
   for (const row of Array.isArray(ranchMaps.versions)
     ? ranchMaps.versions
     : []) {
@@ -165,6 +196,9 @@ function cleanVersions(ranchMaps) {
           : 0,
       build:
         isModelId(row.build) && row.build.startsWith('cm_') ? row.build : null,
+      unavailable: unavailableRaw
+        ? ranchReason(unavailableRaw[version])
+        : null,
       marked: row.current === true,
     });
     if (listed.length >= MAX_VERSIONS) break;
@@ -705,12 +739,18 @@ export function attachRanchMapsPanel({
       entry.camSwitch.checked = entry.camOn;
       if (entry.kind !== 'version') return;
       // A version with no published COLMAP build has no ground coverage to
-      // open: both switches stay off and say why.
+      // open: both switches stay off and say why. When the manifest explains
+      // that version in `unavailable_versions`, that sanitized reason is the
+      // tooltip; otherwise the generic sentence stays.
       const noBuild = !entry.model;
+      const reason = noBuild ? entry.version?.unavailable : null;
       for (const control of [entry.mapSwitch, entry.camSwitch]) {
         control.disabled = noBuild;
         if (noBuild)
-          control.setAttribute('title', t('No coverage data for this map yet'));
+          control.setAttribute(
+            'title',
+            reason ?? t('No coverage data for this map yet'),
+          );
         else control.removeAttribute('title');
       }
       return;

@@ -48,7 +48,13 @@
 // The same splat cameras manifest may carry an optional `ranch_maps` block:
 // the published ranch map versions with `current` naming one of them. It is
 // listed as `ranchMaps: {current, versions}` only when a valid block exists,
-// and its `build` links never widen the proxy allowlist.
+// and its `build` links never widen the proxy allowlist. The publisher records
+// why a ranch version has no coverage in the BUILDS manifest's optional
+// `unavailable_versions` map (version -> reason), not in the splat manifest.
+// Those reasons are joined into the `ranchMaps` block for listed versions
+// only, sanitized, and omitted when empty, so the panel's tooltip can say why
+// a version has no coverage. The `splats` listing is never touched by the
+// join.
 //
 // NAS source (default). The overlays are published to the NAS by a separate
 // publisher, so the assets are read off the mount instead of proxied:
@@ -151,29 +157,69 @@ function validBuild(b) {
  * @returns {object[]}
  */
 export function readCoverageBuilds(file) {
+  const doc = readBuildsDoc(file);
+  if (!doc) return [];
+  const out = [];
+  const seen = new Set();
+  for (const raw of doc.builds.slice(0, COVERAGE_BUILDS_MAX)) {
+    const b = validBuild(raw);
+    if (!b || seen.has(b.id)) continue;
+    seen.add(b.id);
+    out.push(b);
+  }
+  return out;
+}
+
+/**
+ * Parse the builds manifest once, with the same file-size and schema rules the
+ * builds reader uses. Returns the raw document only when it is trustworthy.
+ * @param {string} file
+ * @returns {{builds: unknown[], unavailable_versions?: unknown} | null}
+ */
+function readBuildsDoc(file) {
   try {
-    if (typeof file !== 'string' || !file) return [];
+    if (typeof file !== 'string' || !file) return null;
     const st = statSync(file);
-    if (!st.isFile() || st.size > COVERAGE_BUILDS_MAX_BYTES) return [];
+    if (!st.isFile() || st.size > COVERAGE_BUILDS_MAX_BYTES) return null;
     const doc = JSON.parse(readFileSync(file, 'utf8'));
     if (
       !doc ||
       doc.schema !== 'gev-coverage-builds/1' ||
       !Array.isArray(doc.builds)
     )
-      return [];
-    const out = [];
-    const seen = new Set();
-    for (const raw of doc.builds.slice(0, COVERAGE_BUILDS_MAX)) {
-      const b = validBuild(raw);
-      if (!b || seen.has(b.id)) continue;
-      seen.add(b.id);
-      out.push(b);
-    }
-    return out;
+      return null;
+    return doc;
   } catch {
-    return [];
+    return null;
   }
+}
+
+/**
+ * The publisher's optional `unavailable_versions` map from the BUILDS
+ * manifest: ranch version -> sanitized reason it cannot be opened. This is the
+ * only place those reasons are read; the models route joins them into the
+ * ranch maps block for versions that block lists, so a reason can never name
+ * an unlisted version. Never throws: a missing or malformed file/map is an
+ * empty map, and the response keeps the pre-tooltip shape.
+ * @param {string} file
+ * @returns {Record<string, string>}
+ */
+export function readCoverageUnavailable(file) {
+  const doc = readBuildsDoc(file);
+  if (!doc) return {};
+  const raw = doc.unavailable_versions;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out = {};
+  let kept = 0;
+  for (const [version, value] of Object.entries(raw)) {
+    if (kept >= COVERAGE_RANCH_MAPS_MAX) break;
+    if (!RANCH_VERSION_ID.test(version)) continue;
+    const reason = sanitizeRanchReason(value);
+    if (!reason) continue;
+    out[version] = reason;
+    kept += 1;
+  }
+  return out;
 }
 
 function buildsFileFor(env) {
@@ -200,6 +246,29 @@ function cachedBuildsReader(env) {
     }
     if (k !== key) {
       value = readCoverageBuilds(file);
+      key = k;
+    }
+    return value;
+  };
+}
+
+/** Same cache discipline for the sanitized reasons in the BUILDS manifest. */
+function cachedUnavailableReader(env) {
+  let key = null;
+  let value = {};
+  return () => {
+    const file = buildsFileFor(env);
+    let k;
+    try {
+      const st = statSync(file);
+      k = `${file}|${st.mtimeMs}|${st.size}`;
+    } catch {
+      key = null;
+      value = {};
+      return value;
+    }
+    if (k !== key) {
+      value = readCoverageUnavailable(file);
       key = k;
     }
     return value;
@@ -307,6 +376,28 @@ export const RANCH_VERSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
 export const COVERAGE_RANCH_MAPS_MAX = 200;
 const RANCH_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const RANCH_DAYS_MAX = 1_000_000;
+/** Longest unavailable reason copied from the manifest into the panel tooltip. */
+export const COVERAGE_RANCH_REASON_MAX = 200;
+
+/**
+ * A publisher's human-readable "unavailable" reason, made safe for a tooltip:
+ * control characters collapse to spaces, whitespace runs to one space, the
+ * ends are trimmed, and the result is capped. A non-string, an empty result or
+ * a blank one is null, so the caller keeps the generic text.
+ * @param {unknown} value
+ * @returns {string|null}
+ */
+export function sanitizeRanchReason(value) {
+  if (typeof value !== 'string') return null;
+  // eslint-disable-next-line no-control-regex
+  const clean = value
+    .replace(/[\u0000-\u001F\u007F]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!clean) return null;
+  if (clean.length <= COVERAGE_RANCH_REASON_MAX) return clean;
+  return `${clean.slice(0, COVERAGE_RANCH_REASON_MAX - 1).trimEnd()}…`;
+}
 
 function validDateString(value) {
   return typeof value === 'string' && RANCH_DATE.test(value);
@@ -409,6 +500,11 @@ export function readRanchMaps(file) {
       row.current = false;
     }
     if (!claimed) current = null;
+    // `unavailable_versions` is not read here: the publisher writes it in the
+    // BUILDS manifest, and the models route joins it into this block for the
+    // listed versions only. Reading it from this manifest as well would let a
+    // second, stale copy win, so the pre-tooltip `{current, versions}` shape
+    // is exactly what this reader returns.
     return { current, versions: rows };
   } catch {
     return null;
@@ -451,12 +547,18 @@ export const COVERAGE_MAX_TARGET_BYTES = 1024;
  * values learned from the origin: a coverage model that needs a larger
  * points.bin or photos.json should raise the constant (or the handler's
  * `limits` option) rather than removing the cap.
+ *
+ * `cells.json` and `photos.json` are measured on what is actually sent: when the
+ * NAS copy carries a compact sidecar (the publisher's lossless
+ * gev-cov-compact/1 envelope, see cov_nas_publish.py), nasStore hands that out
+ * and this cap is the sidecar's cap. The raw document stays on the NAS for other
+ * consumers and may be larger; it is only read when no sidecar exists, and then
+ * it must fit these same caps.
  */
 export const COVERAGE_ASSET_LIMITS = Object.freeze({
   'model.json': 2 * 1024 * 1024,
-  'photos.json': 16 * 1024 * 1024,
-  'cells.json': 16 * 1024 * 1024,
-
+  'photos.json': 64 * 1024 * 1024,
+  'cells.json': 64 * 1024 * 1024,
   'points.bin': 64 * 1024 * 1024,
   thumbs: 8 * 1024 * 1024,
   keepsets: 4 * 1024 * 1024,
@@ -933,6 +1035,38 @@ function readRanchMapsBlock(read) {
   }
 }
 
+/** The sanitized unavailable map, or {}. An injected reader cannot break it. */
+function readUnavailableMap(read) {
+  try {
+    const got = read();
+    return got && typeof got === 'object' && !Array.isArray(got) ? got : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Join the builds manifest's reasons into the ranch maps block. Only a version
+ * the block itself lists can get a reason, the reason is sanitized again (an
+ * injected reader is untrusted), and the key is omitted whole when there is
+ * nothing to say — so a pre-tooltip manifest keeps the exact shape. The splat
+ * listing is not part of this object and is never modified.
+ * @param {{current: string|null, versions: object[]}} ranchMaps
+ * @param {Record<string, unknown>} unavailable
+ */
+function withUnavailableReasons(ranchMaps, unavailable) {
+  const listed = new Set(ranchMaps.versions.map((row) => row?.version));
+  const reasons = {};
+  for (const [version, value] of Object.entries(unavailable)) {
+    if (!listed.has(version) || !RANCH_VERSION_ID.test(version)) continue;
+    const reason = sanitizeRanchReason(value);
+    if (reason) reasons[version] = reason;
+  }
+  return Object.keys(reasons).length
+    ? { ...ranchMaps, unavailable_versions: reasons }
+    : ranchMaps;
+}
+
 /**
  * Serve one matched route from the NAS overlay folder.
  *
@@ -979,7 +1113,15 @@ async function serveFromNas({ req, res, matched, write, identity, builds, option
   }
 
   const relFile = matched.upstream.slice(2).join('/');
-  const bytes = await options.nasReader.readAsset(dir, relFile, matched.maxBytes);
+  // Compact sidecars are opt-in so an existing client keeps receiving the raw
+  // document it has always parsed. The current browser store asks for them.
+  const compact = req.headers?.['x-gev-cov-compact'] === '1';
+  const bytes = await options.nasReader.readAsset(
+    dir,
+    relFile,
+    matched.maxBytes,
+    { compact },
+  );
   if (matched.kind === 'json' || matched.kind === 'keepset')
     return sendBytes(res, 200, bytes, 'application/json; charset=utf-8');
   if (matched.kind === 'text')
@@ -1037,8 +1179,14 @@ async function route(req, res, rest, options, identity) {
       }));
     // Present only when the manifest carries a valid `ranch_maps` block, so the
     // body for every other host is unchanged. Its builds never widen the
-    // proxy allowlist: only the builds manifest decides that.
-    if (ranchMaps) body.ranchMaps = ranchMaps;
+    // proxy allowlist: only the builds manifest decides that. The reasons a
+    // version cannot be opened live in the BUILDS manifest; they are joined
+    // here, for listed versions only, and never touch `splats`.
+    if (ranchMaps)
+      body.ranchMaps = withUnavailableReasons(
+        ranchMaps,
+        readUnavailableMap(options.readUnavailableVersions),
+      );
     return sendJson(res, 200, body);
   }
 
@@ -1159,6 +1307,7 @@ async function route(req, res, rest, options, identity) {
  *   readBuilds?: () => object[],
  *   readSplats?: () => object[],
  *   readRanchMaps?: () => ({current: string|null, versions: object[]} | null),
+ *   readUnavailableVersions?: () => Record<string, string>,
  *   source?: 'nas'|'nas-then-proxy'|'proxy',
  *   nasReader?: ReturnType<typeof createNasReader>,
  * }} [options]
@@ -1175,6 +1324,7 @@ export function createCoverageHandler({
   readBuilds = cachedBuildsReader(env),
   readSplats = cachedSplatsReader(env),
   readRanchMaps = cachedRanchMapsReader(env),
+  readUnavailableVersions = cachedUnavailableReader(env),
   source = coverageSource(env),
   nasReader = createNasReader({
     root: env?.[COVERAGE_NAS_ROOT_ENV] || DEFAULT_COVERAGE_NAS_ROOT,
@@ -1185,6 +1335,7 @@ export function createCoverageHandler({
     readBuilds,
     readSplats,
     readRanchMaps,
+    readUnavailableVersions,
     env,
     fetchImpl,
     readToken,

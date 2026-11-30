@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCoverageStore, isModelId } from './store.js';
+import { expandCompact } from './compactCodec.js';
+import compactFixture from './fixtures/compact-v1.json' with { type: 'json' };
 const model = 's4_today';
 const photos = [
   { name: 'a.jpg', placed: true, looks_at_ground: true, x: 0, y: 0 },
@@ -122,7 +124,9 @@ test('listBuilds keeps only valid build entries and tolerates a missing field', 
   });
   assert.deepEqual(await store.listBuilds(), [good]);
   assert.deepEqual(urls, ['/api/byrdit/coverage/models']);
-  const bare = createCoverageStore({ fetchImpl: async () => ok({ models: [] }) });
+  const bare = createCoverageStore({
+    fetchImpl: async () => ok({ models: [] }),
+  });
   assert.deepEqual(await bare.listBuilds(), []);
   const down = createCoverageStore({ fetchImpl: async () => ({ ok: false }) });
   await assert.rejects(down.listBuilds(), /Coverage service unavailable/);
@@ -141,7 +145,14 @@ test('load accepts a build id and rejects malformed ids', async () => {
   });
   assert.equal((await store.load(id)).model, id);
   assert.ok(urls.every((u) => u.includes(`/${id}/`)));
-  for (const bad of ['cm_s5_012345678', 'cm_s5_0123456789a', 'cm_s5_012345678G', 'cm_5_0123456789', '../x', 'cm_s5_0123456789/..'])
+  for (const bad of [
+    'cm_s5_012345678',
+    'cm_s5_0123456789a',
+    'cm_s5_012345678G',
+    'cm_5_0123456789',
+    '../x',
+    'cm_s5_0123456789/..',
+  ])
     await assert.rejects(store.load(bad), /Unknown coverage model/, bad);
 });
 
@@ -225,9 +236,21 @@ test('load accepts a hyphenated splat model id and refuses malformed ids', async
   });
   assert.equal((await store.load(id)).model, id);
   assert.ok(urls.every((u) => u.includes(`/${id}/`)));
-  for (const good of ['s4_today', 's6_shop800', 'nov16plus', 'odm-sp-t2-w9o00-10k'])
+  for (const good of [
+    's4_today',
+    's6_shop800',
+    'nov16plus',
+    'odm-sp-t2-w9o00-10k',
+  ])
     assert.ok(isModelId(good), good);
-  for (const bad of ['../x', 'A_upper', 'box9 t2', 'cm_s5_0123456789a', 'cm_5_0123456789', ''])
+  for (const bad of [
+    '../x',
+    'A_upper',
+    'box9 t2',
+    'cm_s5_0123456789a',
+    'cm_5_0123456789',
+    '',
+  ])
     assert.equal(isModelId(bad), false, bad);
   for (const bad of ['../x', 'A_upper', 'cm_s5_0123456789a'])
     await assert.rejects(store.load(bad), /Unknown coverage model/, bad);
@@ -275,9 +298,46 @@ test('listMaps returns the ranch map versions validated like the server', async 
   assert.deepEqual(await store.listMaps(), {
     builds: [],
     splats: [],
-    ranchMaps: { current: ranchCurrent.version, versions: [ranchCurrent, ranchOld] },
+    ranchMaps: {
+      current: ranchCurrent.version,
+      versions: [ranchCurrent, ranchOld],
+    },
   });
   assert.deepEqual(urls, ['/api/byrdit/coverage/models']);
+});
+
+test('listMaps forwards sanitized unavailable reasons for listed versions only', async () => {
+  const listing = (ranchMaps) =>
+    createCoverageStore({
+      fetchImpl: async () => ok({ ranchMaps }),
+    });
+  const reasons = await listing({
+    current: ranchCurrent.version,
+    versions: [ranchCurrent, ranchOld],
+    unavailable_versions: {
+      [ranchOld.version]: '  Build\tfailed\nat part 3  ',
+      'not-listed': 'never shown',
+      [ranchCurrent.version]: 12,
+    },
+  }).listMaps();
+  assert.deepEqual(reasons.ranchMaps.unavailable_versions, {
+    [ranchOld.version]: 'Build failed at part 3',
+  });
+
+  for (const unavailable of [undefined, null, [], 'x']) {
+    const maps = await listing({
+      current: ranchCurrent.version,
+      versions: [ranchCurrent, ranchOld],
+      ...(unavailable === undefined
+        ? {}
+        : { unavailable_versions: unavailable }),
+    }).listMaps();
+    assert.equal(
+      'unavailable_versions' in maps.ranchMaps,
+      false,
+      JSON.stringify(unavailable),
+    );
+  }
 });
 
 test('listMaps drops invalid ranch versions and degrades a bad link to null', async () => {
@@ -294,14 +354,18 @@ test('listMaps drops invalid ranch versions and degrades a bad link to null', as
     { ...ranchOld, capture_last: '2026/11/14' },
     { ...ranchOld, capture_days: -1 },
     { ...ranchOld, published: 'not a date' },
-    { ...ranchOld, published: `${'2026-11-24T18:02:00-06:00'}${'x'.repeat(40)}` },
+    {
+      ...ranchOld,
+      published: `${'2026-11-24T18:02:00-06:00'}${'x'.repeat(40)}`,
+    },
     null,
     'str',
     [],
   ];
   for (const row of bad) {
     const store = createCoverageStore({
-      fetchImpl: async () => ok({ ranchMaps: { current: null, versions: [row] } }),
+      fetchImpl: async () =>
+        ok({ ranchMaps: { current: null, versions: [row] } }),
     });
     assert.equal((await store.listMaps()).ranchMaps, null, JSON.stringify(row));
   }
@@ -311,7 +375,12 @@ test('listMaps drops invalid ranch versions and degrades a bad link to null', as
         ranchMaps: {
           current: ranchOld.version,
           versions: [
-            { ...ranchOld, current: true, build: 'cm_s5_0123456789a', parent: 'a/b' },
+            {
+              ...ranchOld,
+              current: true,
+              build: 'cm_s5_0123456789a',
+              parent: 'a/b',
+            },
           ],
         },
       }),
@@ -349,7 +418,10 @@ test('listMaps keeps only the first current ranch version; a mismatch means null
   });
   const got = (await two.listMaps()).ranchMaps;
   assert.equal(got.current, ranchCurrent.version);
-  assert.deepEqual(got.versions.map((v) => v.current), [true, false]);
+  assert.deepEqual(
+    got.versions.map((v) => v.current),
+    [true, false],
+  );
 
   for (const current of ['adjusted_hb351', 'ranch-gone', null, 7]) {
     const store = createCoverageStore({
@@ -358,16 +430,33 @@ test('listMaps keeps only the first current ranch version; a mismatch means null
     });
     const block = (await store.listMaps()).ranchMaps;
     assert.equal(block.current, null, String(current));
-    assert.deepEqual(block.versions.map((v) => v.current), [false, false]);
+    assert.deepEqual(
+      block.versions.map((v) => v.current),
+      [false, false],
+    );
   }
 
-  for (const block of [null, {}, { versions: {} }, { current: 'x' }, 'str', []]) {
-    const store = createCoverageStore({ fetchImpl: async () => ok({ ranchMaps: block }) });
-    assert.equal((await store.listMaps()).ranchMaps, null, JSON.stringify(block));
+  for (const block of [
+    null,
+    {},
+    { versions: {} },
+    { current: 'x' },
+    'str',
+    [],
+  ]) {
+    const store = createCoverageStore({
+      fetchImpl: async () => ok({ ranchMaps: block }),
+    });
+    assert.equal(
+      (await store.listMaps()).ranchMaps,
+      null,
+      JSON.stringify(block),
+    );
   }
   // listBuilds is untouched by any of this.
   const buildsOnly = createCoverageStore({
-    fetchImpl: async () => ok({ builds: [], ranchMaps: { current: null, versions: [ranchOld] } }),
+    fetchImpl: async () =>
+      ok({ builds: [], ranchMaps: { current: null, versions: [ranchOld] } }),
   });
   assert.deepEqual(await buildsOnly.listBuilds(), []);
 });
@@ -442,3 +531,62 @@ test('every other failure keeps the one generic message and no code', async () =
   });
 });
 
+test('the decoder expands the Python publisher fixtures byte-for-byte', () => {
+  // The fixture is written by tools/cov_nas_publish.py itself, so a drift in
+  // either language fails here instead of at a map that will not load.
+  assert.deepEqual(
+    expandCompact(compactFixture.cells.env, 'cells'),
+    compactFixture.cells.raw,
+  );
+  assert.deepEqual(
+    expandCompact(compactFixture.photos.env, 'photos'),
+    compactFixture.photos.raw,
+  );
+  // A raw document (a legacy overlay) is returned untouched.
+  assert.equal(
+    expandCompact(compactFixture.cells.raw, 'cells'),
+    compactFixture.cells.raw,
+  );
+  assert.equal(
+    expandCompact(compactFixture.photos.raw, 'photos'),
+    compactFixture.photos.raw,
+  );
+  // Bounds are refused before any large allocation.
+  assert.throws(
+    () => expandCompact({ ...compactFixture.cells.env, n: 300_001 }, 'cells'),
+    /Invalid coverage asset/,
+  );
+  assert.throws(
+    () =>
+      expandCompact(
+        {
+          ...compactFixture.photos.env,
+          columns: ['name', 'name'],
+          values: [[], []],
+        },
+        'photos',
+      ),
+    /Invalid coverage asset/,
+  );
+});
+
+test('load expands compact documents and opts in only for cells and photos', async () => {
+  const seen = [];
+  const store = createCoverageStore({
+    fetchImpl: async (url, options) => {
+      seen.push([url, options]);
+      if (url.endsWith('/model.json')) return ok({ id: model });
+      if (url.endsWith('/photos.json')) return ok(compactFixture.photos.env);
+      if (url.endsWith('/cells.json')) return ok(compactFixture.cells.env);
+      return ok({});
+    },
+  });
+  const snapshot = await store.load(model);
+  assert.equal(snapshot.photos.length, 3);
+  assert.deepEqual(snapshot.cells.k, [2, 5, 9]);
+  const headers = (suffix) =>
+    seen.find(([url]) => url.endsWith(suffix))[1]?.headers;
+  assert.deepEqual(headers('/cells.json'), { 'x-gev-cov-compact': '1' });
+  assert.deepEqual(headers('/photos.json'), { 'x-gev-cov-compact': '1' });
+  assert.equal(headers('/model.json'), undefined);
+});
