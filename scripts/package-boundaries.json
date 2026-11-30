@@ -4786,6 +4786,8 @@
       "src/byrdit/dronePlan/wpml.js",
       "src/byrdit/dronePlan/xml.js",
       "src/byrdit/dronePlan/zip.js",
+      "src/byrdit/fishingCandidates/layer.js",
+      "src/byrdit/fishingCandidates/mount.js",
       "src/byrdit/googleKeyCodec.js",
       "src/byrdit/gpCsv.js",
       "src/byrdit/history/flightView.js",
