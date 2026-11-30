@@ -29,6 +29,13 @@
   scrollbar-color: var(--scroll-thumb) var(--scroll-track);
 }
 
+/* An open card scrolls its inner (layers.css): the sticky footer below carries
+   the bottom padding, so it sits flush on the card's lower edge instead of
+   14 px above it with the form scrolling past underneath. */
+#trip-planner-panel:not(.collapsed) > .trip-planner-panel-inner {
+  padding-bottom: 0;
+}
+
 #right-context-rail #trip-planner-panel .gev-tp-body {
   display: flex;
   flex-direction: column;
@@ -126,6 +133,9 @@
 .gev-tp-gpx input[type='file'] {
   min-width: 0;
   font-size: 11px;
+  /* The browser paints the Choose File button: follow the dark skin, as the
+     app's native selects do (foundation.css). */
+  color-scheme: dark;
 }
 
 .gev-tp-marks {
@@ -167,7 +177,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin: 0 -14px -14px;
+  margin: 0 -14px;
   padding: 8px 14px 14px;
   background: linear-gradient(
     to bottom,
