@@ -11,21 +11,40 @@
 // never shows anything on click).
 //
 // Two length limits in src/data/entityContext.js shape what is kept here
-// (verified live against both real research files on 2026-11-29; 7 of the
-// 13 real points exceeded 1000 chars with everything in one field):
+// (verified live against both real research files on 2026-11-29):
 //   - MAX_FACTS = 8: generic scalar properties become fact rows, capped at
 //     8; `description` and the geometry-ish fields (id/lat/lon/name) are in
 //     HIDDEN_FACTS and do not count against that cap.
 //   - MAX_DESCRIPTION = 1000 (characters): the one field named
 //     `description` is shown as the card's paragraph, truncated past this.
-// So the 5 standing caveats — identical on every point, and the thing most
-// important never to lose — go in their OWN short `caveats` fact, never
-// folded into `description`; the boat list (the part that can grow
-// unboundedly on a busy point) is capped and the rest counted, so
-// `description` itself stays comfortably under the 1000-char cap too.
+//   - formatFact() additionally caps every OTHER (generic, non-hidden)
+//     fact's VALUE at 80 characters (`slice(0, 77) + '…'`). Round-1 review
+//     first moved the 5 standing caveats into their own `caveats` fact to
+//     protect them from the description cap; a follow-up review round
+//     caught that this 80-char fact cap is far tighter and would have cut
+//     the caveats to one fragment of caveat #1, losing caveats #2-5
+//     entirely — worse than the original description-truncation problem.
+// So the caveats go FIRST in `description` (guaranteed not to be cut while
+// the whole block, caveats + a capped boat list, stays well under the
+// 1000-char description cap — verified empirically against the real data,
+// see the module's test file), and the raw boats[] array and the caveats
+// are both left OUT of the scalar fact properties (an 80-char cap makes a
+// generic fact useless for either).
 
+/** Longest value kept in a scalar fact (not `description`), before "…":
+ * entityContext.js's formatFact() cuts any OTHER fact at 80 characters, so
+ * a value capped here at 79 is never silently cut mid-word by the renderer.
+ */
+const MAX_FACT_CHARS = 79;
 /** Longest boat list spelled out in the description before "+N more". */
-const MAX_BOATS_IN_DESCRIPTION = 6;
+const MAX_BOATS_IN_DESCRIPTION = 3;
+/** Longest confidence/tier free-text note kept, before "…". */
+const MAX_CONFIDENCE_CHARS = 180;
+
+/** A string capped at `max` characters, with a trailing ellipsis if cut. */
+function capped(text, max) {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
 
 function fixed(value, decimals) {
   return typeof value === 'number' && Number.isFinite(value)
@@ -48,11 +67,19 @@ function boatLine(boat) {
   return bits.join(', ');
 }
 
-/** The multi-line description block for one point: everything EXCEPT the
- * standing caveats, which get their own `caveats` fact (see module header).
+/**
+ * The full click-card paragraph for one point: the standing caveats FIRST
+ * (so they are never the part truncated by the 1000-char description cap),
+ * then lat/lon, boats (capped), nearest feature, days active and the
+ * confidence/tier note.
  */
-function descriptionFor(point) {
+function descriptionFor(point, caveats) {
   const lines = [];
+  if (caveats.length) {
+    lines.push('Caveats:');
+    for (const caveat of caveats) lines.push(`- ${caveat}`);
+    lines.push('');
+  }
   lines.push(`Lat/lon: ${fixed(point.lat, 4)}, ${fixed(point.lon, 4)}`);
   if (point.boats?.length) {
     lines.push('Boats:');
@@ -78,7 +105,8 @@ function descriptionFor(point) {
   if (typeof point.daysActive === 'number')
     lines.push(`Days active: ${point.daysActive}`);
   const confidence = point.confidence ?? point.tier ?? point.rankLabel;
-  if (confidence) lines.push(`Confidence note: ${confidence}`);
+  if (confidence)
+    lines.push(`Confidence note: ${capped(confidence, MAX_CONFIDENCE_CHARS)}`);
   return lines.join('\n');
 }
 
@@ -92,7 +120,6 @@ function descriptionFor(point) {
  * @returns {object[]}
  */
 export function candidatesToFeatures({ points = [], caveats = [] } = {}) {
-  const caveatsFact = caveats.join(' | ');
   return points
     .filter(
       (point) => typeof point.lat === 'number' && typeof point.lon === 'number',
@@ -102,14 +129,17 @@ export function candidatesToFeatures({ points = [], caveats = [] } = {}) {
       geometry: { type: 'Point', coordinates: [point.lon, point.lat] },
       properties: {
         name: point.label ?? 'Loiter point',
-        tier: point.tier ?? null,
-        rank: point.rank ?? point.rankLabel ?? null,
+        tier: point.tier ? capped(point.tier, MAX_FACT_CHARS) : null,
+        rank:
+          point.rank ??
+          (point.rankLabel ? capped(point.rankLabel, MAX_FACT_CHARS) : null),
         distinctBoats: point.distinctBoats ?? null,
         daysActive: point.daysActive ?? null,
-        nearestFeature: point.nearestFeature ?? null,
+        nearestFeature: point.nearestFeature
+          ? capped(point.nearestFeature, MAX_FACT_CHARS)
+          : null,
         nearestFeatureFt: point.nearestFeatureFt ?? null,
-        caveats: caveatsFact || null,
-        description: descriptionFor(point),
+        description: descriptionFor(point, caveats),
       },
     }));
 }

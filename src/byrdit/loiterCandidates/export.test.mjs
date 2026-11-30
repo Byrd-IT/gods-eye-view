@@ -50,6 +50,7 @@ test('properties are plain scalars only, never a nested boats[] array (the click
   });
   const { properties } = features[0];
   assert.equal(properties.boats, undefined);
+  assert.equal(properties.caveats, undefined);
   assert.equal(properties.tier, 'candidate unlisted spot');
   assert.equal(properties.rank, 1);
   assert.equal(properties.distinctBoats, 1);
@@ -91,17 +92,69 @@ test('no more than 8 non-hidden scalar properties (name/description excluded): M
   assert.ok(nonNull.length <= 8, `expected <=8 facts, got ${nonNull.length}`);
 });
 
-test('caveats are their own fact, separate from description (description alone is truncated at 1000 chars by the card renderer; caveats must never be lost to that cap)', () => {
+test('a long tier/nearestFeature/rankLabel is capped at 79 chars with an ellipsis, never left for the 80-char fact renderer to cut mid-word', () => {
+  const features = candidatesToFeatures({
+    points: [
+      {
+        id: 'a',
+        lat: 1,
+        lon: 1,
+        tier: 'x'.repeat(200),
+        nearestFeature: 'y'.repeat(200),
+        rankLabel: 'z'.repeat(200),
+      },
+    ],
+    caveats: CAVEATS,
+  });
+  const { name, description, ...facts } = features[0].properties;
+  for (const [key, value] of Object.entries(facts)) {
+    if (typeof value === 'string') {
+      assert.ok(value.length <= 80, `fact ${key} is ${value.length} chars, would be cut by formatFact()`);
+      if (value.length === 80) assert.ok(value.endsWith('…'));
+    }
+  }
+});
+
+test('caveats live ONLY in description, first, never in a scalar fact (an 80-char fact cap would cut caveats 2-5 entirely)', () => {
   const features = candidatesToFeatures({
     points: [{ id: 'a', lat: 1, lon: 1 }],
     caveats: CAVEATS,
   });
   const { properties } = features[0];
-  assert.equal(properties.caveats, CAVEATS.join(' | '));
-  assert.ok(!properties.description.includes(CAVEATS[0]));
+  assert.equal(properties.caveats, undefined);
+  assert.ok(properties.description.startsWith('Caveats:'));
+  for (const line of CAVEATS) assert.ok(properties.description.includes(line));
 });
 
-test('a point with many boats keeps description short: the boat list caps at 6 with a "+N more" line, not an unbounded paragraph', () => {
+test('description stays under the 1000-char card cap even for a pathological point (50 boats, a 2000-char confidence note), and every caveat survives intact', () => {
+  const boats = Array.from({ length: 50 }, (_, i) => ({
+    mmsi: `10000000${i}`.slice(-9),
+    name: `Boat ${i}`,
+    type: 'Pleasure craft',
+    lengthFt: 30,
+    daysSeenHere: 5,
+  }));
+  const features = candidatesToFeatures({
+    points: [
+      {
+        id: 'a',
+        lat: 1,
+        lon: 1,
+        boats,
+        nearestFeature: 'x',
+        nearestFeatureFt: 100,
+        daysActive: 50,
+        confidence: 'y'.repeat(2000),
+      },
+    ],
+    caveats: CAVEATS,
+  });
+  const text = features[0].properties.description;
+  assert.ok(text.length < 1000, `description too long: ${text.length}`);
+  for (const line of CAVEATS) assert.ok(text.includes(line));
+});
+
+test('a point with many boats keeps description short: the boat list caps at 3 with a "+N more" line, not an unbounded paragraph', () => {
   const boats = Array.from({ length: 20 }, (_, i) => ({
     mmsi: `10000000${i}`.slice(-9),
     name: `Boat ${i}`,
@@ -110,14 +163,23 @@ test('a point with many boats keeps description short: the boat list caps at 6 w
     daysSeenHere: 2,
   }));
   const features = candidatesToFeatures({
-    points: [{ id: 'a', lat: 1, lon: 1, boats, nearestFeature: 'x', confidence: 'y'.repeat(50) }],
+    points: [{ id: 'a', lat: 1, lon: 1, boats, nearestFeature: 'x' }],
     caveats: CAVEATS,
   });
   const text = features[0].properties.description;
-  assert.ok(text.length < 1000, `description too long: ${text.length}`);
-  assert.match(text, /\(\+14 more boats\)/);
+  assert.match(text, /\(\+17 more boats\)/);
   assert.match(text, /Boat 0/);
   assert.ok(!text.includes('Boat 19'));
+});
+
+test('a long confidence/tier note is capped with an ellipsis rather than left unbounded', () => {
+  const features = candidatesToFeatures({
+    points: [{ id: 'a', lat: 1, lon: 1, confidence: 'z'.repeat(500) }],
+    caveats: [],
+  });
+  const text = features[0].properties.description;
+  assert.match(text, /Confidence note: z+…$/);
+  assert.ok(text.length < 300);
 });
 
 test('description lists each boat with mmsi/type/length/days when boats[] is present', () => {
@@ -150,21 +212,12 @@ test('description falls back to a distinct-boat count when boats[] is absent (th
   assert.match(text, /42 distinct \(no individual identity in this source\) — Mostly pleasure craft/);
 });
 
-test('every caveat line appears in the caveats fact, joined with " | "', () => {
-  const features = candidatesToFeatures({
-    points: [{ id: 'a', lat: 1, lon: 1 }],
-    caveats: CAVEATS,
-  });
-  const { caveats } = features[0].properties;
-  for (const line of CAVEATS) assert.ok(caveats.includes(line));
-});
-
-test('no caveats given: the caveats fact is null, not an empty string (empty strings can still render as a fact row)', () => {
+test('no caveats given: no "Caveats:" header, not an empty one', () => {
   const features = candidatesToFeatures({
     points: [{ id: 'a', lat: 1, lon: 1 }],
     caveats: [],
   });
-  assert.equal(features[0].properties.caveats, null);
+  assert.ok(!features[0].properties.description.includes('Caveats:'));
 });
 
 test('no points yields an empty array, not an error', () => {
