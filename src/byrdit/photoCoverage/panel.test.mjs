@@ -380,7 +380,10 @@ test('selected photo: Overlay / Look through toggle, Previous / Next in Same are
   await tick();
   pick({ type: 'photo', name: rows[1].name });
   await tick();
-  const btn = (cls) => root.find((n) => n.className === cls);
+  // A button also wears the stock chip skin (data-toggle-chip), so match the
+  // feature class as one of its classes rather than the whole attribute.
+  const btn = (cls) =>
+    root.find((n) => String(n.className || '').split(' ').includes(cls));
   const where = () => btn('gev-photo-position').textContent;
   assert.equal(where(), `${rows[1].name}: 1 of 3`, 'same area: 3 overlap');
   assert.equal(btn('gev-photo-prev').disabled, true);
