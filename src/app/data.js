@@ -3,6 +3,32 @@ import { LayerPresentation } from './layerPresentation.js';
 import { createCyberSonarScene } from '../cyberSonarScene.js';
 import { panelAwareVisibility } from './embed.js';
 import { createLayerOpacity } from '../byrdit/layerOpacity/index.js';
+
+/**
+ * The page event fired when the application layer catalog is published or
+ * withdrawn. Panels that mount before this phase (the Map layers Fishing
+ * block) listen for it, so an already open panel follows the catalog the
+ * moment it arrives instead of waiting for its next paint.
+ */
+const LAYER_CATALOG_EVENT = 'gev-layer-catalog';
+
+/** Tell the page a catalog appeared (or went away); detail is the live one. */
+function announceLayerCatalog(window) {
+  if (!window || typeof window.dispatchEvent !== 'function') return;
+  const EventCtor = window.CustomEvent ?? globalThis.CustomEvent;
+  try {
+    window.dispatchEvent(
+      typeof EventCtor === 'function'
+        ? new EventCtor(LAYER_CATALOG_EVENT, {
+            detail: window.__gevLayerCatalog ?? null,
+          })
+        : new window.Event(LAYER_CATALOG_EVENT),
+    );
+  } catch {
+    // A page that cannot carry the event still reads the handle directly.
+  }
+}
+
 /** Register the application layer catalog before allowing state restoration. */
 export function createApplicationData({
   scene: { viewer, mapStackController },
@@ -75,12 +101,19 @@ export function createApplicationData({
   const publishedCatalog = { dataManager, opacity: layerOpacity.model };
   if (typeof window !== 'undefined')
     window.__gevLayerCatalog = publishedCatalog;
+  // Announced, not just stored: a block that mounted before this phase hears
+  // the catalog arrive and repaints its own rows now.
+  if (typeof window !== 'undefined') announceLayerCatalog(window);
   defer(() => {
-    if (
+    const stillOurs =
       typeof window !== 'undefined' &&
-      window.__gevLayerCatalog === publishedCatalog
-    )
+      window.__gevLayerCatalog === publishedCatalog;
+    if (stillOurs) {
       delete window.__gevLayerCatalog;
+      // A withdrawal is news too: the rows go back to their catalog-less
+      // fallback instead of showing a layer nothing owns any more.
+      announceLayerCatalog(window);
+    }
     styleManager.setLayerOpacityModel?.(null);
     layerOpacity.destroy();
   });

@@ -34,6 +34,7 @@
 import { msg, t } from '../../i18n/index.js';
 import { layerFinderFor } from '../../ui/layerFinderFilter.js';
 import { OCEAN_LAYERS } from '../ocean/oceanLayers.js';
+import { tearDownMount } from './privateFeedClaims.js';
 
 export const FISHING_SECTION_ID = 'gev-fishing-section';
 export const FISHING_BODY_ID = 'gev-fishing-body';
@@ -137,7 +138,7 @@ export const PRIVATE_ROWS = Object.freeze([
  *   settle: (id: string, handle: object|null) => boolean,
  *   setEnabled: (id: string, on: boolean) => boolean,
  *   status: (id: string) => object|null,
- *   destroy: (id: string) => void,
+ *   destroy: (id: string, only?: object|null) => boolean,
  * }}
  */
 export function createPrivateFeedHub() {
@@ -204,11 +205,7 @@ export function createPrivateFeedHub() {
         // previous phase released). The old handle is not ours to keep, and
         // refusing the new one would leave the row bound to a dead layer, so
         // let the old layer go and install the mount that is live.
-        try {
-          previous.destroy?.();
-        } catch {
-          // A handle that cannot destroy has nothing left to clear.
-        }
+        tearDownMount(previous);
       }
       entry.settled = true;
       entry.handle = next;
@@ -292,9 +289,15 @@ export function createPrivateFeedHub() {
       const entry = feeds.get(id);
       return entry ? statusOf(entry) : null;
     },
-    destroy(id) {
+    destroy(id, only = undefined) {
       const entry = feeds.get(id);
-      if (!entry) return;
+      if (!entry) return false;
+      // `only` scopes the clear to one handle: a phase releasing its own
+      // settled mount marks the row pending only while the row still holds
+      // THAT handle. A remount that has already published a newer handle keeps
+      // it — its layer is live and is not this phase's to clear.
+      const scoped = only !== undefined;
+      if (scoped && entry.handle !== only) return false;
       // Invalidate every switch in flight: its answer describes a mount that is
       // gone, and the handle a remount publishes must not inherit the verdict.
       entry.mountToken += 1;
@@ -305,15 +308,15 @@ export function createPrivateFeedHub() {
       entry.shown = true;
       entry.confirmed = true;
       entry.settled = false;
-      try {
-        handle?.destroy?.();
-      } catch {
-        // Best-effort teardown only.
-      }
+      // A scoped clear forgets the row AND tears the layer down: the phase
+      // that published it is going away, and a handle left running with no row
+      // to reach it is a leak.
+      tearDownMount(handle);
       // The section's subscriptions stay: the hub outlives the phase, so the
       // same rows hear about the remount that settles next. Publish the removal
       // now, or a live block keeps a row whose layer the map no longer has.
       notify(entry);
+      return true;
     },
   };
 }
@@ -407,6 +410,7 @@ export function createOceanCatalogRows({
   getManager = () => null,
   getOpacity = () => null,
   fallback = null,
+  events = null,
 } = {}) {
   /** The registered catalog, or null while the data phase has not run. */
   const catalog = () => {
@@ -425,6 +429,140 @@ export function createOceanCatalogRows({
       typeof next.set === 'function'
       ? next
       : null;
+  };
+  /** The ids this adapter answers for: nothing else can move a row here. */
+  const ownedIds = new Set(OCEAN_ROWS.map((row) => row.id));
+  /** Section listeners, told after every move this adapter actually hears. */
+  const listeners = new Set();
+  let boundManager = null;
+  let boundModel = null;
+  let detachBindings = [];
+  let detachPublish = null;
+  /**
+   * The catalog's own activity types that can move a row: a layer appeared or
+   * went away, or its visibility settled. Everything else it publishes —
+   * `data-updated`, `status`, `refresh-*`, `panel` — is a data tick that fires
+   * many times a second and changes nothing a toggle or slider shows, so the
+   * rows stay still through it.
+   */
+  const VISIBILITY_ACTIVITY = new Set(['visibility-settled', 'registrations']);
+  /**
+   * The event the app's data phase fires when it publishes or withdraws the
+   * layer catalog. Without it, a block that mounted before the data phase ran
+   * only learned about the catalog on the next paint it was handed.
+   */
+  const CATALOG_PUBLISHED = 'gev-layer-catalog';
+  /** The page that announces a publish: the window the panels live on. */
+  const eventTarget = () => {
+    if (events && typeof events.addEventListener === 'function') return events;
+    const win = globalThis?.window;
+    if (win && typeof win.addEventListener === 'function') return win;
+    return typeof globalThis?.addEventListener === 'function'
+      ? globalThis
+      : null;
+  };
+  /**
+   * Follow whatever owns the rows NOW. The data phase publishes the catalog
+   * after this block mounts, and a remount publishes a replacement, so the
+   * pair is re-resolved on every bind. The previous pair's subscriptions are
+   * dropped in the same step: a catalog that is gone must not keep repainting
+   * rows the live one owns.
+   */
+  const bind = () => {
+    const manager = catalog();
+    const model = opacityModel();
+    if (manager === boundManager && model === boundModel) return;
+    for (const off of detachBindings.splice(0)) {
+      try {
+        off?.();
+      } catch {
+        // A subscription that cannot be undone is still not this block's.
+      }
+    }
+    boundManager = manager;
+    boundModel = model;
+    const follow = (source) => {
+      let off = null;
+      try {
+        if (typeof source?.subscribeActivity === 'function') {
+          // The typed lane: it carries what moved, so data ticks are dropped
+          // here instead of repainting every row on the map's tick rate.
+          off = source.subscribeActivity((change) => {
+            if (
+              change &&
+              typeof change.type === 'string' &&
+              !VISIBILITY_ACTIVITY.has(change.type)
+            )
+              return;
+            announce(change);
+          });
+        } else if (typeof source?.subscribe === 'function') {
+          // The opacity model has only this lane, and it carries no payload: a
+          // value it publishes IS a row change, so every notice repaints.
+          off = source.subscribe(announce);
+        }
+      } catch {
+        // A catalog that cannot be watched is re-read on the next paint.
+        off = null;
+      }
+      if (typeof off === 'function') detachBindings.push(off);
+    };
+    follow(manager);
+    follow(model);
+  };
+  /**
+   * A catalog owner moved. The section's rows repaint from live state, so the
+   * activity is passed on as "look again", never as a value: the catalog stays
+   * the only source of truth.
+   */
+  const announce = (change) => {
+    // Activity for a layer this block does not own is not its news.
+    if (
+      change &&
+      typeof change.layerId === 'string' &&
+      !ownedIds.has(change.layerId)
+    )
+      return;
+    // A change can arrive from a catalog that has already been replaced.
+    bind();
+    for (const listener of [...listeners]) {
+      try {
+        listener();
+      } catch {
+        // One row that throws cannot hide the other rows' state.
+      }
+    }
+  };
+  /**
+   * Hear the data phase publish (or withdraw) the catalog. The block normally
+   * mounts BEFORE that phase runs, and its own `bind()` cannot see a catalog
+   * that does not exist yet, so this event is what makes an already open panel
+   * follow the catalog the moment it arrives — and a replacement, when a
+   * remount publishes one — instead of waiting to be poked.
+   */
+  const followPublishing = () => {
+    if (detachPublish) return;
+    const target = eventTarget();
+    if (!target) return;
+    // No row is listening: a torn-down block must not re-bind itself to a
+    // catalog that would outlive it.
+    const onPublish = () => {
+      if (!listeners.size) return;
+      announce(null);
+    };
+    try {
+      target.addEventListener(CATALOG_PUBLISHED, onPublish);
+    } catch {
+      // A page that cannot carry the event is re-read on the next paint.
+      return;
+    }
+    detachPublish = () => {
+      try {
+        target.removeEventListener(CATALOG_PUBLISHED, onPublish);
+      } catch {
+        // Nothing left to detach.
+      }
+    };
   };
   return {
     /** Opacity is offered only while a model controls the rows. */
@@ -494,6 +632,47 @@ export function createOceanCatalogRows({
         return true;
       }
       return fallback?.setOpacity?.(id, fraction) ?? false;
+    },
+    /**
+     * Repaint whenever the catalog's own owners move — a Data Layers row, a
+     * share code, the opacity model — instead of only when this block is
+     * poked. Binds immediately, so a catalog published before this call is
+     * followed from its first change.
+     * @param {() => void} listener
+     * @returns {() => void} Unsubscribe function.
+     */
+    subscribe(listener) {
+      if (typeof listener !== 'function') return () => {};
+      listeners.add(listener);
+      bind();
+      followPublishing();
+      return () => {
+        listeners.delete(listener);
+        // The last row to let go releases the owners' subscriptions too, or a
+        // destroyed block would keep repainting itself from a live catalog.
+        if (listeners.size) return;
+        for (const off of detachBindings.splice(0)) {
+          try {
+            off?.();
+          } catch {
+            // Nothing left to hear from a source that cannot be released.
+          }
+        }
+        // The publish event outlives the block: let it go too.
+        detachPublish?.();
+        detachPublish = null;
+        boundManager = null;
+        boundModel = null;
+      };
+    },
+    /**
+     * Re-resolve the owners. A catalog can arrive (the data phase runs after
+     * the scene phase) or be replaced (a remount) without any event this
+     * adapter can hear, so every paint checks who owns the rows now.
+     */
+    sync() {
+      bind();
+      followPublishing();
     },
   };
 }
@@ -1146,6 +1325,11 @@ export function createFishingSection({
   /** Re-read every row's live state; overlay rows are rebuilt when offered. */
   const update = (next = null) => {
     if (destroyed) return;
+    // The catalog that owns these rows can arrive AFTER this block mounted,
+    // and a remount publishes a replacement: re-resolve the owners before
+    // reading, then make sure this block is listening to whoever owns now.
+    rows?.sync?.();
+    followCatalog();
     for (const { box, opacity, out, spec } of oceanRows) {
       const enabled = rows.isEnabled(spec.id);
       if (enabled != null) box.checked = enabled;
@@ -1181,9 +1365,23 @@ export function createFishingSection({
     applyQuery();
   };
 
+  /**
+   * Follow the catalog's own activity. The Data Layers rows, the share codec
+   * and the opacity sliders all move these same layers, so a row that only
+   * repainted when this card was poked showed a switch the map had already
+   * changed. One subscription per block; `destroy()` lets it go.
+   */
+  let oceanUnsub = null;
+  const followCatalog = () => {
+    if (oceanUnsub || typeof rows?.subscribe !== 'function') return;
+    const off = rows.subscribe(() => update());
+    oceanUnsub = typeof off === 'function' ? off : null;
+  };
+
   // The row's live state is the catalog's, so read it once at build: a
   // manager that already exists (a remount, or a page that restored state)
   // has to show its own toggles and opacities, not an empty row.
+  followCatalog();
   update();
 
   return {
@@ -1204,6 +1402,10 @@ export function createFishingSection({
       if (destroyed) return;
       destroyed = true;
       for (const unsubscribe of privateUnsubs.splice(0)) unsubscribe?.();
+      // Stop following the layer catalog: a removed block must not repaint
+      // itself from the catalog that outlives it.
+      oceanUnsub?.();
+      oceanUnsub = null;
       // Never take the panel's own rows down with this section.
       restoreBorrowed();
       section.remove?.();

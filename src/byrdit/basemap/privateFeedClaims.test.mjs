@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { claimPrivateFeed, publishClaimedFeed } from './privateFeedClaims.js';
 import { createPrivateFeedHub } from './fishingSection.js';
 
-/** The hub contract these guards rely on: settle(id, handle) and destroy(id). */
+/** The hub contract these guards rely on: settle(id, handle) and destroy(id, only?). */
 function fakeHub() {
   const feeds = new Map();
   return {
@@ -14,9 +14,13 @@ function fakeHub() {
       feeds.set(id, handle);
       return true;
     },
-    destroy(id) {
+    destroy(id, only = null) {
+      // Handle-scoped like the real hub: a clear lands only while the row
+      // still holds the handle the releasing phase published.
+      if (only != null && feeds.get(id) !== only) return false;
       this.cleared.push(id);
       feeds.set(id, null);
+      return true;
     },
     handle(id) {
       return feeds.get(id) ?? null;
@@ -142,7 +146,11 @@ test('a late settle after release never publishes; it lets the layer go', () => 
   claim.release();
   assert.equal(claim.settle(late), false);
   assert.deepEqual(hub.settled, [], 'nothing was published after release');
-  assert.equal(hub.cleared.length, 1);
+  assert.equal(
+    hub.cleared.length,
+    0,
+    'a release before any publish has no row of its own to clear',
+  );
   assert.equal(late.destroyed, 1, 'the superseded layer is not left running');
   assert.equal(claim.isCurrent(), false);
 });
@@ -219,8 +227,8 @@ test('a mount that answers after the phase tore down publishes nothing', async (
   assert.equal(win.__gevLoiterCandidates, undefined);
   assert.equal(
     hub.cleared.length,
-    1,
-    'the row was left as the teardown set it',
+    0,
+    'a claim that never published has no row of its own to clear',
   );
 });
 
@@ -277,4 +285,140 @@ test('a remounted phase keeps its handle when the older cleanup runs late', asyn
   assert.equal(secondHandle.destroyed, 1);
   assert.equal(win.__gevLoiterCandidates, undefined);
   assert.equal(hub.cleared.length, 1);
+});
+
+// ---- A release while a newer claim is still pending ------------------------
+
+test('a settled mount released while a newer claim is pending reads as pending', () => {
+  const hub = createPrivateFeedHub();
+  const first = claimPrivateFeed(hub, 'fishing-candidates');
+  const older = showHandle();
+  assert.equal(first.settle(older), true);
+  assert.equal(hub.status('fishing-candidates').available, true);
+
+  // A remount claims the row before it has a mount of its own.
+  const second = claimPrivateFeed(hub, 'fishing-candidates');
+  assert.equal(hub.status('fishing-candidates').available, true);
+
+  // The older phase lets go: its layer is gone, so the row must not keep
+  // advertising it while the newer mount is still in flight.
+  assert.equal(first.release(), false, 'the older claim is not the owner');
+  const pending = hub.status('fishing-candidates');
+  assert.equal(pending.available, false, 'no dead layer is advertised');
+  assert.equal(pending.pending, true, 'the row reads as pending');
+
+  // The newer mount still settles its own handle into the row it claimed.
+  const newer = showHandle();
+  assert.equal(second.settle(newer), true);
+  assert.equal(hub.status('fishing-candidates').available, true);
+  assert.equal(hub.setEnabled('fishing-candidates', false), true);
+  assert.deepEqual(newer.shown, [true, false]);
+  assert.deepEqual(
+    older.shown,
+    [true],
+    'the released handle is never switched',
+  );
+  assert.equal(second.release(), true);
+  assert.equal(hub.status('fishing-candidates').available, false);
+});
+
+test('a release never clears a newer handle the remount already published', () => {
+  const hub = createPrivateFeedHub();
+  const first = claimPrivateFeed(hub, 'fishing-candidates');
+  const older = showHandle();
+  assert.equal(first.settle(older), true);
+  const second = claimPrivateFeed(hub, 'fishing-candidates');
+  const newer = showHandle();
+  assert.equal(second.settle(newer), true);
+  // The older teardown lands after the remount already owns the row.
+  assert.equal(first.release(), false);
+  assert.equal(hub.status('fishing-candidates').available, true);
+  assert.equal(hub.setEnabled('fishing-candidates', true), true);
+  assert.deepEqual(newer.shown, [true, true], 'the newer handle is preserved');
+  assert.equal(second.isCurrent(), true);
+});
+
+test('the publisher path marks the row pending when the older phase tears down', async () => {
+  // Both publisher paths go through the same claim: the basemap's own mount
+  // promise and the tools phase's publishClaimedFeed.
+  const hub = createPrivateFeedHub();
+  const win = {};
+  const held = deferred();
+  const firstTeardown = [];
+  publishClaimedFeed({
+    claim: claimPrivateFeed(hub, 'loiter-candidates'),
+    mount: Promise.resolve(showHandle()),
+    win,
+    key: '__gevLoiterCandidates',
+    defer: (fn) => firstTeardown.push(fn),
+  });
+  await tick();
+  const firstHandle = win.__gevLoiterCandidates;
+  assert.equal(hub.status('loiter-candidates').available, true);
+
+  // A remount is in flight: it has claimed the row, nothing has settled.
+  const secondTeardown = [];
+  publishClaimedFeed({
+    claim: claimPrivateFeed(hub, 'loiter-candidates'),
+    mount: held.promise,
+    win,
+    key: '__gevLoiterCandidates',
+    defer: (fn) => secondTeardown.push(fn),
+  });
+  for (const fn of firstTeardown) fn();
+  assert.equal(
+    firstHandle.destroyed,
+    1,
+    'the old phase destroys its own layer exactly once',
+  );
+  const pending = hub.status('loiter-candidates');
+  assert.equal(pending.available, false);
+  assert.equal(pending.pending, true);
+
+  const secondHandle = showHandle();
+  held.resolve(secondHandle);
+  await tick();
+  assert.equal(hub.status('loiter-candidates').available, true);
+  assert.equal(win.__gevLoiterCandidates, secondHandle);
+  for (const fn of secondTeardown) fn();
+  assert.equal(secondHandle.destroyed, 1, 'destroyed once, not twice');
+  assert.equal(hub.status('loiter-candidates').available, false);
+});
+
+// ---- Round four: release is idempotent and never clears another row -------
+
+test('releasing twice is a no-op and tears the layer down once', () => {
+  const hub = createPrivateFeedHub();
+  const claim = claimPrivateFeed(hub, 'fishing-candidates');
+  const handle = showHandle();
+  assert.equal(claim.settle(handle), true);
+  assert.equal(claim.release(), true);
+  assert.equal(handle.destroyed, 1, 'the released layer is torn down');
+  assert.equal(hub.status('fishing-candidates').available, false);
+  // A teardown that runs twice (two defers, a retried cleanup) must not
+  // destroy the layer again or republish the row.
+  const notifications = [];
+  hub.subscribe('fishing-candidates', (status) => notifications.push(status));
+  assert.equal(claim.release(), false, 'the second release is not a release');
+  assert.equal(handle.destroyed, 1, 'no second teardown');
+  assert.equal(notifications.length, 1, 'and no second publish of the row');
+});
+
+test('a claim that published nothing never clears a newer refused mount', () => {
+  const hub = createPrivateFeedHub();
+  // The first phase claimed, but its mount never settled.
+  const first = claimPrivateFeed(hub, 'fishing-candidates');
+  // A remount claimed and the server refused its mount: the row is denied.
+  const second = claimPrivateFeed(hub, 'fishing-candidates');
+  assert.equal(second.settle(null), true);
+  const denied = hub.status('fishing-candidates');
+  assert.equal(denied.available, false);
+  assert.equal(denied.pending, false, 'the denial is settled, not pending');
+
+  // The older phase tears down last. It published nothing, so the refusal is
+  // not its row to rewrite as pending.
+  assert.equal(first.release(), false);
+  const after = hub.status('fishing-candidates');
+  assert.equal(after.available, false);
+  assert.equal(after.pending, false, 'the newer denial still stands');
 });

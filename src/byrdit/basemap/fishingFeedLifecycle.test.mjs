@@ -130,6 +130,47 @@ test('an older detach never clears the handle a remount published', async () => 
   result.destroy();
 });
 
+test('an older detach while the remount is still pending reads as pending', async () => {
+  const firstMount = deferred();
+  const secondMount = deferred();
+  const mounts = [firstMount.promise, secondMount.promise];
+  const { hook, result } = await openPage(() => mounts.shift());
+  const detachFirst = result.attach(controller());
+  const hub = hook.__gevPrivateFeeds;
+  const firstHandle = mountHandle();
+  firstMount.resolve(firstHandle);
+  await tick();
+  assert.equal(hub.status('fishing-candidates').available, true);
+
+  // The remount claims the row before its own mount has answered.
+  const detachSecond = result.attach(controller());
+  detachFirst();
+  const pending = hub.status('fishing-candidates');
+  assert.equal(
+    pending.available,
+    false,
+    'the row does not advertise the layer the first attach destroyed',
+  );
+  assert.equal(pending.pending, true, 'the row reads as pending');
+  assert.equal(firstHandle.destroyed, 1);
+
+  // The remount settles the handle it claimed: the row comes back on it.
+  const secondHandle = mountHandle();
+  secondMount.resolve(secondHandle);
+  await tick();
+  assert.equal(hub.status('fishing-candidates').available, true);
+  assert.equal(
+    secondHandle.destroyed,
+    0,
+    'the pending claim kept its own handle',
+  );
+
+  detachSecond();
+  assert.equal(hub.status('fishing-candidates').available, false);
+  assert.equal(secondHandle.destroyed, 1);
+  result.destroy();
+});
+
 test('a refused fishing mount never produces a row', async () => {
   // noLayer(): a login the server turned away.
   const { hook, result } = await openPage(async () => ({ destroy() {} }));

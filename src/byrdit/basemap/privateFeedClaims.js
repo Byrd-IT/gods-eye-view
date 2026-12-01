@@ -12,14 +12,41 @@
  * 1. A mount publishes its row only while it is the NEWEST claim on that
  *    feed. A late answer from a superseded mount is let go (its layer is
  *    destroyed) instead of being settled into the row.
- * 2. A teardown clears the row only while it is still the newest claim: an
- *    older phase's cleanup never removes a newer phase's handle.
+ * 2. A teardown clears the row only while the row still holds the handle that
+ *    claim published: an older phase's cleanup never removes a newer phase's
+ *    handle, and a remount that has claimed but is still pending reads as
+ *    pending and unavailable instead of keeping a layer that was destroyed.
  * 3. Claims are monotonic per (hub, feed), so a claim made after a release
  *    can never be mistaken for the released one — the id is never reused.
  */
 
 /** Newest claim token per hub, then per feed id. */
 const claims = new WeakMap();
+
+/**
+ * Layers already torn down. Every path that releases a mount — the hub
+ * replacing a handle, a superseded claim, a phase's own cleanup — goes through
+ * this, so a layer is destroyed exactly once even when two of them run for the
+ * same handle (a row that was already cleared, plus the phase that published it).
+ */
+const tornDown = new WeakSet();
+
+/**
+ * Destroy one mount's layer, once.
+ * @param {object|null} handle
+ * @returns {boolean} true when this call did the teardown.
+ */
+export function tearDownMount(handle) {
+  if (!handle || typeof handle !== 'object') return false;
+  if (tornDown.has(handle)) return false;
+  tornDown.add(handle);
+  try {
+    handle.destroy?.();
+  } catch {
+    // A layer that cannot destroy has nothing left to clear.
+  }
+  return true;
+}
 
 /**
  * Claim the feed row `id` on `hub` for one mount.
@@ -38,6 +65,9 @@ export function claimPrivateFeed(hub, id) {
   const token = (ids.get(id) ?? 0) + 1;
   ids.set(id, token);
   let released = false;
+  // The handle THIS claim actually published, kept so its teardown can tell
+  // its own row from a remount's (see release).
+  let published = null;
   const current = () => !released && ids.get(id) === token;
   return {
     isCurrent: current,
@@ -48,24 +78,40 @@ export function claimPrivateFeed(hub, id) {
     settle(handle) {
       const next = handle && typeof handle === 'object' ? handle : null;
       if (!current()) {
-        try {
-          next?.destroy?.();
-        } catch {
-          // Nothing further of ours to let go.
-        }
+        tearDownMount(next);
         return false;
       }
-      return hub.settle(id, next);
+      const settled = hub.settle(id, next);
+      if (settled === true) published = next;
+      return settled;
     },
-    /** Clear the row, but only if this claim is still the newest one. */
+    /**
+     * Clear the row. The clear is scoped to the handle this claim published:
+     * it lands only while the row still holds it. So a remount that has
+     * already published a newer handle keeps that handle — and a remount that
+     * has claimed but is still pending loses the row, because the layer this
+     * claim published is being destroyed and the row must read as pending and
+     * unavailable, never as a live layer.
+     *
+     * A claim that published nothing (a refused mount, or one that never
+     * settled) has no row of its own to clear: clearing on its behalf would
+     * wipe a newer claim's refused row and make it read as pending instead.
+     * Repeated releases are no-ops, and the layer is torn down exactly once,
+     * whichever path gets there first.
+     */
     release() {
-      if (!current()) {
-        released = true;
-        return false;
-      }
+      const owner = current();
+      if (released) return false;
       released = true;
-      hub.destroy(id);
-      return true;
+      const handle = published;
+      published = null;
+      if (!handle) return false;
+      // The hub clears the row only while it still holds our handle; the layer
+      // itself goes either way, and exactly once (the hub may have torn it
+      // down already, which is what the once-guard is for).
+      hub.destroy(id, handle);
+      tearDownMount(handle);
+      return owner;
     },
   };
 }
@@ -102,11 +148,7 @@ export function publishClaimedFeed({ claim, mount, win, key, defer }) {
       }
       if (tornDown) {
         // The phase left while the mount was in flight: never publish it.
-        try {
-          handle.destroy?.();
-        } catch {
-          // Already gone with the phase.
-        }
+        tearDownMount(handle);
         claim.release();
         return;
       }
@@ -119,12 +161,9 @@ export function publishClaimedFeed({ claim, mount, win, key, defer }) {
       win[key] = handle;
       register(() => {
         if (win[key] === handle) delete win[key];
-        // Our own layer goes either way; the row only when it is still ours.
-        try {
-          handle.destroy?.();
-        } catch {
-          // A layer that cannot destroy has nothing left to clear.
-        }
+        // Our own layer goes either way, exactly once: the clear tears it down
+        // while the row still holds it, and release() is the only path that
+        // does — never this cleanup AND the hub.
         claim.release();
       });
     },

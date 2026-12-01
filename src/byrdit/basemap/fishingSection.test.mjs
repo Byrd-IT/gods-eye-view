@@ -18,6 +18,7 @@ import {
   bindLayerFinder,
   createLayerFinder,
 } from '../../ui/layerFinderFilter.js';
+import { createOpacityModel } from '../layerOpacity/opacityModel.js';
 
 /** A selector matcher just wide enough for the bridge's own selectors. */
 function splitSelector(selector) {
@@ -1670,4 +1671,272 @@ test('the card search box and the card opening both reach the Fishing block', ()
   const box = section.find((node) => node.attrs['data-layer-toggle'] === id)[0];
   assert.equal(box.checked, true, 'the open card shows the live state');
   panel.destroy();
+});
+
+// ---- The ocean rows follow the catalog's own activity ----------------------
+
+/** A data manager that reports its changes, like LayerLifecycle does. */
+function liveCatalog(entries = {}) {
+  const base = fakeCatalog(entries);
+  const listeners = new Set();
+  return {
+    ...base,
+    listeners,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    /** Another owner moves the layer: the state and the report are one step. */
+    move(id, on) {
+      base.layers.set(id, Boolean(on));
+      for (const listener of [...listeners])
+        listener({ type: 'enabled', layerId: id });
+    },
+    report(change) {
+      for (const listener of [...listeners]) listener(change);
+    },
+  };
+}
+
+/** A per-layer opacity model that reports its changes, like opacityModel.js. */
+function liveOpacity(entries = {}) {
+  const base = fakeOpacity(entries);
+  const listeners = new Set();
+  return {
+    ...base,
+    listeners,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    move(id, value) {
+      base.values.set(id, value);
+      for (const listener of [...listeners]) listener(id, value);
+    },
+  };
+}
+
+/** The ocean row the tests drive, and its two controls, out of one section. */
+function oceanControls(section, id) {
+  const box = section.element.find(
+    (node) => node.attrs['data-layer-toggle'] === id,
+  )[0];
+  const row = box.parent.parent;
+  const slider = row.find((node) => node.attrs['data-layer-opacity'] === id)[0];
+  const out = row.find((node) =>
+    String(node.attrs.class ?? '')
+      .split(/\s+/)
+      .includes('gev-fishing-opacity'),
+  )[0];
+  return { box, slider, out };
+}
+
+test('an ocean row follows the catalog another owner moves', () => {
+  const doc = fakeDoc();
+  const id = OCEAN_ROWS[0].id;
+  const manager = liveCatalog({ [id]: false });
+  const model = liveOpacity({ [id]: 1 });
+  const rows = createOceanCatalogRows({
+    getManager: () => manager,
+    getOpacity: () => model,
+  });
+  const section = createFishingSection({
+    doc,
+    autoLoad: false,
+    layerRows: rows,
+  });
+  const { box, slider, out } = oceanControls(section, id);
+  assert.equal(box.checked, false);
+  assert.equal(slider.value, '100');
+
+  // A Data Layers row moves the same layer: this card was never poked, and its
+  // switch must still show what the map now draws.
+  manager.move(id, true);
+  assert.equal(box.checked, true, 'the row followed the catalog');
+  // The opacity slider is owned by the data phase, not by this card.
+  model.move(id, 0.25);
+  assert.equal(slider.value, '25');
+  assert.equal(out.textContent, '25%');
+
+  // Activity for a layer this block does not own is not its news.
+  const other = OCEAN_ROWS[1].id;
+  manager.move(other, true);
+  assert.equal(box.checked, true);
+  section.destroy();
+});
+
+test('a replaced catalog is followed and the one it replaced is let go', () => {
+  const doc = fakeDoc();
+  const id = OCEAN_ROWS[0].id;
+  const first = {
+    dataManager: liveCatalog({ [id]: true }),
+    opacity: liveOpacity({ [id]: 0.5 }),
+  };
+  let published = first;
+  const rows = createOceanCatalogRows({
+    getManager: () => published?.dataManager ?? null,
+    getOpacity: () => published?.opacity ?? null,
+  });
+  const section = createFishingSection({
+    doc,
+    autoLoad: false,
+    layerRows: rows,
+  });
+  const { box, slider } = oceanControls(section, id);
+  assert.equal(box.checked, true);
+  assert.equal(slider.value, '50');
+
+  // A remount publishes a replacement catalog: the live one owns the row.
+  const next = {
+    dataManager: liveCatalog({ [id]: false }),
+    opacity: liveOpacity({ [id]: 0.2 }),
+  };
+  published = next;
+  section.update();
+  assert.equal(box.checked, false, 'the live catalog is what the row shows');
+  assert.equal(slider.value, '20');
+  assert.equal(
+    first.dataManager.listeners.size,
+    0,
+    'the replaced owner is let go',
+  );
+  assert.equal(first.opacity.listeners.size, 0);
+
+  // The catalog that is gone changes nothing; the one that owns does.
+  first.dataManager.move(id, true);
+  assert.equal(box.checked, false);
+  next.dataManager.move(id, true);
+  assert.equal(box.checked, true);
+
+  section.destroy();
+  assert.equal(
+    next.dataManager.listeners.size,
+    0,
+    'teardown releases the owners',
+  );
+  assert.equal(next.opacity.listeners.size, 0);
+});
+
+// ---- Round four: the catalog's own lanes ----------------------------------
+
+test('the rows follow visibility activity, never the data tick firehose', () => {
+  const id = OCEAN_ROWS[0].id;
+  const activity = [];
+  const raw = [];
+  const manager = {
+    ...fakeCatalog({ [id]: false }),
+    subscribeActivity(listener) {
+      activity.push(listener);
+      return () => {
+        const at = activity.indexOf(listener);
+        if (at >= 0) activity.splice(at, 1);
+      };
+    },
+    subscribe(listener) {
+      raw.push(listener);
+      return () => {
+        const at = raw.indexOf(listener);
+        if (at >= 0) raw.splice(at, 1);
+      };
+    },
+  };
+  const rows = createOceanCatalogRows({ getManager: () => manager });
+  const seen = [];
+  const off = rows.subscribe(() => seen.push(1));
+  // The lifecycle implements BOTH lanes; the typed one is preferred, because
+  // the raw one also carries every data tick.
+  assert.equal(activity.length, 1, 'the typed lane is the one followed');
+  assert.equal(raw.length, 0, 'the tick lane is never taken');
+
+  activity[0]({ type: 'data-updated', layerId: id });
+  activity[0]({ type: 'status' });
+  activity[0]({ type: 'refresh-transition', layerId: id });
+  activity[0]({ type: 'panel', layerId: id });
+  assert.equal(seen.length, 0, 'a data tick is not a row change');
+
+  activity[0]({ type: 'visibility-settled', layerId: 'some-other-layer' });
+  assert.equal(seen.length, 0, 'another layer activity is not this block');
+  activity[0]({ type: 'visibility-settled', layerId: id });
+  assert.equal(seen.length, 1, 'a visibility change repaints');
+
+  off();
+  assert.equal(activity.length, 0, 'the typed lane is released with the block');
+  assert.equal(raw.length, 0);
+});
+
+test('an open block follows a catalog the page announces after mount', () => {
+  const doc = fakeDoc();
+  // The page both panels share (a browser's window): the data phase announces
+  // the publish here, and the block hears it without being poked.
+  const page = new EventTarget();
+  let published = null;
+  const rows = createOceanCatalogRows({
+    getManager: () => published?.dataManager ?? null,
+    getOpacity: () => published?.opacity ?? null,
+    fallback: createDataRowBridge(doc),
+    events: page,
+  });
+  const section = createFishingSection({
+    doc,
+    autoLoad: false,
+    layerRows: rows,
+  });
+  const id = OCEAN_ROWS[0].id;
+  const box = section.element.find(
+    (node) => node.attrs['data-layer-toggle'] === id,
+  )[0];
+  const slider = section.element.find(
+    (node) => node.attrs['data-layer-opacity'] === id,
+  )[0];
+  assert.equal(box.checked, false, 'nothing owns the row at mount');
+
+  // The app's data phase publishes LATER and says so on the page, exactly as
+  // src/app/data.js does: no panel update is available to carry the news.
+  published = {
+    dataManager: fakeCatalog({ [id]: true }),
+    opacity: fakeOpacity({ [id]: 0.7 }),
+  };
+  page.dispatchEvent(new Event('gev-layer-catalog'));
+  assert.equal(box.checked, true, 'the open block followed the late catalog');
+  assert.equal(slider.hidden, false);
+  assert.equal(slider.value, '70');
+
+  // A remount publishes a replacement: announced, not waited for.
+  published = {
+    dataManager: fakeCatalog({ [id]: false }),
+    opacity: fakeOpacity({ [id]: 1 }),
+  };
+  page.dispatchEvent(new Event('gev-layer-catalog'));
+  assert.equal(box.checked, false, 'the replacement is the one followed now');
+  assert.equal(slider.value, '100');
+
+  // A withdrawn catalog is announced too, and a destroyed block hears nothing.
+  section.destroy();
+  published = {
+    dataManager: fakeCatalog({ [id]: true }),
+    opacity: fakeOpacity({ [id]: 0.2 }),
+  };
+  page.dispatchEvent(new Event('gev-layer-catalog'));
+  assert.equal(box.checked, false, 'a torn-down block never repaints');
+});
+
+test('the rows follow the real opacity model the data phase publishes', () => {
+  const id = OCEAN_ROWS[0].id;
+  // The shipped model: `subscribe(listener)` is its only notification lane,
+  // and it hands the moved id and fraction to the listener.
+  const model = createOpacityModel({ ids: [id] });
+  const manager = fakeCatalog({ [id]: true });
+  const rows = createOceanCatalogRows({
+    getManager: () => manager,
+    getOpacity: () => model,
+  });
+  const seen = [];
+  const off = rows.subscribe(() => seen.push(rows.opacity(id)));
+  assert.equal(model.set(id, 0.25), true);
+  assert.equal(seen.at(-1), 0.25, 'a real model move repaints the row');
+  assert.equal(model.set(id, 0.25), false, 'an unchanged value writes nothing');
+  const settled = seen.length;
+  off();
+  model.set(id, 0.5);
+  assert.equal(seen.length, settled, 'the model is released with the block');
 });
