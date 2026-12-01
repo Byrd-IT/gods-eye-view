@@ -207,8 +207,25 @@ export function createPrivateFeedHub() {
       // Hiding is the mount's own non-destructive switch. A mount without one
       // refuses the toggle (the row reverts) rather than being torn down.
       if (typeof entry.handle?.setShow !== 'function') return false;
-      entry.shown = Boolean(on);
-      entry.handle.setShow(entry.shown);
+      const next = Boolean(on);
+      const previous = entry.shown;
+      entry.shown = next;
+      let applied;
+      try {
+        applied = entry.handle.setShow(next);
+      } catch {
+        // A renderer that throws refused the toggle: the published state must
+        // stay what the map still shows, never the requested one.
+        entry.shown = previous;
+        notify(entry);
+        return false;
+      }
+      // Only an explicit false is a refusal (legacy mounts return nothing).
+      if (applied === false) {
+        entry.shown = previous;
+        notify(entry);
+        return false;
+      }
       notify(entry);
       return true;
     },

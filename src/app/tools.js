@@ -25,6 +25,10 @@ import { createBoatsClient } from '../byrdit/boatHistory/client.js';
 import { createBoatsVoice } from '../byrdit/boatHistory/boatsVoice.js';
 import { initLoiterCandidates } from '../byrdit/loiterCandidates/init.js';
 import { privateFeedHubFor } from '../byrdit/basemap/fishingSection.js';
+import {
+  claimPrivateFeed,
+  publishClaimedFeed,
+} from '../byrdit/basemap/privateFeedClaims.js';
 import { createLocalGeoJsonLayer } from '../data/localGeojsonCore.js';
 import { findCamera } from '../render/rendererOf.js';
 import { createBuildingFootprintProvider } from '../byrdit/dronePlan/buildingFootprints.js';
@@ -293,41 +297,24 @@ export function createApplicationTools({
   // row, so its click-card facts (lat/lon, boats, nearest feature,
   // confidence, caveats) exist only for the two accounts the fetch above
   // actually succeeds for.
-  // A teardown guard registered synchronously, before the fetch starts:
-  // if the application tears down while the fetch (or the layer's own
-  // enable()) is still in flight, the layer this resolves to is destroyed
-  // immediately instead of being left running with no tools-phase cleanup.
-  let loiterCandidatesTornDown = false;
-  defer(() => {
-    loiterCandidatesTornDown = true;
-  });
-  initLoiterCandidates({
-    viewer,
-    services: localGeoJsonServices,
-    createLayer: createLocalGeoJsonLayer,
-  }).then((loiterCandidates) => {
-    // Publish THIS tools-phase mount to the shared feed hub: the Fishing
-    // block's AIS row appears only if this mount produced a layer, and its
-    // toggle drives this same handle (setShow), never a second mount.
-    const feedHub = privateFeedHubFor(window);
-    if (!loiterCandidates) {
-      feedHub.settle('loiter-candidates', null);
-      return;
-    }
-    if (loiterCandidatesTornDown) {
-      loiterCandidates.destroy();
-      feedHub.settle('loiter-candidates', null);
-      return;
-    }
-    window.__gevLoiterCandidates = loiterCandidates;
-    feedHub.settle('loiter-candidates', loiterCandidates);
-    defer(() => {
-      if (window.__gevLoiterCandidates === loiterCandidates) {
-        delete window.__gevLoiterCandidates;
-      }
-      feedHub.destroy('loiter-candidates');
-      loiterCandidates.destroy();
-    });
+  // Publish THIS tools-phase mount to the shared feed hub: the Fishing
+  // block's AIS row appears only if this mount produced a layer, and its
+  // toggle drives this same handle (setShow), never a second mount. The claim
+  // is taken before the fetch starts, so a phase torn down while the mount is
+  // still in flight publishes nothing (its layer is destroyed instead), a
+  // rejected mount leaves the row unavailable rather than an unhandled
+  // rejection, and an older phase's cleanup never clears a remounted phase's
+  // handle.
+  publishClaimedFeed({
+    claim: claimPrivateFeed(privateFeedHubFor(window), 'loiter-candidates'),
+    mount: initLoiterCandidates({
+      viewer,
+      services: localGeoJsonServices,
+      createLayer: createLocalGeoJsonLayer,
+    }),
+    win: window,
+    key: '__gevLoiterCandidates',
+    defer,
   });
 
   if (library !== false) {

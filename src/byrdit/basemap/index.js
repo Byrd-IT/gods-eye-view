@@ -38,6 +38,7 @@ import { createCoverageStore } from '../photoCoverage/store.js';
 import { attachSplatAreasPanel } from '../splatAreas/panel.js';
 import { attachFishingCandidatesLayer } from '../fishingCandidates/mount.js';
 import { privateFeedHubFor } from './fishingSection.js';
+import { claimPrivateFeed } from './privateFeedClaims.js';
 
 /**
  * Entry point used by src/app/scene.js (BASEMAP.md 4.3).
@@ -100,6 +101,7 @@ export async function openBasemap({
   fetchImpl = globalThis.fetch,
   notify = (message) => console.info('[Basemap]', message),
   createHealthMonitor = createBasemapHealthMonitor,
+  attachFishingCandidates = attachFishingCandidatesLayer,
 }) {
   const viewer = cesiumViewerFor(sceneViewer);
   if (!basemapFlagOn(doc)) return null;
@@ -305,21 +307,28 @@ export async function openBasemap({
       // The AIS loiter candidates are mounted by the tools phase
       // (src/app/tools.js) and published on the same hub; this file never
       // mounts, destroys or replaces that mount.
-      const fishingMount = attachFishingCandidatesLayer({
+      // One claim per attach on the shared row: a late answer from a mount
+      // this attach no longer owns must not publish (nor clear) anything.
+      const fishingClaim = claimPrivateFeed(
+        privateFeedHub,
+        'fishing-candidates',
+      );
+      const fishingMount = attachFishingCandidates({
         viewer,
         fetchImpl,
       }).then(
         (handle) => {
           // noLayer() (a login the server turned away) has no mountedAt: it is
           // a refusal, not a mount, and must not produce a row.
-          privateFeedHub.settle(
-            'fishing-candidates',
+          // The claim drops a mount that a detach or a newer attach already
+          // superseded, instead of reviving the row with a dead handle.
+          fishingClaim.settle(
             Number.isFinite(handle?.mountedAt) ? handle : null,
           );
           return handle;
         },
         () => {
-          privateFeedHub.settle('fishing-candidates', null);
+          fishingClaim.settle(null);
           return null;
         },
       );
@@ -409,7 +418,9 @@ export async function openBasemap({
           (layer) => layer?.destroy?.(),
           () => {},
         );
-        privateFeedHub.destroy('fishing-candidates');
+        // Clear the row only while this attach is still its newest claim: a
+        // remount that already settled keeps its own handle.
+        fishingClaim.release();
         coverageCard?.hide();
         splatCard?.hide();
         ranchCard?.hide();

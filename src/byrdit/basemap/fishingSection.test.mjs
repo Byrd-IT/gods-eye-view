@@ -505,6 +505,79 @@ test('a mount that cannot hide refuses the toggle; the row reverts', async () =>
   assert.equal(box.checked, true);
 });
 
+test('a renderer refusal is never published as a successful toggle', async () => {
+  // The mount says no (returns false): the hub must keep reporting what the
+  // map still shows, and the row must follow the hub, not the click.
+  const hub = createPrivateFeedHub();
+  const section = createFishingSection({
+    doc: fakeDoc(),
+    privateFeeds: subscribeTo(hub),
+  });
+  await section.ready;
+  const seen = [];
+  hub.subscribe('fishing-candidates', (status) => seen.push(status.shown));
+  const refuser = {
+    calls: [],
+    setShow(visible) {
+      refuser.calls.push(visible);
+      return false;
+    },
+  };
+  hub.settle('fishing-candidates', refuser);
+  const box = section.element.find(
+    (node) => node.attrs['data-private-toggle'] === 'fishing-candidates',
+  )[0];
+  assert.equal(box.checked, true);
+  box.checked = false;
+  box.dispatchEvent({ type: 'change' });
+  assert.equal(box.checked, true, 'the row shows the state the map kept');
+  assert.equal(hub.status('fishing-candidates').shown, true);
+  assert.equal(
+    hub.setEnabled('fishing-candidates', false),
+    false,
+    'a refusal is reported as a refusal, not as success',
+  );
+  assert.equal(hub.status('fishing-candidates').shown, true);
+  assert.deepEqual(refuser.calls, [true, false, false]);
+  assert.ok(
+    !seen.slice(1).includes(false),
+    'no listener ever saw the refused state published',
+  );
+
+  // The mount throws instead: same answer, and the throw never escapes.
+  const throwHub = createPrivateFeedHub();
+  const throwSection = createFishingSection({
+    doc: fakeDoc(),
+    privateFeeds: subscribeTo(throwHub),
+  });
+  await throwSection.ready;
+  let explode = false;
+  throwHub.settle('loiter-candidates', {
+    setShow() {
+      if (explode) throw new Error('renderer refused');
+      return true;
+    },
+  });
+  explode = true;
+  assert.equal(throwHub.setEnabled('loiter-candidates', false), false);
+  assert.equal(throwHub.status('loiter-candidates').shown, true);
+  const loiterBox = throwSection.element.find(
+    (node) => node.attrs['data-private-toggle'] === 'loiter-candidates',
+  )[0];
+  loiterBox.checked = false;
+  loiterBox.dispatchEvent({ type: 'change' });
+  assert.equal(loiterBox.checked, true, 'a throwing renderer reverts the row');
+  assert.equal(throwHub.status('loiter-candidates').shown, true);
+
+  // A legacy mount that returns nothing still counts as success.
+  const legacy = createPrivateFeedHub();
+  legacy.settle('fishing-candidates', { setShow() {} });
+  assert.equal(legacy.setEnabled('fishing-candidates', false), true);
+  assert.equal(legacy.status('fishing-candidates').shown, false);
+  assert.equal(legacy.setEnabled('fishing-candidates', true), true);
+  assert.equal(legacy.status('fishing-candidates').shown, true);
+});
+
 test('destroying the block unsubscribes the rows from the feed hub', async () => {
   const hub = createPrivateFeedHub();
   const section = createFishingSection({

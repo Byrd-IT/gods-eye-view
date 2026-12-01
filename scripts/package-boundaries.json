@@ -4690,6 +4690,7 @@
       "src/byrdit/basemap/config.js",
       "src/byrdit/basemap/credits.js",
       "src/byrdit/basemap/fishingSection.js",
+      "src/byrdit/basemap/privateFeedClaims.js",
       "src/byrdit/basemap/googleHandle.js",
       "src/byrdit/basemap/googleSession.js",
       "src/byrdit/basemap/health.js",
