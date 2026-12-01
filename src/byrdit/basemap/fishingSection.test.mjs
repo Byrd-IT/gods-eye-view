@@ -6,6 +6,8 @@ import {
   createFishingSection,
   createPrivateFeedHub,
   createDataRowBridge,
+  createLayerStateAdapter,
+  createOceanCatalogRows,
   fishingOverlayIds,
   openDataLayers,
 } from './fishingSection.js';
@@ -635,4 +637,307 @@ test('a DATA LAYERS link opens the original panel and pre-fills its own search',
   assert.equal(bridge.setEnabled('byrdit-ocean-missing', true), false);
   assert.equal(bridge.opacity('byrdit-ocean-missing'), null);
   assert.equal(bridge.setOpacity('byrdit-ocean-missing', 0.5), false);
+});
+
+// ---- Moved runtime chart rows: one control per layer in the card ----------
+
+/** A Map layers overlay row, as the panel paints it. */
+function overlayRow(id, { enabled = false, opacity = 100 } = {}) {
+  const row = new Node('div');
+  row.setAttribute('class', 'gev-ov-row');
+  row.setAttribute('data-overlay', id);
+  const box = new Node('input');
+  box.setAttribute('type', 'checkbox');
+  box.checked = enabled;
+  const range = new Node('input');
+  range.setAttribute('type', 'range');
+  range.setAttribute('min', '0');
+  range.setAttribute('max', '100');
+  range.value = String(opacity);
+  row.append(box, range);
+  return row;
+}
+
+test('a runtime chart row is moved in, never duplicated', () => {
+  const home = new Node('section');
+  const lake = overlayRow('lake-depth', { enabled: true, opacity: 40 });
+  const bay = overlayRow('gc-bay-depth', { enabled: false, opacity: 100 });
+  home.append(lake, bay);
+  const offered = [
+    { id: 'lake-depth', label: 'TWDB lake depth', enabled: true, opacity: 0.4, element: lake },
+    { id: 'gc-bay-depth', label: 'Bay depth (GC)', enabled: false, opacity: 1, element: bay },
+  ];
+  const section = createFishingSection({
+    doc: fakeDoc(),
+    autoLoad: false,
+    overlays: { rows: () => offered, setEnabled: () => {}, setOpacity: () => {} },
+  });
+  // The panel's own row objects are in the block, once each...
+  const moved = section.element.find(
+    (node) => node.attrs['data-fishing-chart'] === 'true',
+  );
+  assert.deepEqual(moved, [lake, bay], 'panel rows, in panel order');
+  // ...and no second checkbox was built for either overlay.
+  const boxes = section.element.find(
+    (node) =>
+      node.attrs.type === 'checkbox' &&
+      (node.attrs['data-overlay-toggle'] !== undefined || node === lake.children[0] || node === bay.children[0]),
+  );
+  assert.equal(boxes.length, 2, 'one toggle per chart, the panel\'s own');
+  assert.equal(
+    section.element.find((node) => node.attrs['data-overlay-row'] !== undefined)
+      .length,
+    0,
+    'no synthesized duplicate row',
+  );
+  // The moved rows show live state, in the panel's own order.
+  assert.equal(lake.children[0].checked, true);
+  assert.equal(lake.children[1].value, '40');
+});
+
+test('a rebuilt or destroyed block hands the borrowed rows back', () => {
+  const home = new Node('section');
+  const lake = overlayRow('lake-depth', { enabled: true, opacity: 40 });
+  home.append(lake);
+  const offered = [
+    { id: 'lake-depth', label: 'TWDB lake depth', enabled: true, opacity: 0.4, element: lake },
+  ];
+  const section = createFishingSection({
+    doc: fakeDoc(),
+    autoLoad: false,
+    overlays: { rows: () => offered, setEnabled: () => {}, setOpacity: () => {} },
+  });
+  section.update({ overlays: [] });
+  assert.ok(home.children.includes(lake), 'back in the panel when no longer offered');
+  section.destroy();
+  assert.ok(home.children.includes(lake), 'never deleted with the section');
+});
+
+test('catalog controls drive the data manager, not the painted DOM', () => {
+  const calls = [];
+  const layerRows = createLayerStateAdapter({
+    rows: () => [{ id: OCEAN_ROWS[0].id, enabled: false, opacity: 0.8 }],
+    setEnabled: (id, on) => calls.push(['enable', id, on]),
+    setOpacity: (id, value) => calls.push(['opacity', id, value]),
+  });
+  // No DATA LAYERS row is painted anywhere in this document.
+  const section = createFishingSection({
+    doc: fakeDoc(),
+    autoLoad: false,
+    layerRows,
+  });
+  const box = section.element.find(
+    (node) => node.attrs['data-layer-toggle'] === OCEAN_ROWS[0].id,
+  )[0];
+  box.checked = true;
+  box.dispatchEvent({ type: 'change' });
+  assert.deepEqual(calls, [['enable', OCEAN_ROWS[0].id, true]]);
+  assert.equal(box.checked, true, 'no revert: the manager accepted it');
+  section.update();
+  assert.equal(box.checked, false, 'the manager state is what the row shows');
+});
+
+test('no opacity slider where the catalog has no opacity control', () => {
+  const section = createFishingSection({
+    doc: fakeDoc(),
+    autoLoad: false,
+    layerRows: createLayerStateAdapter({
+      rows: () => [{ id: OCEAN_ROWS[0].id, enabled: true }],
+      setEnabled: () => {},
+    }),
+  });
+  const slider = section.element.find(
+    (node) => node.attrs['data-layer-opacity'] === OCEAN_ROWS[0].id,
+  )[0];
+  assert.equal(slider.hidden, true);
+});
+
+test('the block renders its groups in the approved order', () => {
+  const section = createFishingSection({
+    doc: fakeDoc(),
+    autoLoad: false,
+    overlays: { rows: () => [], setEnabled: () => {}, setOpacity: () => {} },
+  });
+  const subheads = section.element.find(
+    (node) => node.attrs.class === 'gev-fishing-subhead',
+  );
+  assert.deepEqual(
+    subheads.map((node) => node.textContent),
+    ['Ocean layers', 'Sea-floor charts', 'Possible structures'],
+  );
+  const boat = section.element.find(
+    (node) => node.attrs['data-open-panel'] === 'boat-history-panel',
+  )[0];
+  const order = section.element.find((node) => true);
+  assert.ok(
+    order.indexOf(boat) > order.indexOf(subheads[subheads.length - 1]),
+    'Boat history is the block\'s last group, after every subhead',
+  );
+});
+// ---- Ocean rows over the application layer catalog ------------------------
+
+/** A layer-state manager with the contract the app's data manager has. */
+function fakeCatalog(entries = {}) {
+  const layers = new Map(
+    Object.entries(entries).map(([id, on]) => [id, Boolean(on)]),
+  );
+  const calls = [];
+  return {
+    layers,
+    calls,
+    isEnabled: (id) => layers.get(id) === true,
+    setEnabled(id, on, opts = {}) {
+      calls.push([id, Boolean(on), opts.origin ?? null]);
+      layers.set(id, Boolean(on));
+    },
+  };
+}
+
+/** A per-layer opacity model with the contract opacityModel.js has. */
+function fakeOpacity(entries = {}) {
+  const values = new Map(Object.entries(entries));
+  const writes = [];
+  return {
+    values,
+    writes,
+    has: (id) => values.has(id),
+    get: (id) => (values.has(id) ? values.get(id) : 1),
+    set(id, value) {
+      writes.push([id, value]);
+      values.set(id, value);
+    },
+  };
+}
+
+test('the ocean adapter reads and writes the catalog, and only its own ids', () => {
+  const id = OCEAN_ROWS[0].id;
+  const manager = fakeCatalog({ [id]: false });
+  const model = fakeOpacity({ [id]: 1 });
+  const rows = createOceanCatalogRows({
+    getManager: () => manager,
+    getOpacity: () => model,
+  });
+  assert.equal(rows.supportsOpacity, true);
+  assert.equal(rows.isEnabled(id), false, 'the manager is the state');
+  assert.equal(rows.setEnabled(id, true), true);
+  assert.deepEqual(manager.calls, [[id, true, 'user']], 'the user-intent lane');
+  assert.equal(rows.isEnabled(id), true);
+  assert.equal(rows.opacity(id), 1);
+  assert.equal(rows.setOpacity(id, 0.4), true);
+  assert.deepEqual(model.writes.at(-1), [id, 0.4]);
+  assert.equal(rows.opacity(id), 0.4);
+  // The model clamps to a fraction: a slider can never dim past its range.
+  rows.setOpacity(id, 1.7);
+  assert.equal(model.writes.at(-1)[1], 1);
+  rows.setOpacity(id, -3);
+  assert.equal(model.writes.at(-1)[1], 0);
+  rows.setOpacity(id, 'nope');
+  assert.equal(model.writes.length, 3, 'a non-number writes nothing');
+
+  // A layer the catalog does not register has no row state and no write.
+  const before = manager.calls.length;
+  assert.equal(rows.isEnabled('byrdit-ocean-missing'), null);
+  assert.equal(rows.setEnabled('byrdit-ocean-missing', true), false);
+  assert.equal(rows.opacity('byrdit-ocean-missing'), null);
+  assert.equal(rows.setOpacity('byrdit-ocean-missing', 0.5), false);
+  assert.equal(manager.calls.length, before, 'nothing outside the catalog moves');
+  assert.equal(model.writes.length, 3);
+});
+
+test('a catalog that arrives late is followed on the next paint', () => {
+  const doc = fakeDoc();
+  let published = null;
+  const rows = createOceanCatalogRows({
+    getManager: () => published?.dataManager ?? null,
+    getOpacity: () => published?.opacity ?? null,
+    fallback: createDataRowBridge(doc),
+  });
+  // No catalog yet: the fallback has no painted row either, so rows are blank.
+  assert.equal(rows.isEnabled(OCEAN_ROWS[0].id), null);
+  assert.equal(rows.opacity(OCEAN_ROWS[0].id), null);
+  const section = createFishingSection({ doc, autoLoad: false, layerRows: rows });
+  const id = OCEAN_ROWS[0].id;
+  const box = section.element.find(
+    (node) => node.attrs['data-layer-toggle'] === id,
+  )[0];
+  const slider = section.element.find(
+    (node) => node.attrs['data-layer-opacity'] === id,
+  )[0];
+  assert.equal(box.checked, false);
+  assert.equal(slider.hidden, true, 'no slider before a model owns the layer');
+
+  // The app's data phase runs now and publishes the real owners.
+  const manager = fakeCatalog({ [id]: true });
+  const model = fakeOpacity({ [id]: 0.5 });
+  published = { dataManager: manager, opacity: model };
+  section.update();
+  assert.equal(box.checked, true, 'the manager state is what the row shows');
+  assert.equal(slider.hidden, false);
+  assert.equal(slider.value, '50');
+  // ...and the row now writes through that catalog.
+  box.checked = false;
+  box.dispatchEvent({ type: 'change' });
+  assert.deepEqual(manager.calls, [[id, false, 'user']]);
+  assert.equal(section.element.find(() => true).includes(box), true);
+
+  // Without either owner there is no opacity control to offer.
+  const bare = createOceanCatalogRows({ getManager: () => manager });
+  assert.equal(bare.supportsOpacity, false);
+});
+
+test('the Map layers Fishing block drives the catalog that arrives after mount', () => {
+  const doc = fakeDoc();
+  doc.defaultView = {}; // the scene phase: the data phase has not run yet
+  const body = new Node('div');
+  const card = { body, show() {}, hide() {}, isOpen: () => true };
+  const panelEl = new Node('div');
+  const options = {
+    doc,
+    state: { layers: [] },
+    onEnabled() {},
+    onOpacity() {},
+    fishing: { autoLoad: false },
+  };
+  const deps = {
+    ensureCard: () => card,
+    create: (opts) => {
+      opts.container.append(panelEl);
+      return {
+        element: panelEl,
+        update() {},
+        setVisible() {},
+        destroy() {
+          panelEl.remove();
+        },
+      };
+    },
+  };
+  const panel = createOverlaysMenuPanel(options, deps);
+  const section = body.find((node) => node.attrs.id === FISHING_SECTION_ID)[0];
+  const id = OCEAN_ROWS[0].id;
+  const box = section.find((node) => node.attrs['data-layer-toggle'] === id)[0];
+  const slider = section.find((node) => node.attrs['data-layer-opacity'] === id)[0];
+  assert.equal(box.checked, false, 'nothing to drive at mount');
+
+  // The app publishes its catalog AFTER this block is already in the card.
+  const manager = fakeCatalog({ [id]: false });
+  const model = fakeOpacity({ [id]: 1 });
+  doc.defaultView.__gevLayerCatalog = { dataManager: manager, opacity: model };
+  panel.update({ layers: [] });
+
+  box.checked = true;
+  box.dispatchEvent({ type: 'change' });
+  assert.deepEqual(manager.calls, [[id, true, 'user']]);
+  assert.equal(box.checked, true, 'no revert once the catalog answers');
+  slider.value = '40';
+  slider.dispatchEvent({ type: 'input' });
+  assert.deepEqual(model.writes.at(-1), [id, 0.4]);
+  assert.equal(slider.hidden, false);
+
+  // The catalog stays the single owner: its state repaints the row.
+  manager.setEnabled(id, false);
+  panel.update({ layers: [] });
+  assert.equal(box.checked, false);
+  panel.destroy();
+  assert.equal(body.find((node) => node.attrs.id === FISHING_SECTION_ID).length, 0);
 });

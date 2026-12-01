@@ -65,7 +65,18 @@ export function createApplicationData({
   // Byrd-IT fork: per-layer opacity sliders (default 100 %, additive).
   const layerOpacity = createLayerOpacity({ viewer, dataManager });
   styleManager.setLayerOpacityModel?.(layerOpacity.model);
+  // Byrd-IT fork: publish the layer catalog the basemap panels read — the data
+  // manager (owner of enable state) and the per-layer opacity model (owner of
+  // the Data Layers sliders). The Map layers Fishing block mounts BEFORE this
+  // data phase runs, so it resolves this handle on every read instead of
+  // capturing it once; publishing here, after every registration is sealed, is
+  // what makes the catalog arrive late but complete. Cleanup deletes the handle
+  // only while it is still this one, so a replacement is never clobbered.
+  const publishedCatalog = { dataManager, opacity: layerOpacity.model };
+  if (typeof window !== 'undefined') window.__gevLayerCatalog = publishedCatalog;
   defer(() => {
+    if (typeof window !== 'undefined' && window.__gevLayerCatalog === publishedCatalog)
+      delete window.__gevLayerCatalog;
     styleManager.setLayerOpacityModel?.(null);
     layerOpacity.destroy();
   });

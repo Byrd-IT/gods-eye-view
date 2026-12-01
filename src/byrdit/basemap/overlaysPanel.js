@@ -1,8 +1,9 @@
 import { t } from '../../i18n/index.js';
 import { ensureMapLayersCard } from './mapLayersCard.js';
 import {
-  FISHING_SECTION_ID,
   createFishingSection,
+  createOceanCatalogRows,
+  createDataRowBridge,
   fishingOverlayIds,
 } from './fishingSection.js';
 import { syncChipGroup } from '../../ui/chipGroup.js';
@@ -188,6 +189,9 @@ export function createOverlaysPanel({
   }
 
   const rows = new Map();
+  /** True when the Fishing block moved this row into its own list. */
+  const isBorrowed = (r) =>
+    r?.row?.getAttribute?.('data-fishing-chart') === 'true';
   const rowGroup = new Map(); // layer id -> group id
   for (const layer of state.layers) {
     const groupId = groupOfOverlay(layer.id).id;
@@ -303,8 +307,14 @@ export function createOverlaysPanel({
       let matches = 0;
       let on = 0; // enabled layers in the group
       let onShown = 0; // enabled layers among the rows the search shows
+      let total = 0; // rows this group still owns (borrowed ones are elsewhere)
       for (const [id, r] of rows) {
         if (rowGroup.get(id) !== groupId) continue;
+        // Rows the Fishing block borrowed are drawn there, in its own list:
+        // they must not be hidden by this panel's search, counted twice, or
+        // leave this group looking populated when it is empty.
+        if (isBorrowed(r)) continue;
+        total += 1;
         const hit = overlayMatches(r.layer, entry.title, query);
         r.row.hidden = !hit;
         if (hit) matches += 1;
@@ -312,7 +322,7 @@ export function createOverlaysPanel({
         if (r.on && hit) onShown += 1;
       }
       shown += matches;
-      entry.section.hidden = entry.rows === 0 || matches === 0;
+      entry.section.hidden = total === 0 || matches === 0;
       const expanded = searching ? matches > 0 : entry.open;
       entry.body.hidden = !expanded;
       entry.head.setAttribute('aria-expanded', String(expanded));
@@ -324,8 +334,8 @@ export function createOverlaysPanel({
           ? `${onShown}/${matches}`
           : `${matches}`
         : on
-          ? `${on}/${entry.rows}`
-          : `${entry.rows}`;
+          ? `${on}/${total}`
+          : `${total}`;
     }
     empty.hidden = shown > 0 || !rows.size;
   }
@@ -458,6 +468,8 @@ export function createOverlaysPanel({
       });
       applyView();
     },
+    /** The row element this panel painted for a layer (null when absent). */
+    rowElement: (id) => rows.get(id)?.row ?? null,
     setVisible(visible) {
       panel.hidden = !visible; // .gev-ov-panel[hidden] in map-layers.css
     },
@@ -504,13 +516,39 @@ export function createOverlaysMenuPanel(
         label: layer.name,
         enabled: Boolean(layer.enabled),
         opacity: layer.opacity ?? 1,
+        // The panel's OWN row, moved into the Fishing list: one control per
+        // layer in this card, and it keeps every control the row ships with.
+        element: panel.rowElement?.(layer.id) ?? null,
       }));
+  // Ocean rows are driven by the APPLICATION layer catalog — the data
+  // manager that owns enable state plus the per-layer opacity model that
+  // owns the Data Layers sliders — never by `current.layers`. That is this
+  // panel's OVERLAY list (imagery and vector charts from
+  // /basemap/config.json), which carries no ocean id at all: an adapter built
+  // on it answered "no such row" for every ocean toggle, so each control
+  // reverted. The catalog is published by the app's data phase, which runs
+  // AFTER this panel mounts, so it is resolved on every read; a page without
+  // it (headless doc, embed) answers from the painted Data Layers rows.
+  const catalogHandle = () =>
+    doc?.defaultView?.__gevLayerCatalog ??
+    globalThis.window?.__gevLayerCatalog ??
+    null;
+  const getDataManager =
+    options.getDataManager ?? (() => catalogHandle()?.dataManager ?? null);
+  const getLayerOpacity =
+    options.getLayerOpacity ?? (() => catalogHandle()?.opacity ?? null);
+  const layerRows = createOceanCatalogRows({
+    getManager: getDataManager,
+    getOpacity: getLayerOpacity,
+    fallback: createDataRowBridge(doc),
+  });
   // Only a document that can build elements can host the block; a headless
   // doc still gets the Map layers panel exactly as before.
   const fishing =
     typeof doc?.createElement === 'function'
       ? createFishingSection({
           doc,
+          layerRows,
           overlays: {
             rows: overlayRows,
             setEnabled: (id, on) => options.onEnabled?.(id, on),
@@ -519,10 +557,11 @@ export function createOverlaysMenuPanel(
           ...(options.fishing ?? {}),
         })
       : null;
-  const previous =
-    card.body?.querySelector?.(`#${FISHING_SECTION_ID}`) ??
-    doc.getElementById?.(FISHING_SECTION_ID);
-  previous?.remove?.();
+  // Dispose the previous block the supported way: destroy() hands its borrowed
+  // rows back to this panel, a bare remove() would delete them with it.
+  const previous = card.__gevFishingSection ?? null;
+  previous?.destroy?.();
+  card.__gevFishingSection = fishing;
   if (fishing && card.body?.prepend) card.body.prepend(fishing.element);
   let claimed = false;
   const release = () => {

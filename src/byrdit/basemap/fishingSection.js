@@ -6,10 +6,12 @@
  * - Ocean layers: all ten charted ocean layers the Data Layers "Ocean" group
  *   already owns (src/byrdit/ocean/oceanLayers.js). Each row is an ACTUAL
  *   toggle plus the layer's own opacity, legend colour/icon and a link that
- *   opens the original Data Layers row with that layer searched. The toggle
- *   drives the existing Data Layers row (the one owner of the layer, its
- *   request tokens and its legend) through `layerRows`; nothing is mounted,
- *   fetched or registered twice here.
+ *   opens the original Data Layers row with that layer searched. The controls
+ *   drive the application layer catalog that OWNS the layers (the data
+ *   manager's enable state and the per-layer opacity model, the same owners
+ *   the Data Layers rows and the share codec read) through `layerRows`;
+ *   nothing is mounted, fetched or registered twice here. The painted Data
+ *   Layers row is only the fallback when no catalog is reachable.
  * - Sea-floor charts: the runtime depth-contour overlay rows that actually
  *   exist in the Map layers stack and apply to fishing (`lake-depth`,
  *   `gc-bay-depth`, the per-region depth sets), with the same toggle and
@@ -206,11 +208,148 @@ function el(doc, tag, { cls, text, attrs, parent } = {}) {
 }
 
 /**
+ * Adapter over the data manager that OWNS the catalog rows: enable state and
+ * opacity come from the catalog's own live state, not from whether a row
+ * happens to be painted in DATA LAYERS. The DOM bridge below cannot answer
+ * once that panel is unmounted (collapsed rail card never built, phone sheet
+ * closed) or when the layer finder filters the row out, so every control built
+ * on it silently reverted. Opacity is only offered when the manager exposes a
+ * setter; a catalog with no opacity control reports null and draws no slider.
+ *
+ * @param {{
+ *   rows: () => Array<{id: string, enabled?: boolean, opacity?: number}>,
+ *   setEnabled?: (id: string, on: boolean) => boolean|void,
+ *   setOpacity?: ((id: string, fraction: number) => boolean|void)|null,
+ * }} manager
+ */
+export function createLayerStateAdapter(manager) {
+  const rowFor = (id) => (manager?.rows?.() ?? []).find((row) => row?.id === id);
+  const hasOpacity = typeof manager?.setOpacity === 'function';
+  return {
+    /** The catalog's live opacity support decides whether a slider is drawn. */
+    supportsOpacity: hasOpacity,
+    isEnabled(id) {
+      const enabled = rowFor(id)?.enabled;
+      return typeof enabled === 'boolean' ? enabled : null;
+    },
+    setEnabled(id, on) {
+      if (!rowFor(id) || typeof manager?.setEnabled !== 'function') return false;
+      manager.setEnabled(id, Boolean(on));
+      return true;
+    },
+    opacity(id) {
+      if (!hasOpacity) return null;
+      const value = Number(rowFor(id)?.opacity ?? 1);
+      return Number.isFinite(value) ? value : null;
+    },
+    setOpacity(id, fraction) {
+      if (!hasOpacity || !rowFor(id)) return false;
+      const next = Number(fraction);
+      if (!Number.isFinite(next)) return false;
+      manager.setOpacity(id, Math.min(Math.max(next, 0), 1));
+      return true;
+    },
+  };
+}
+
+/**
+ * The ocean rows' real owner: the application's layer catalog (the data
+ * manager LayerPanel reads) plus the per-layer opacity model that owns the
+ * Data Layers sliders. The Map layers panel's own `state.layers` is the
+ * OVERLAY list (imagery and vector charts from /basemap/config.json) and
+ * carries none of the ocean ids, so an adapter built on it answered "no such
+ * row" for every ocean toggle and each control reverted. The catalog is
+ * created AFTER the basemap mounts (the app's data phase runs later than the
+ * scene phase), so it is resolved on every read, never captured once.
+ *
+ * Only the ten ocean ids are answered for: a row here can never enable or dim
+ * another layer. A layer the catalog does not register has no row state
+ * (null), and a toggle for one is refused, so nothing else in the app moves.
+ *
+ * @param {{
+ *   getManager?: () => object|null,
+ *   getOpacity?: () => {get: Function, set: Function, has?: Function}|null,
+ *   fallback?: object|null,
+ * }} [options]
+ */
+export function createOceanCatalogRows({
+  getManager = () => null,
+  getOpacity = () => null,
+  fallback = null,
+} = {}) {
+  /** The registered catalog, or null while the data phase has not run. */
+  const catalog = () => {
+    const next = getManager();
+    if (!next || typeof next.isEnabled !== 'function') return null;
+    return typeof next.setEnabled === 'function' ? next : null;
+  };
+  const registered = (manager, id) =>
+    typeof manager?.layers?.has === 'function'
+      ? manager.layers.has(id) === true
+      : true;
+  const opacityModel = () => {
+    const next = getOpacity();
+    return next &&
+      typeof next.get === 'function' &&
+      typeof next.set === 'function'
+      ? next
+      : null;
+  };
+  return {
+    /** Opacity is offered only while a model controls the rows. */
+    get supportsOpacity() {
+      if (opacityModel()) return true;
+      return Boolean(fallback) && fallback.supportsOpacity !== false;
+    },
+    isEnabled(id) {
+      const manager = catalog();
+      if (manager) {
+        return registered(manager, id) ? manager.isEnabled(id) === true : null;
+      }
+      return fallback?.isEnabled?.(id) ?? null;
+    },
+    setEnabled(id, on) {
+      const manager = catalog();
+      if (manager) {
+        if (!registered(manager, id)) return false;
+        // The catalog's own user-intent lane: share codes, restoration and
+        // every other row read the state this writes.
+        manager.setEnabled(id, Boolean(on), { origin: 'user' });
+        return true;
+      }
+      return fallback?.setEnabled?.(id, on) ?? false;
+    },
+    opacity(id) {
+      const model = opacityModel();
+      if (model) {
+        if (typeof model.has === 'function' && !model.has(id)) return null;
+        const value = Number(model.get(id));
+        return Number.isFinite(value) ? value : null;
+      }
+      return fallback?.opacity?.(id) ?? null;
+    },
+    setOpacity(id, fraction) {
+      const model = opacityModel();
+      const next = Number(fraction);
+      if (!Number.isFinite(next)) return false;
+      if (model) {
+        if (typeof model.has === 'function' && !model.has(id)) return false;
+        model.set(id, Math.min(Math.max(next, 0), 1));
+        return true;
+      }
+      return fallback?.setOpacity?.(id, fraction) ?? false;
+    },
+  };
+}
+
+/**
  * A row's own controls in the Data Layers panel, reached by its layer id.
+ * Only a fallback: it can only answer while the panel is mounted AND the row is
+ * not filtered out, so callers that have the data manager pass
+ * `createLayerStateAdapter` instead.
  * `LayerRows.vue` paints each row as `.data-toggle-row[data-layer-id=…]` with a
  * `.data-toggle-btn` and, when the layer has one, an `OpacityHost` range
- * (0…100 %). The panel stays the single owner of enable state, opacity and
- * legend; this bridge only presses the controls it already paints.
+ * (0…100 %).
  * @param {Document} doc
  */
 export function createDataRowBridge(doc) {
@@ -382,11 +521,18 @@ function oceanRow(doc, list, spec, { layerRows, onOpenDataLayers }) {
     cls: 'gev-fishing-opacity',
     parent: row,
   });
-  opacity.addEventListener('input', () => {
-    const value = Number(opacity.value);
-    out.textContent = `${Math.round(value)}%`;
-    layerRows.setOpacity(spec.id, value / 100);
-  });
+  // A catalog without an opacity control gets no slider here either: an input
+  // that cannot reach the layer is worse than no input.
+  if (layerRows?.supportsOpacity === false) {
+    opacity.hidden = true;
+    out.hidden = true;
+  } else {
+    opacity.addEventListener('input', () => {
+      const value = Number(opacity.value);
+      out.textContent = `${Math.round(value)}%`;
+      layerRows.setOpacity(spec.id, value / 100);
+    });
+  }
   const open = el(doc, 'button', {
     cls: 'gev-fishing-link',
     text: t('Data Layers'),
@@ -502,23 +648,67 @@ export function createFishingSection({
     text: t('Sea-floor charts'),
     parent: charts,
   });
-  const chartList = el(doc, 'ul', {
-    cls: 'gev-fishing-list',
+  const chartList = el(doc, 'div', {
+    cls: 'gev-fishing-list gev-fishing-chart-rows',
     parent: charts,
-    attrs: { 'aria-label': t('Sea-floor charts') },
+    attrs: { role: 'list', 'aria-label': t('Sea-floor charts') },
   });
-  /** overlay id -> {row, box, range} */
+  /** overlay id -> {row, box, range, moved} */
   const chartRows = new Map();
+  /** Rows borrowed from the panel, with the parent they came from. */
+  const borrowed = new Map();
+
+  /** Give every borrowed row back where it came from (panel rebuild/destroy). */
+  const restoreBorrowed = () => {
+    for (const [element, home] of borrowed) {
+      try {
+        home?.append?.(element);
+      } catch {
+        // A removed home means the panel is gone too: nothing to restore.
+      }
+    }
+    borrowed.clear();
+  };
 
   const renderCharts = (nextRows) => {
+    // The runtime chart rows are the Map layers panel's OWN rows, moved here in
+    // panel order. Building a second checkbox/slider per overlay put two
+    // controls for one layer inside one card, and the duplicate went stale the
+    // moment the panel's own row changed. Only a row the panel cannot hand over
+    // (headless test doc, or an overlay with no element) is drawn here.
+    // Hand the previous batch back before clearing: the section is removed as a
+    // whole when the panel rebuilds, and a borrowed row would go with it.
+    restoreBorrowed();
     chartList.replaceChildren?.();
     if (!chartList.replaceChildren) chartList.children.length = 0;
     chartRows.clear();
     for (const overlay of nextRows) {
-      const row = el(doc, 'li', {
+      if (overlay.element) {
+        borrowed.set(
+          overlay.element,
+          overlay.element.parentNode ?? overlay.element.parent ?? null,
+        );
+        overlay.element.setAttribute?.('data-fishing-chart', 'true');
+        chartList.append?.(overlay.element);
+        const box = overlay.element.querySelector?.(
+          'input[type="checkbox"]',
+        );
+        const range = overlay.element.querySelector?.('input[type="range"]');
+        if (box) box.checked = Boolean(overlay.enabled);
+        if (range)
+          range.value = String(Math.round(Number(overlay.opacity ?? 1) * 100));
+        chartRows.set(overlay.id, {
+          row: overlay.element,
+          box,
+          range,
+          moved: true,
+        });
+        continue;
+      }
+      const row = el(doc, 'div', {
         cls: 'gev-fishing-row',
         parent: chartList,
-        attrs: { 'data-overlay-row': overlay.id },
+        attrs: { 'data-overlay-row': overlay.id, role: 'listitem' },
       });
       const label = el(doc, 'label', {
         cls: 'gev-fishing-toggle',
@@ -698,6 +888,14 @@ export function createFishingSection({
       const enabled = rows.isEnabled(spec.id);
       if (enabled != null) box.checked = enabled;
       const value = rows.opacity(spec.id);
+      // The catalog can arrive after the block was built (the app's data
+      // phase runs later than the scene phase), so the slider follows the
+      // layer's LIVE opacity support: shown once a model controls it, hidden
+      // while none does. An input that cannot reach the layer is worse than
+      // no input.
+      const canDim = rows.supportsOpacity !== false && value != null;
+      opacity.hidden = !canDim;
+      out.hidden = !canDim;
       if (value != null) {
         opacity.value = String(Math.round(value * 100));
         out.textContent = `${Math.round(value * 100)}%`;
@@ -709,11 +907,17 @@ export function createFishingSection({
     for (const overlay of nextRows) {
       const entry = chartRows.get(overlay.id);
       if (!entry) continue;
-      entry.box.checked = Boolean(overlay.enabled);
+      if (entry.box) entry.box.checked = Boolean(overlay.enabled);
+      // A borrowed row keeps its own slider; only the value is synced.
       const pct = Math.round(Number(overlay.opacity ?? 0) * 100);
-      entry.range.value = String(pct);
+      if (entry.range) entry.range.value = String(pct);
     }
   };
+
+  // The row's live state is the catalog's, so read it once at build: a
+  // manager that already exists (a remount, or a page that restored state)
+  // has to show its own toggles and opacities, not an empty row.
+  update();
 
   return {
     element: section,
@@ -723,6 +927,8 @@ export function createFishingSection({
       if (destroyed) return;
       destroyed = true;
       for (const unsubscribe of privateUnsubs.splice(0)) unsubscribe?.();
+      // Never take the panel's own rows down with this section.
+      restoreBorrowed();
       section.remove?.();
     },
   };
