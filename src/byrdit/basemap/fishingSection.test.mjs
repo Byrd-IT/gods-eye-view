@@ -1039,6 +1039,52 @@ test('a rebuilt or destroyed block hands the borrowed rows back', () => {
   assert.ok(home.children.includes(lake), 'never deleted with the section');
 });
 
+test('a chart row with no opacity paints full, on build and on every update', () => {
+  // The runtime can offer a chart with no opacity of its own; that is 100%,
+  // never 0%: the previous update path painted a missing value as invisible.
+  const offered = [
+    { id: 'lake-depth', label: 'TWDB lake depth', enabled: true },
+  ];
+  const section = createFishingSection({
+    doc: fakeDoc(),
+    autoLoad: false,
+    overlays: {
+      rows: () => offered,
+      setEnabled: () => {},
+      setOpacity: () => {},
+    },
+  });
+  const range = section.element.find(
+    (node) => node.attrs['data-overlay-opacity'] === 'lake-depth',
+  )[0];
+  assert.equal(range.value, '100', 'a missing opacity is full, not invisible');
+  section.update();
+  assert.equal(range.value, '100', 'the update path uses the same default');
+});
+
+test('an async catalog refusal reverts the ocean row to live state', async () => {
+  const enabled = { [OCEAN_ROWS[0].id]: false };
+  const manager = {
+    layers: { has: (id) => id in enabled },
+    isEnabled: (id) => enabled[id] === true,
+    // The real catalog answers later, and a refused enable rejects.
+    setEnabled: () => Promise.reject(new Error('layer refused')),
+  };
+  const section = createFishingSection({
+    doc: fakeDoc(),
+    autoLoad: false,
+    layerRows: createOceanCatalogRows({ getManager: () => manager }),
+  });
+  const box = section.element.find(
+    (node) => node.attrs['data-layer-toggle'] === OCEAN_ROWS[0].id,
+  )[0];
+  box.checked = true;
+  box.dispatchEvent({ type: 'change' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(box.checked, false, 'a refused enable never stays painted');
+  assert.equal(section.element.children.length > 0, true, 'the block survives');
+});
+
 test('catalog controls drive the data manager, not the painted DOM', () => {
   const calls = [];
   const layerRows = createLayerStateAdapter({

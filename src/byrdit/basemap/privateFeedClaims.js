@@ -110,8 +110,13 @@ export function publishClaimedFeed({ claim, mount, win, key, defer }) {
         claim.release();
         return;
       }
+      // Publish only what the hub actually took: a refused settle has already
+      // destroyed this layer, and a global pointing at it would outlive it.
+      if (claim.settle(handle) !== true) {
+        if (win[key] === handle) delete win[key];
+        return;
+      }
       win[key] = handle;
-      claim.settle(handle);
       register(() => {
         if (win[key] === handle) delete win[key];
         // Our own layer goes either way; the row only when it is still ours.

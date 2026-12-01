@@ -198,14 +198,17 @@ export function createPrivateFeedHub() {
     settle(id, handle) {
       const entry = entryFor(id);
       const next = handle && typeof handle === 'object' ? handle : null;
-      if (entry.settled && entry.handle) {
-        // A second mount is never ours to keep: the original stays authoritative.
+      const previous = entry.settled ? entry.handle : null;
+      if (previous && previous !== next) {
+        // A newer mount owns this row now (a remount that started before the
+        // previous phase released). The old handle is not ours to keep, and
+        // refusing the new one would leave the row bound to a dead layer, so
+        // let the old layer go and install the mount that is live.
         try {
-          next?.destroy?.();
+          previous.destroy?.();
         } catch {
-          // Nothing to clean further.
+          // A handle that cannot destroy has nothing left to clear.
         }
-        return false;
       }
       entry.settled = true;
       entry.handle = next;
@@ -436,13 +439,38 @@ export function createOceanCatalogRows({
       }
       return fallback?.isEnabled?.(id) ?? null;
     },
-    setEnabled(id, on) {
+    /**
+     * `revert` runs when the catalog answers LATER with a refusal: an async
+     * enable that throws or rejects left the layer off, so the row must be
+     * repainted from live state rather than keep the requested switch.
+     */
+    setEnabled(id, on, revert) {
       const manager = catalog();
       if (manager) {
         if (!registered(manager, id)) return false;
         // The catalog's own user-intent lane: share codes, restoration and
         // every other row read the state this writes.
-        manager.setEnabled(id, Boolean(on), { origin: 'user' });
+        let applied;
+        try {
+          applied = manager.setEnabled(id, Boolean(on), { origin: 'user' });
+        } catch {
+          return false;
+        }
+        if (applied != null && typeof applied.then === 'function') {
+          const refused = () => {
+            try {
+              revert?.();
+            } catch {
+              // A row that cannot repaint is still not a successful switch.
+            }
+          };
+          applied.then((ok) => {
+            if (ok === false) refused();
+          }, refused);
+        } else if (applied === false) {
+          // An explicit synchronous refusal is the catalog's own answer.
+          return false;
+        }
         return true;
       }
       return fallback?.setEnabled?.(id, on) ?? false;
@@ -630,7 +658,13 @@ function oceanRow(doc, list, spec, { layerRows, onOpenDataLayers }) {
     text: spec.name,
   });
   box.addEventListener('change', () => {
-    if (!layerRows.setEnabled(spec.id, Boolean(box.checked))) {
+    // A catalog that answers later can still refuse: repaint this row from the
+    // layer's live state instead of leaving a checkbox the map does not follow.
+    const revert = () => {
+      const live = layerRows.isEnabled(spec.id);
+      box.checked = live == null ? !box.checked : live;
+    };
+    if (!layerRows.setEnabled(spec.id, Boolean(box.checked), revert)) {
       box.checked = !box.checked;
     }
   });
@@ -1141,7 +1175,7 @@ export function createFishingSection({
       if (!entry) continue;
       if (entry.box) entry.box.checked = Boolean(overlay.enabled);
       // A borrowed row keeps its own slider; only the value is synced.
-      const pct = Math.round(Number(overlay.opacity ?? 0) * 100);
+      const pct = Math.round(Number(overlay.opacity ?? 1) * 100);
       if (entry.range) entry.range.value = String(pct);
     }
     applyQuery();
