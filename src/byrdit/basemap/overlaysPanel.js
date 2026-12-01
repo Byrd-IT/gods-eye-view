@@ -78,7 +78,8 @@ function el(doc, tag, parent, { text, cls, attrs } = {}) {
  * @param {{container: object, state: {layers: object[]}, onEnabled: Function,
  *   onOpacity: Function, onMove?: Function, onCanopy?: Function,
  *   onFlyTo?: Function, embedded?: boolean,
- *   grouped?: boolean, onOpenAerial?: Function|null, doc?: object}} options
+ *   grouped?: boolean, onOpenAerial?: Function|null, onQuery?: Function|null,
+ *   doc?: object}} options
  */
 export function createOverlaysPanel({
   container,
@@ -93,6 +94,7 @@ export function createOverlaysPanel({
   embedded = false,
   grouped = false,
   onOpenAerial = null,
+  onQuery = null,
   doc = container?.ownerDocument ?? globalThis.document,
 }) {
   if (!doc?.createElement || !container) return null;
@@ -342,6 +344,10 @@ export function createOverlaysPanel({
   if (grouped) {
     search.addEventListener('input', () => {
       query = String(search.value ?? '');
+      // Rows the Fishing block borrowed are in its own list, where this
+      // panel's visibility rules cannot reach them: hand it the same query so
+      // one search box filters the whole card, chart rows included.
+      onQuery?.(query);
       applyView();
     });
     applyView();
@@ -374,10 +380,14 @@ export function createOverlaysPanel({
         nextOrder.join() !== shownOrder
       ) {
         shownOrder = nextOrder.join();
-        for (const id of nextOrder)
-          (grouped ? groups.get(rowGroup.get(id)).body : panel).append(
-            rows.get(id).row,
-          );
+        for (const id of nextOrder) {
+          const row = rows.get(id);
+          // A row the Fishing block borrowed belongs to ITS list. Appending it
+          // here would pull it out of the block on every state update, leaving
+          // the card with a hole where its chart row was.
+          if (isBorrowed(row)) continue;
+          (grouped ? groups.get(rowGroup.get(id)).body : panel).append(row.row);
+        }
       }
       next.layers.forEach((layer, index) => {
         const row = rows.get(layer.id);
@@ -494,11 +504,15 @@ export function createOverlaysMenuPanel(
     options.doc ?? options.container?.ownerDocument ?? globalThis.document;
   const card = ensureCard(doc);
   if (!card) return create(options);
+  // The block is created after the panel (the panel's search box reports to
+  // it), so the option is a closure over this binding, never a captured null.
+  let fishing = null;
   const panel = create({
     ...options,
     container: card.body,
     embedded: true,
     grouped: true,
+    onQuery: (nextQuery) => fishing?.setQuery?.(nextQuery),
     doc,
   });
   if (!panel) return null;
@@ -544,7 +558,7 @@ export function createOverlaysMenuPanel(
   });
   // Only a document that can build elements can host the block; a headless
   // doc still gets the Map layers panel exactly as before.
-  const fishing =
+  fishing =
     typeof doc?.createElement === 'function'
       ? createFishingSection({
           doc,
@@ -578,10 +592,15 @@ export function createOverlaysMenuPanel(
     },
     setVisible(visible) {
       panel.setVisible(visible);
-      if (visible && !claimed) {
-        claimed = true;
-        card.show();
-      } else if (!visible) release();
+      if (visible) {
+        if (!claimed) {
+          claimed = true;
+          card.show();
+        }
+        // The card is on screen: re-read the live catalog, whose model can be
+        // published at any point after this block mounted.
+        fishing?.sync?.();
+      } else release();
     },
     destroy() {
       release();

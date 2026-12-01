@@ -664,13 +664,29 @@ test('a runtime chart row is moved in, never duplicated', () => {
   const bay = overlayRow('gc-bay-depth', { enabled: false, opacity: 100 });
   home.append(lake, bay);
   const offered = [
-    { id: 'lake-depth', label: 'TWDB lake depth', enabled: true, opacity: 0.4, element: lake },
-    { id: 'gc-bay-depth', label: 'Bay depth (GC)', enabled: false, opacity: 1, element: bay },
+    {
+      id: 'lake-depth',
+      label: 'TWDB lake depth',
+      enabled: true,
+      opacity: 0.4,
+      element: lake,
+    },
+    {
+      id: 'gc-bay-depth',
+      label: 'Bay depth (GC)',
+      enabled: false,
+      opacity: 1,
+      element: bay,
+    },
   ];
   const section = createFishingSection({
     doc: fakeDoc(),
     autoLoad: false,
-    overlays: { rows: () => offered, setEnabled: () => {}, setOpacity: () => {} },
+    overlays: {
+      rows: () => offered,
+      setEnabled: () => {},
+      setOpacity: () => {},
+    },
   });
   // The panel's own row objects are in the block, once each...
   const moved = section.element.find(
@@ -681,9 +697,11 @@ test('a runtime chart row is moved in, never duplicated', () => {
   const boxes = section.element.find(
     (node) =>
       node.attrs.type === 'checkbox' &&
-      (node.attrs['data-overlay-toggle'] !== undefined || node === lake.children[0] || node === bay.children[0]),
+      (node.attrs['data-overlay-toggle'] !== undefined ||
+        node === lake.children[0] ||
+        node === bay.children[0]),
   );
-  assert.equal(boxes.length, 2, 'one toggle per chart, the panel\'s own');
+  assert.equal(boxes.length, 2, "one toggle per chart, the panel's own");
   assert.equal(
     section.element.find((node) => node.attrs['data-overlay-row'] !== undefined)
       .length,
@@ -700,15 +718,28 @@ test('a rebuilt or destroyed block hands the borrowed rows back', () => {
   const lake = overlayRow('lake-depth', { enabled: true, opacity: 40 });
   home.append(lake);
   const offered = [
-    { id: 'lake-depth', label: 'TWDB lake depth', enabled: true, opacity: 0.4, element: lake },
+    {
+      id: 'lake-depth',
+      label: 'TWDB lake depth',
+      enabled: true,
+      opacity: 0.4,
+      element: lake,
+    },
   ];
   const section = createFishingSection({
     doc: fakeDoc(),
     autoLoad: false,
-    overlays: { rows: () => offered, setEnabled: () => {}, setOpacity: () => {} },
+    overlays: {
+      rows: () => offered,
+      setEnabled: () => {},
+      setOpacity: () => {},
+    },
   });
   section.update({ overlays: [] });
-  assert.ok(home.children.includes(lake), 'back in the panel when no longer offered');
+  assert.ok(
+    home.children.includes(lake),
+    'back in the panel when no longer offered',
+  );
   section.destroy();
   assert.ok(home.children.includes(lake), 'never deleted with the section');
 });
@@ -752,7 +783,7 @@ test('no opacity slider where the catalog has no opacity control', () => {
   assert.equal(slider.hidden, true);
 });
 
-test('the block renders its groups in the approved order', () => {
+test('the block groups structures first, then the private gate, then context', () => {
   const section = createFishingSection({
     doc: fakeDoc(),
     autoLoad: false,
@@ -761,9 +792,16 @@ test('the block renders its groups in the approved order', () => {
   const subheads = section.element.find(
     (node) => node.attrs.class === 'gev-fishing-subhead',
   );
+  // Owner order: what is FOUND (charted structures), then what is POSSIBLE
+  // (the private gate), then the context the water itself provides.
   assert.deepEqual(
     subheads.map((node) => node.textContent),
-    ['Ocean layers', 'Sea-floor charts', 'Possible structures'],
+    [
+      'Structures found',
+      'Possible structures',
+      'Context layers',
+      'Sea-floor charts',
+    ],
   );
   const boat = section.element.find(
     (node) => node.attrs['data-open-panel'] === 'boat-history-panel',
@@ -771,9 +809,297 @@ test('the block renders its groups in the approved order', () => {
   const order = section.element.find((node) => true);
   assert.ok(
     order.indexOf(boat) > order.indexOf(subheads[subheads.length - 1]),
-    'Boat history is the block\'s last group, after every subhead',
+    "Boat history is the block's last group, after every subhead",
   );
 });
+
+/** The element carrying a class, however many classes it carries. */
+const withClass = (section, cls) =>
+  section.element.find((node) =>
+    String(node.attrs.class ?? '')
+      .split(/\s+/)
+      .includes(cls),
+  );
+
+/** The `data-layer` ids a group owns, in DOM order. */
+const groupIds = (section, cls) => {
+  const wrap = withClass(section, cls)[0];
+  assert.ok(wrap, `the ${cls} group exists`);
+  return wrap
+    .find((node) => node.attrs['data-layer'] !== undefined)
+    .map((row) => row.attrs['data-layer']);
+};
+
+test('"Structures found" holds exactly the charted structures', () => {
+  const section = createFishingSection({ doc: fakeDoc(), autoLoad: false });
+  const structures = groupIds(section, 'gev-fishing-structures');
+  const context = groupIds(section, 'gev-fishing-context');
+  // Membership, by the catalog's own ids: wrecks/obstructions, reefs,
+  // platforms and the charted pipelines.
+  assert.deepEqual(structures, [
+    'byrdit-ocean-wrecks',
+    'byrdit-ocean-reefs',
+    'byrdit-ocean-platforms',
+    'byrdit-ocean-pipelines',
+  ]);
+  // ...and every other ocean layer is context, never a structure.
+  assert.deepEqual(context, [
+    'byrdit-ocean-buoys',
+    'byrdit-ocean-depth',
+    'byrdit-ocean-charted-depth',
+    'byrdit-ocean-sst',
+    'byrdit-ocean-chlorophyll',
+    'byrdit-ocean-currents',
+  ]);
+  assert.equal(structures.length + context.length, OCEAN_LAYERS.length);
+  assert.deepEqual(
+    [...structures, ...context],
+    OCEAN_LAYERS.map((layer) => layer.id),
+    'every ocean layer is drawn once, in catalog order',
+  );
+  for (const id of structures)
+    assert.ok(!context.includes(id), `${id} is drawn in one group only`);
+
+  // The labels are the catalog's own names, so the grouping reads correctly.
+  const names = withClass(section, 'gev-fishing-structures')[0]
+    .find((node) => node.attrs.class === 'gev-fishing-name')
+    .map((node) => node.textContent);
+  assert.deepEqual(names, [
+    'US Wrecks & Obstructions',
+    'Artificial Reefs',
+    'Gulf Oil & Gas Platforms',
+    'Gulf Pipelines',
+  ]);
+  // Semantic guard: nothing in the context group names a structure.
+  const contextNames = withClass(section, 'gev-fishing-context')[0]
+    .find((node) => node.attrs.class === 'gev-fishing-name')
+    .map((node) => node.textContent);
+  for (const name of contextNames)
+    assert.ok(
+      !/wreck|reef|platform|pipeline|obstruction/i.test(name),
+      `${name} is not a structure`,
+    );
+  for (const name of names)
+    assert.ok(
+      /wreck|reef|platform|pipeline/i.test(name),
+      `${name} is a structure`,
+    );
+});
+
+test('the private gate sits between the structures and the context', () => {
+  const section = createFishingSection({ doc: fakeDoc(), autoLoad: false });
+  const order = section.element.find((node) => true);
+  const possible = withClass(section, 'gev-fishing-possible')[0];
+  const structures = withClass(section, 'gev-fishing-structures')[0];
+  const context = withClass(section, 'gev-fishing-context')[0];
+  assert.ok(order.indexOf(structures) < order.indexOf(possible));
+  assert.ok(order.indexOf(possible) < order.indexOf(context));
+});
+
+test('a slider enabled after the build still drives its layer', () => {
+  const calls = [];
+  let supports = false;
+  const id = OCEAN_ROWS[0].id;
+  const layerRows = {
+    get supportsOpacity() {
+      return supports;
+    },
+    isEnabled: () => false,
+    setEnabled: () => true,
+    opacity: () => 0.7,
+    setOpacity: (layerId, value) => {
+      calls.push([layerId, value]);
+      return true;
+    },
+  };
+  const section = createFishingSection({
+    doc: fakeDoc(),
+    autoLoad: false,
+    layerRows,
+  });
+  const slider = section.element.find(
+    (node) => node.attrs['data-layer-opacity'] === id,
+  )[0];
+  const out = section.element.find(
+    (node) => node.attrs.class === 'gev-fishing-opacity',
+  )[0];
+  assert.equal(slider.hidden, true, 'no model yet: no slider');
+  // The app's data phase lands the opacity model after the row was built.
+  supports = true;
+  section.sync();
+  assert.equal(
+    slider.hidden,
+    false,
+    'the slider is offered once a model owns it',
+  );
+  assert.equal(slider.value, '70', 'and it shows the model value');
+  slider.value = '40';
+  slider.dispatchEvent({ type: 'input' });
+  assert.deepEqual(calls, [[id, 0.4]], 'the late slider drives the layer');
+  assert.equal(out.textContent, '40%');
+});
+
+test('a refused opacity write shows the live value again', () => {
+  const id = OCEAN_ROWS[0].id;
+  const section = createFishingSection({
+    doc: fakeDoc(),
+    autoLoad: false,
+    layerRows: {
+      supportsOpacity: true,
+      isEnabled: () => false,
+      setEnabled: () => true,
+      opacity: () => 0.6,
+      setOpacity: () => false,
+    },
+  });
+  const slider = section.element.find(
+    (node) => node.attrs['data-layer-opacity'] === id,
+  )[0];
+  const out = section.element.find(
+    (node) => node.attrs.class === 'gev-fishing-opacity',
+  )[0];
+  slider.value = '10';
+  slider.dispatchEvent({ type: 'input' });
+  assert.equal(slider.value, '60', 'the refused value is not shown');
+  assert.equal(out.textContent, '60%');
+});
+
+test('opening the block re-reads the catalog that arrived while collapsed', () => {
+  const doc = fakeDoc();
+  let published = null;
+  const rows = createOceanCatalogRows({
+    getManager: () => published?.dataManager ?? null,
+    getOpacity: () => published?.opacity ?? null,
+    fallback: createDataRowBridge(doc),
+  });
+  const section = createFishingSection({
+    doc,
+    autoLoad: false,
+    layerRows: rows,
+  });
+  const id = OCEAN_ROWS[0].id;
+  const box = section.element.find(
+    (node) => node.attrs['data-layer-toggle'] === id,
+  )[0];
+  const slider = section.element.find(
+    (node) => node.attrs['data-layer-opacity'] === id,
+  )[0];
+  const head = section.element.children[0];
+  head.click(); // collapse
+  published = {
+    dataManager: fakeCatalog({ [id]: true }),
+    opacity: fakeOpacity({ [id]: 0.3 }),
+  };
+  head.click(); // open again
+  assert.equal(box.checked, true);
+  assert.equal(slider.hidden, false);
+  assert.equal(slider.value, '30');
+});
+
+// ---- The card's one search box reaches the moved chart rows ---------------
+
+test('a chart row the panel moves back is claimed again, exactly once', () => {
+  const home = new Node('section');
+  const lake = overlayRow('lake-depth', { enabled: true, opacity: 40 });
+  home.append(lake);
+  const offered = [
+    {
+      id: 'lake-depth',
+      label: 'TWDB lake depth',
+      enabled: true,
+      opacity: 0.4,
+      element: lake,
+    },
+  ];
+  const section = createFishingSection({
+    doc: fakeDoc(),
+    autoLoad: false,
+    overlays: {
+      rows: () => offered,
+      setEnabled: () => {},
+      setOpacity: () => {},
+    },
+  });
+  const list = section.element.find((node) =>
+    String(node.attrs.class ?? '')
+      .split(/\s+/)
+      .includes('gev-fishing-chart-rows'),
+  )[0];
+  assert.equal(lake.parent, list, 'the borrowed row is in the Fishing list');
+  // The Map layers panel's own update appends its row back into its group.
+  // (A real append moves the node; the fake tree needs the remove spelled out.)
+  home.append(lake);
+  list.children = list.children.filter((child) => child !== lake);
+  section.update({ overlays: offered });
+  assert.equal(lake.parent, list, 'the block claims its chart row back');
+  assert.equal(
+    section.element.find((node) => node === lake).length,
+    1,
+    'and there is still exactly one copy of it',
+  );
+});
+
+test('the card search filters the borrowed chart rows too', () => {
+  const home = new Node('section');
+  const lake = overlayRow('lake-depth');
+  const bay = overlayRow('gc-bay-depth');
+  home.append(lake, bay);
+  const offered = [
+    {
+      id: 'lake-depth',
+      label: 'TWDB lake depth',
+      enabled: true,
+      opacity: 1,
+      element: lake,
+    },
+    {
+      id: 'gc-bay-depth',
+      label: 'Bay depth (GC)',
+      enabled: false,
+      opacity: 1,
+      element: bay,
+    },
+  ];
+  const section = createFishingSection({
+    doc: fakeDoc(),
+    autoLoad: false,
+    overlays: {
+      rows: () => offered,
+      setEnabled: () => {},
+      setOpacity: () => {},
+    },
+  });
+  section.setQuery('lake');
+  assert.equal(lake.hidden, false, 'the matching chart row stays');
+  assert.equal(bay.hidden, true, 'the non-matching one is filtered');
+  section.update({ overlays: offered });
+  assert.equal(bay.hidden, true, 'a state update keeps the search applied');
+  section.setQuery('');
+  assert.equal(bay.hidden, false, 'clearing the search brings it back');
+});
+
+test('the search also filters the ocean groups, never the whole block', () => {
+  const section = createFishingSection({ doc: fakeDoc(), autoLoad: false });
+  const id = OCEAN_ROWS[0].id;
+  const wrecks = section.element.find(
+    (node) => node.attrs['data-layer'] === id,
+  )[0];
+  const depth = section.element.find(
+    (node) => node.attrs['data-layer'] === 'byrdit-ocean-depth',
+  )[0];
+  section.setQuery('wrecks');
+  assert.equal(wrecks.hidden, false);
+  assert.equal(depth.hidden, true);
+  assert.equal(
+    withClass(section, 'gev-fishing-context')[0].hidden,
+    true,
+    'a group with no match is hidden',
+  );
+  section.setQuery('');
+  assert.equal(depth.hidden, false);
+  assert.equal(withClass(section, 'gev-fishing-context')[0].hidden, false);
+});
+
 // ---- Ocean rows over the application layer catalog ------------------------
 
 /** A layer-state manager with the contract the app's data manager has. */
@@ -840,7 +1166,11 @@ test('the ocean adapter reads and writes the catalog, and only its own ids', () 
   assert.equal(rows.setEnabled('byrdit-ocean-missing', true), false);
   assert.equal(rows.opacity('byrdit-ocean-missing'), null);
   assert.equal(rows.setOpacity('byrdit-ocean-missing', 0.5), false);
-  assert.equal(manager.calls.length, before, 'nothing outside the catalog moves');
+  assert.equal(
+    manager.calls.length,
+    before,
+    'nothing outside the catalog moves',
+  );
   assert.equal(model.writes.length, 3);
 });
 
@@ -855,7 +1185,11 @@ test('a catalog that arrives late is followed on the next paint', () => {
   // No catalog yet: the fallback has no painted row either, so rows are blank.
   assert.equal(rows.isEnabled(OCEAN_ROWS[0].id), null);
   assert.equal(rows.opacity(OCEAN_ROWS[0].id), null);
-  const section = createFishingSection({ doc, autoLoad: false, layerRows: rows });
+  const section = createFishingSection({
+    doc,
+    autoLoad: false,
+    layerRows: rows,
+  });
   const id = OCEAN_ROWS[0].id;
   const box = section.element.find(
     (node) => node.attrs['data-layer-toggle'] === id,
@@ -916,7 +1250,9 @@ test('the Map layers Fishing block drives the catalog that arrives after mount',
   const section = body.find((node) => node.attrs.id === FISHING_SECTION_ID)[0];
   const id = OCEAN_ROWS[0].id;
   const box = section.find((node) => node.attrs['data-layer-toggle'] === id)[0];
-  const slider = section.find((node) => node.attrs['data-layer-opacity'] === id)[0];
+  const slider = section.find(
+    (node) => node.attrs['data-layer-opacity'] === id,
+  )[0];
   assert.equal(box.checked, false, 'nothing to drive at mount');
 
   // The app publishes its catalog AFTER this block is already in the card.
@@ -939,5 +1275,58 @@ test('the Map layers Fishing block drives the catalog that arrives after mount',
   panel.update({ layers: [] });
   assert.equal(box.checked, false);
   panel.destroy();
-  assert.equal(body.find((node) => node.attrs.id === FISHING_SECTION_ID).length, 0);
+  assert.equal(
+    body.find((node) => node.attrs.id === FISHING_SECTION_ID).length,
+    0,
+  );
+});
+
+test('the card search box and the card opening both reach the Fishing block', () => {
+  const doc = fakeDoc();
+  const body = new Node('div');
+  const card = { body, show() {}, hide() {}, isOpen: () => true };
+  const panelEl = new Node('div');
+  let seen = null;
+  const options = {
+    doc,
+    state: { layers: [] },
+    onEnabled() {},
+    onOpacity() {},
+    fishing: { autoLoad: false },
+  };
+  const deps = {
+    ensureCard: () => card,
+    create: (opts) => {
+      seen = opts;
+      opts.container.append(panelEl);
+      return {
+        element: panelEl,
+        update() {},
+        setVisible() {},
+        destroy() {
+          panelEl.remove();
+        },
+      };
+    },
+  };
+  const panel = createOverlaysMenuPanel(options, deps);
+  const section = body.find((node) => node.attrs.id === FISHING_SECTION_ID)[0];
+  const id = OCEAN_ROWS[0].id;
+  const row = section.find((node) => node.attrs['data-layer'] === id)[0];
+  assert.equal(typeof seen.onQuery, 'function', 'the panel reports its search');
+  seen.onQuery('depth');
+  assert.equal(row.hidden, true, 'the one search box hides a non-match');
+  seen.onQuery('');
+  assert.equal(row.hidden, false);
+  // Opening the card re-syncs the block from the catalog published since.
+  doc.defaultView = {
+    __gevLayerCatalog: {
+      dataManager: fakeCatalog({ [id]: true }),
+      opacity: null,
+    },
+  };
+  panel.setVisible(true);
+  const box = section.find((node) => node.attrs['data-layer-toggle'] === id)[0];
+  assert.equal(box.checked, true, 'the open card shows the live state');
+  panel.destroy();
 });

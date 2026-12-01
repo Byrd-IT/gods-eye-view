@@ -3,29 +3,31 @@
  *
  * One collapsible block with real layer controls, in this order:
  *
- * - Ocean layers: all ten charted ocean layers the Data Layers "Ocean" group
- *   already owns (src/byrdit/ocean/oceanLayers.js). Each row is an ACTUAL
- *   toggle plus the layer's own opacity, legend colour/icon and a link that
- *   opens the original Data Layers row with that layer searched. The controls
- *   drive the application layer catalog that OWNS the layers (the data
- *   manager's enable state and the per-layer opacity model, the same owners
- *   the Data Layers rows and the share codec read) through `layerRows`;
+ * - Structures found: the charted structures themselves, first, because they
+ *   are what the card is for: known reefs, platforms, wrecks/obstructions and
+ *   charted pipelines (four of the ten ocean layers the Data Layers "Ocean"
+ *   group already owns, src/byrdit/ocean/oceanLayers.js). Each row is an
+ *   ACTUAL toggle plus the layer's own opacity, legend colour/icon and a link
+ *   that opens the original Data Layers row with that layer searched. The
+ *   controls drive the application layer catalog that OWNS the layers (the
+ *   data manager's enable state and the per-layer opacity model, the same
+ *   owners the Data Layers rows and the share codec read) through `layerRows`;
  *   nothing is mounted, fetched or registered twice here. The painted Data
  *   Layers row is only the fallback when no catalog is reachable.
- * - Sea-floor charts: the runtime depth-contour overlay rows that actually
- *   exist in the Map layers stack and apply to fishing (`lake-depth`,
- *   `gc-bay-depth`, the per-region depth sets), with the same toggle and
- *   opacity the Map layers panel uses. Absent overlays show no row, and the
- *   generic US Topo chart is not offered here: it is not a fishing layer.
- * - Possible structures: the two private feeds (fishing candidates and AIS
- *   loiter candidates). Each row is keyed off THAT feed's OWN mount result,
- *   never off a shared gate: it appears only once the feed's original mount
- *   settles as available, and stays absent while pending or refused. Rows
- *   subscribe to the injected `privateFeeds` hub and toggle the EXISTING
- *   mounts through it (a non-destructive show switch): the section never
- *   fetches either dataset, so nothing private is loaded twice and nothing is
- *   torn down to hide it. No allow-list name, group or source string is ever
- *   written to the DOM.
+ * - Possible structures: the two private feeds, right after the charted ones
+ *   so "found" and "possible" are read together and never confused. Each row
+ *   is keyed off THAT feed's OWN mount result, never off a shared gate: it
+ *   appears only once the feed's original mount settles as available, and
+ *   stays absent while pending or refused. Rows subscribe to the injected
+ *   `privateFeeds` hub and toggle the EXISTING mounts through it (a
+ *   non-destructive show switch): the section never fetches either dataset, so
+ *   nothing private is loaded twice and nothing is torn down to hide it. No
+ *   allow-list name, group or source string is ever written to the DOM.
+ * - Context layers: the other six ocean layers (weather buoys, depth
+ *   contours, charted depth contours, sea surface temperature, water colour
+ *   and currents). They describe the water; none of them is a structure, so
+ *   they come after the structures and the private gate, under their own
+ *   subhead.
  * - Boat history: a direct open tool for the one marine panel that has no
  *   layer of its own here. No generic Trip planner / Solunar / Context chips.
  */
@@ -59,6 +61,48 @@ export const OCEAN_ROWS = Object.freeze(
  * chart is deliberately NOT one of them, it is not a fishing layer.
  */
 const DEPTH_OVERLAY = /(?:^|-)(?:lake|bay)-depth$/;
+
+/**
+ * The ocean layers whose charted features ARE structures: reefs, platforms,
+ * wrecks/obstructions and pipelines. Owner grouping draws these FIRST, under
+ * "Structures found"; every other ocean layer is context and comes after the
+ * private gate.
+ */
+export const STRUCTURE_LAYER_IDS = Object.freeze([
+  'byrdit-ocean-wrecks',
+  'byrdit-ocean-reefs',
+  'byrdit-ocean-platforms',
+  'byrdit-ocean-pipelines',
+]);
+
+const isStructure = (row) => STRUCTURE_LAYER_IDS.includes(row.id);
+
+/** The structure rows, in the catalog's own order. */
+export const STRUCTURE_ROWS = Object.freeze(OCEAN_ROWS.filter(isStructure));
+
+/** The context rows: every ocean layer that is not a structure. */
+export const CONTEXT_ROWS = Object.freeze(
+  OCEAN_ROWS.filter((r) => !isStructure(r)),
+);
+
+/**
+ * Whether a row's own text matches the block's search box: name, provider and
+ * id, so "lake", "NOAA" and "depth" all reach the row a user means.
+ * @param {object} spec
+ * @param {string} query
+ * @returns {boolean}
+ */
+function matchesQuery(spec, query) {
+  const needle = String(query ?? '')
+    .trim()
+    .toLowerCase();
+  if (!needle) return true;
+  return `${spec.name ?? ''} ${spec.label ?? ''} ${spec.provider ?? ''} ${
+    spec.id ?? ''
+  }`
+    .toLowerCase()
+    .includes(needle);
+}
 
 /** Which of the offered overlays count as fishing sea-floor charts. */
 export function fishingOverlayIds(layers) {
@@ -223,7 +267,8 @@ function el(doc, tag, { cls, text, attrs, parent } = {}) {
  * }} manager
  */
 export function createLayerStateAdapter(manager) {
-  const rowFor = (id) => (manager?.rows?.() ?? []).find((row) => row?.id === id);
+  const rowFor = (id) =>
+    (manager?.rows?.() ?? []).find((row) => row?.id === id);
   const hasOpacity = typeof manager?.setOpacity === 'function';
   return {
     /** The catalog's live opacity support decides whether a slider is drawn. */
@@ -233,7 +278,8 @@ export function createLayerStateAdapter(manager) {
       return typeof enabled === 'boolean' ? enabled : null;
     },
     setEnabled(id, on) {
-      if (!rowFor(id) || typeof manager?.setEnabled !== 'function') return false;
+      if (!rowFor(id) || typeof manager?.setEnabled !== 'function')
+        return false;
       manager.setEnabled(id, Boolean(on));
       return true;
     },
@@ -522,16 +568,26 @@ function oceanRow(doc, list, spec, { layerRows, onOpenDataLayers }) {
     parent: row,
   });
   // A catalog without an opacity control gets no slider here either: an input
-  // that cannot reach the layer is worse than no input.
+  // that cannot reach the layer is worse than no input. The listener is bound
+  // ONCE, unconditionally: the opacity model that controls a layer can arrive
+  // after this row was built (the app's data phase runs later than the scene
+  // phase), so a slider that only becomes visible later must still drive it.
+  const paint = () => {
+    const value = layerRows.opacity(spec.id);
+    if (value == null) return;
+    opacity.value = String(Math.round(value * 100));
+    out.textContent = `${Math.round(value * 100)}%`;
+  };
+  opacity.addEventListener('input', () => {
+    const value = Number(opacity.value);
+    out.textContent = `${Math.round(value)}%`;
+    // A refused write (no model, or a layer this row does not own) shows the
+    // live value again, never a number the layer is not using.
+    if (layerRows.setOpacity(spec.id, value / 100) === false) paint();
+  });
   if (layerRows?.supportsOpacity === false) {
     opacity.hidden = true;
     out.hidden = true;
-  } else {
-    opacity.addEventListener('input', () => {
-      const value = Number(opacity.value);
-      out.textContent = `${Math.round(value)}%`;
-      layerRows.setOpacity(spec.id, value / 100);
-    });
   }
   const open = el(doc, 'button', {
     cls: 'gev-fishing-link',
@@ -608,6 +664,30 @@ export function createFishingSection({
     attrs: { id: FISHING_BODY_ID },
   });
 
+  /** One labelled group: its subhead, its note and the list that holds rows. */
+  const fishingGroup = ({ title, note, cls = '', tag = 'ul', attrs = {} }) => {
+    const wrap = el(doc, 'div', {
+      cls: `gev-fishing-group${cls ? ` ${cls}` : ''}`,
+      parent: body,
+    });
+    el(doc, 'h3', {
+      cls: 'gev-fishing-subhead',
+      text: t(title),
+      parent: wrap,
+    });
+    if (note) {
+      el(doc, 'p', { cls: 'gev-fishing-note', text: t(note), parent: wrap });
+    }
+    const list = el(doc, tag, {
+      cls: 'gev-fishing-list',
+      parent: wrap,
+      attrs: { 'aria-label': t(title), ...attrs },
+    });
+    return { wrap, list };
+  };
+  /** Every group that owns rows, in the order the owner reads them. */
+  const groups = [];
+
   let expanded = true;
   const setExpanded = (next) => {
     expanded = Boolean(next);
@@ -616,141 +696,28 @@ export function createFishingSection({
     caret.textContent = expanded ? '\u25BE' : '\u25B8';
     body.hidden = !expanded;
   };
-  head.addEventListener('click', () => setExpanded(!expanded));
+  head.addEventListener('click', () => {
+    setExpanded(!expanded);
+    // Opening the block re-reads the live catalog: the app's data phase can
+    // publish the layer catalog (and its opacity model) while the card is
+    // collapsed, and a row that opened showing nothing must show its state.
+    if (expanded) update();
+  });
 
-  // ---- Ocean layers (all ten, real controls over the Data Layers rows) ----
-  el(doc, 'h3', {
-    cls: 'gev-fishing-subhead',
-    text: t('Ocean layers'),
-    parent: body,
+  // ---- Structures found: the charted structures themselves, FIRST ---------
+  // Owner grouping: a fishing card is read for the structures, so the four
+  // ocean layers that draw a charted reef, platform, wreck/obstruction or
+  // pipeline open the block. Water, weather and depth are context and sit
+  // after the private gate.
+  const structures = fishingGroup({
+    title: 'Structures found',
+    note: 'Charted reefs, platforms, wrecks, obstructions and pipelines.',
+    cls: 'gev-fishing-structures',
   });
-  el(doc, 'p', {
-    cls: 'gev-fishing-note',
-    text: t('Each toggle drives its own Data Layers row.'),
-    parent: body,
-  });
-  const oceanList = el(doc, 'ul', {
-    cls: 'gev-fishing-list',
-    parent: body,
-    attrs: { 'aria-label': t('Ocean layers') },
-  });
-  const oceanRows = OCEAN_ROWS.map((spec) =>
-    oceanRow(doc, oceanList, spec, { layerRows: rows, onOpenDataLayers }),
+  groups.push(structures.wrap);
+  const structureRows = STRUCTURE_ROWS.map((spec) =>
+    oceanRow(doc, structures.list, spec, { layerRows: rows, onOpenDataLayers }),
   );
-
-  // ---- Sea-floor charts: only the runtime overlays that exist ----
-  const charts = el(doc, 'div', {
-    cls: 'gev-fishing-charts',
-    parent: body,
-  });
-  el(doc, 'h3', {
-    cls: 'gev-fishing-subhead',
-    text: t('Sea-floor charts'),
-    parent: charts,
-  });
-  const chartList = el(doc, 'div', {
-    cls: 'gev-fishing-list gev-fishing-chart-rows',
-    parent: charts,
-    attrs: { role: 'list', 'aria-label': t('Sea-floor charts') },
-  });
-  /** overlay id -> {row, box, range, moved} */
-  const chartRows = new Map();
-  /** Rows borrowed from the panel, with the parent they came from. */
-  const borrowed = new Map();
-
-  /** Give every borrowed row back where it came from (panel rebuild/destroy). */
-  const restoreBorrowed = () => {
-    for (const [element, home] of borrowed) {
-      try {
-        home?.append?.(element);
-      } catch {
-        // A removed home means the panel is gone too: nothing to restore.
-      }
-    }
-    borrowed.clear();
-  };
-
-  const renderCharts = (nextRows) => {
-    // The runtime chart rows are the Map layers panel's OWN rows, moved here in
-    // panel order. Building a second checkbox/slider per overlay put two
-    // controls for one layer inside one card, and the duplicate went stale the
-    // moment the panel's own row changed. Only a row the panel cannot hand over
-    // (headless test doc, or an overlay with no element) is drawn here.
-    // Hand the previous batch back before clearing: the section is removed as a
-    // whole when the panel rebuilds, and a borrowed row would go with it.
-    restoreBorrowed();
-    chartList.replaceChildren?.();
-    if (!chartList.replaceChildren) chartList.children.length = 0;
-    chartRows.clear();
-    for (const overlay of nextRows) {
-      if (overlay.element) {
-        borrowed.set(
-          overlay.element,
-          overlay.element.parentNode ?? overlay.element.parent ?? null,
-        );
-        overlay.element.setAttribute?.('data-fishing-chart', 'true');
-        chartList.append?.(overlay.element);
-        const box = overlay.element.querySelector?.(
-          'input[type="checkbox"]',
-        );
-        const range = overlay.element.querySelector?.('input[type="range"]');
-        if (box) box.checked = Boolean(overlay.enabled);
-        if (range)
-          range.value = String(Math.round(Number(overlay.opacity ?? 1) * 100));
-        chartRows.set(overlay.id, {
-          row: overlay.element,
-          box,
-          range,
-          moved: true,
-        });
-        continue;
-      }
-      const row = el(doc, 'div', {
-        cls: 'gev-fishing-row',
-        parent: chartList,
-        attrs: { 'data-overlay-row': overlay.id, role: 'listitem' },
-      });
-      const label = el(doc, 'label', {
-        cls: 'gev-fishing-toggle',
-        parent: row,
-      });
-      const box = el(doc, 'input', {
-        parent: label,
-        attrs: {
-          type: 'checkbox',
-          'data-overlay-toggle': overlay.id,
-          'aria-label': overlay.label,
-        },
-      });
-      el(doc, 'span', {
-        cls: 'gev-fishing-name',
-        parent: label,
-        text: overlay.label,
-      });
-      const range = el(doc, 'input', {
-        parent: row,
-        attrs: {
-          type: 'range',
-          min: '0',
-          max: '100',
-          step: '5',
-          'data-overlay-opacity': overlay.id,
-          'aria-label': `${overlay.label}: ${t('Opacity')}`,
-        },
-      });
-      box.checked = Boolean(overlay.enabled);
-      range.value = String(Math.round(Number(overlay.opacity ?? 1) * 100));
-      box.addEventListener('change', () =>
-        overlays?.setEnabled?.(overlay.id, Boolean(box.checked)),
-      );
-      range.addEventListener('input', () =>
-        overlays?.setOpacity?.(overlay.id, Number(range.value) / 100),
-      );
-      chartRows.set(overlay.id, { row, box, range });
-    }
-    charts.hidden = chartRows.size === 0;
-  };
-  renderCharts(overlays?.rows?.() ?? []);
 
   // ---- Possible structures (private, only after established auth) ---------
   const possible = el(doc, 'div', {
@@ -867,6 +834,182 @@ export function createFishingSection({
       })()
     : Promise.resolve();
 
+  // ---- Context layers: the water itself, never a structure ---------------
+  const context = fishingGroup({
+    title: 'Context layers',
+    note: 'Water, weather and depth context. None of these is a structure.',
+    cls: 'gev-fishing-context',
+  });
+  groups.push(context.wrap);
+  const contextRows = CONTEXT_ROWS.map((spec) =>
+    oceanRow(doc, context.list, spec, { layerRows: rows, onOpenDataLayers }),
+  );
+  /** Every ocean row: state sync and search cover both groups the same way. */
+  const oceanRows = [...structureRows, ...contextRows];
+
+  // ---- Sea-floor charts: only the runtime overlays that exist ----
+  const charts = el(doc, 'div', {
+    cls: 'gev-fishing-charts',
+    parent: body,
+  });
+  el(doc, 'h3', {
+    cls: 'gev-fishing-subhead',
+    text: t('Sea-floor charts'),
+    parent: charts,
+  });
+  const chartList = el(doc, 'div', {
+    cls: 'gev-fishing-list gev-fishing-chart-rows',
+    parent: charts,
+    attrs: { role: 'list', 'aria-label': t('Sea-floor charts') },
+  });
+  /** overlay id -> {row, box, range, moved} */
+  const chartRows = new Map();
+  /** Rows borrowed from the panel, with the parent they came from. */
+  const borrowed = new Map();
+
+  /** Give every borrowed row back where it came from (panel rebuild/destroy). */
+  const restoreBorrowed = () => {
+    for (const [element, home] of borrowed) {
+      try {
+        home?.append?.(element);
+      } catch {
+        // A removed home means the panel is gone too: nothing to restore.
+      }
+    }
+    borrowed.clear();
+  };
+
+  const renderCharts = (nextRows) => {
+    // The runtime chart rows are the Map layers panel's OWN rows, moved here in
+    // panel order. Building a second checkbox/slider per overlay put two
+    // controls for one layer inside one card, and the duplicate went stale the
+    // moment the panel's own row changed. Only a row the panel cannot hand over
+    // (headless test doc, or an overlay with no element) is drawn here.
+    // Hand the previous batch back before clearing: the section is removed as a
+    // whole when the panel rebuilds, and a borrowed row would go with it.
+    restoreBorrowed();
+    chartList.replaceChildren?.();
+    if (!chartList.replaceChildren) chartList.children.length = 0;
+    chartRows.clear();
+    for (const overlay of nextRows) {
+      if (overlay.element) {
+        borrowed.set(
+          overlay.element,
+          overlay.element.parentNode ?? overlay.element.parent ?? null,
+        );
+        overlay.element.setAttribute?.('data-fishing-chart', 'true');
+        chartList.append?.(overlay.element);
+        const box = overlay.element.querySelector?.('input[type="checkbox"]');
+        const range = overlay.element.querySelector?.('input[type="range"]');
+        if (box) box.checked = Boolean(overlay.enabled);
+        if (range)
+          range.value = String(Math.round(Number(overlay.opacity ?? 1) * 100));
+        chartRows.set(overlay.id, {
+          row: overlay.element,
+          box,
+          range,
+          label: overlay.label ?? overlay.id,
+          moved: true,
+        });
+        continue;
+      }
+      const row = el(doc, 'div', {
+        cls: 'gev-fishing-row',
+        parent: chartList,
+        attrs: { 'data-overlay-row': overlay.id, role: 'listitem' },
+      });
+      const label = el(doc, 'label', {
+        cls: 'gev-fishing-toggle',
+        parent: row,
+      });
+      const box = el(doc, 'input', {
+        parent: label,
+        attrs: {
+          type: 'checkbox',
+          'data-overlay-toggle': overlay.id,
+          'aria-label': overlay.label,
+        },
+      });
+      el(doc, 'span', {
+        cls: 'gev-fishing-name',
+        parent: label,
+        text: overlay.label,
+      });
+      const range = el(doc, 'input', {
+        parent: row,
+        attrs: {
+          type: 'range',
+          min: '0',
+          max: '100',
+          step: '5',
+          'data-overlay-opacity': overlay.id,
+          'aria-label': `${overlay.label}: ${t('Opacity')}`,
+        },
+      });
+      box.checked = Boolean(overlay.enabled);
+      range.value = String(Math.round(Number(overlay.opacity ?? 1) * 100));
+      box.addEventListener('change', () =>
+        overlays?.setEnabled?.(overlay.id, Boolean(box.checked)),
+      );
+      range.addEventListener('input', () =>
+        overlays?.setOpacity?.(overlay.id, Number(range.value) / 100),
+      );
+      chartRows.set(overlay.id, {
+        row,
+        box,
+        range,
+        label: overlay.label ?? overlay.id,
+      });
+    }
+    charts.hidden = chartRows.size === 0;
+  };
+  renderCharts(overlays?.rows?.() ?? []);
+
+  /** The block's own search text; '' shows everything. */
+  let query = '';
+
+  /** Rows an element owns, on a real DOM node or the test's fake tree. */
+  const rowsIn = (root) =>
+    typeof root?.find === 'function'
+      ? root.find((node) => node?.attrs?.['data-layer'] !== undefined)
+      : [...(root?.querySelectorAll?.('[data-layer]') ?? [])];
+
+  /**
+   * Hide the rows the search box does not match, and hide a group whose rows
+   * are all filtered out. The chart rows are the panel's own rows, moved here,
+   * so the panel's search cannot reach them: this is how they stay searchable
+   * from the one box at the top of the card.
+   */
+  const applyQuery = () => {
+    for (const { row, spec } of oceanRows)
+      row.hidden = !matchesQuery(spec, query);
+    for (const wrap of groups) {
+      const owned = rowsIn(wrap);
+      wrap.hidden =
+        owned.length > 0 && owned.every((row) => row.hidden === true);
+    }
+    for (const [id, entry] of chartRows)
+      entry.row.hidden = !matchesQuery({ label: entry.label, id }, query);
+    if (chartRows.size > 0) {
+      let shown = 0;
+      for (const entry of chartRows.values())
+        if (entry.row.hidden !== true) shown += 1;
+      charts.hidden = shown === 0;
+    }
+  };
+
+  /**
+   * The panel's rows are borrowed, not copied: a reorder or a state update in
+   * the Map layers panel can append one back into its own group. Put it back
+   * here, once, so the card never loses a chart row to the panel it came from.
+   */
+  const reclaimCharts = () => {
+    for (const entry of chartRows.values()) {
+      const parent = entry.row?.parentNode ?? entry.row?.parent ?? null;
+      if (parent !== chartList) chartList.append?.(entry.row);
+    }
+  };
+
   // ---- The one direct tool that owns no layer here ------------------------
   const links = el(doc, 'div', {
     cls: 'gev-fishing-links',
@@ -904,6 +1047,10 @@ export function createFishingSection({
     const nextRows = next?.overlays ?? overlays?.rows?.() ?? [];
     const ids = nextRows.map((overlay) => overlay.id).join();
     if (ids !== [...chartRows.keys()].join()) renderCharts(nextRows);
+    // Same rows offered: the Map layers panel's own update may have appended
+    // one back into its group. Claim it again before syncing its value, so the
+    // card shows each chart exactly once.
+    else reclaimCharts();
     for (const overlay of nextRows) {
       const entry = chartRows.get(overlay.id);
       if (!entry) continue;
@@ -912,6 +1059,7 @@ export function createFishingSection({
       const pct = Math.round(Number(overlay.opacity ?? 0) * 100);
       if (entry.range) entry.range.value = String(pct);
     }
+    applyQuery();
   };
 
   // The row's live state is the catalog's, so read it once at build: a
@@ -923,6 +1071,16 @@ export function createFishingSection({
     element: section,
     ready,
     update,
+    /** The card's search box: hide the rows that do not match ('' shows all). */
+    setQuery(nextQuery) {
+      if (destroyed) return;
+      query = String(nextQuery ?? '');
+      applyQuery();
+    },
+    /** Re-read the live catalog: the card opened, or a model arrived. */
+    sync() {
+      update();
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;

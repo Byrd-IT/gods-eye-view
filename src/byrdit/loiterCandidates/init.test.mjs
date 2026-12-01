@@ -14,6 +14,37 @@ function fakeServices() {
   return { id: 'fake-services' };
 }
 
+/** A layer whose enable() the test settles by hand. */
+function heldLayer() {
+  const state = { enabled: 0, disabled: 0, destroyed: 0, settle: null };
+  let resolveEnable;
+  const pending = new Promise((resolve) => {
+    resolveEnable = resolve;
+  });
+  return {
+    state,
+    resolveEnable,
+    layer: {
+      enable: () => {
+        state.enabled += 1;
+        return state.settle === 'reject'
+          ? Promise.reject(new Error('enable failed'))
+          : state.settle === 'hold'
+            ? pending
+            : Promise.resolve();
+      },
+      disable: () => {
+        state.disabled += 1;
+      },
+      destroy: () => {
+        state.destroyed += 1;
+      },
+    },
+  };
+}
+
+const POINT_BODY = { points: [{ id: 'a', lat: 1, lon: 1 }], caveats: [] };
+
 test('no viewer, no services, or no createLayer function: returns null without calling fetch', async () => {
   let fetchCalled = false;
   const fetchImpl = async () => {
@@ -159,4 +190,109 @@ test('destroy() never throws even if layer.destroy() itself throws', async () =>
     }),
   });
   assert.doesNotThrow(() => result.destroy());
+});
+
+test('setShow answers the real outcome of the layer’s async enable and sync disable', async () => {
+  const fake = heldLayer();
+  const result = await initLoiterCandidates({
+    viewer: fakeViewer(),
+    services: fakeServices(),
+    fetchImpl: fetchReturning(POINT_BODY),
+    createLayer: () => fake.layer,
+  });
+  fake.state.settle = 'resolve';
+  assert.equal(await result.setShow(false), true);
+  assert.equal(fake.state.disabled, 1);
+  assert.equal(await result.setShow(true), true);
+  assert.equal(fake.state.enabled, 2, 'the mount is re-enabled, never re-created');
+});
+
+test('setShow answers false when a hide cannot run, and when enable rejects', async () => {
+  const fake = heldLayer();
+  const result = await initLoiterCandidates({
+    viewer: fakeViewer(),
+    services: fakeServices(),
+    fetchImpl: fetchReturning(POINT_BODY),
+    createLayer: () => fake.layer,
+  });
+  fake.state.settle = 'reject';
+  assert.equal(await result.setShow(true), false, 'a rejected enable is not a success');
+  fake.state.settle = 'resolve';
+  const refusing = {
+    enable: async () => {},
+    disable: () => {
+      throw new Error('disable failed');
+    },
+    destroy: () => {},
+  };
+  const other = await initLoiterCandidates({
+    viewer: fakeViewer(),
+    services: fakeServices(),
+    fetchImpl: fetchReturning(POINT_BODY),
+    createLayer: () => refusing,
+  });
+  assert.equal(await other.setShow(false), false, 'a throwing disable is not a success');
+});
+
+test('setShow answers false after destroy(), never a pretend success', async () => {
+  const fake = heldLayer();
+  const result = await initLoiterCandidates({
+    viewer: fakeViewer(),
+    services: fakeServices(),
+    fetchImpl: fetchReturning(POINT_BODY),
+    createLayer: () => fake.layer,
+  });
+  result.destroy();
+  assert.equal(await result.setShow(true), false);
+  assert.equal(await result.setShow(false), false);
+  assert.equal(fake.state.enabled, 1, 'a destroyed mount enables nothing');
+});
+
+test('a destroy landing while enable() is in flight is not resurrected', async () => {
+  const fake = heldLayer();
+  fake.state.settle = 'hold';
+  const viewer = fakeViewer();
+  const fake2 = fake;
+  const result = await initLoiterCandidates({
+    viewer,
+    services: fakeServices(),
+    fetchImpl: fetchReturning(POINT_BODY),
+    createLayer: () => {
+      const layer = fake2.layer;
+      return {
+        ...layer,
+        // The first enable (the mount's own) resolves immediately; the
+        // toggle's enable is the one held.
+        enable: (v) => (fake2.state.enabled++ === 0 ? Promise.resolve() : layer.enable(v)),
+      };
+    },
+  });
+  const showing = result.setShow(true);
+  result.destroy();
+  fake.resolveEnable();
+  assert.equal(await showing, false, 'the late settle must not report shown');
+  assert.equal(fake.state.disabled, 1, 'it puts the layer back down after the teardown');
+  assert.equal(fake.state.destroyed, 1);
+});
+
+test('a hide that lands while enable() is in flight wins over the late enable', async () => {
+  const fake = heldLayer();
+  fake.state.settle = 'hold';
+  const result = await initLoiterCandidates({
+    viewer: fakeViewer(),
+    services: fakeServices(),
+    fetchImpl: fetchReturning(POINT_BODY),
+    createLayer: () => {
+      const layer = fake.layer;
+      return {
+        ...layer,
+        enable: (v) => (fake.state.enabled++ === 0 ? Promise.resolve() : layer.enable(v)),
+      };
+    },
+  });
+  const showing = result.setShow(true);
+  assert.equal(await result.setShow(false), true);
+  fake.resolveEnable();
+  assert.equal(await showing, false, 'a superseded show never claims the map is showing');
+  assert.ok(fake.state.disabled >= 1);
 });

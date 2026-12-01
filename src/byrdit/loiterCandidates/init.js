@@ -32,7 +32,8 @@ export const LAYER_SOURCE = 'Private research (byrdit/audis only)';
  *   fetchImpl?: typeof fetch,
  *   createLayer?: (options: object, services: object) => object,
  * }} [deps]
- * @returns {Promise<{ layer: object, destroy(): void }|null>}
+ * @returns {Promise<{ layer: object, setShow: (visible: boolean) =>
+ *   Promise<boolean>, destroy(): void }|null>}
  */
 export async function initLoiterCandidates({
   viewer = null,
@@ -70,26 +71,58 @@ export async function initLoiterCandidates({
     }
     return null;
   }
+
+  // `enable()` is asynchronous on the production layer (it fetches nothing,
+  // but it builds and uploads the draw sets), so a switch is only real once
+  // its enable has settled. Every switch takes a ticket: a settle that is no
+  // longer the newest request — or that lands after a teardown — answers
+  // false and leaves nothing drawn, instead of reporting a success the map
+  // never reached.
+  let destroyed = false;
+  let request = 0;
+
   return {
     layer,
     /**
-     * Hide or show the ONE tools-phase mount. enable()/disable() keep the
+     * Hide or show the ONE tools-phase mount. disable()/enable() keep the
      * parsed features cached (see localGeojsonCore), so this never refetches.
+     * @param {boolean} visible
+     * @returns {Promise<boolean>} Whether the map is now in that state.
      */
-    setShow(visible) {
+    async setShow(visible) {
+      const ticket = ++request;
+      if (destroyed) return false;
       const show = Boolean(visible);
-      try {
-        if (show) {
-          Promise.resolve(layer.enable?.(viewer)).catch(() => {});
-        } else {
+      if (!show) {
+        try {
           layer.disable?.(viewer);
+        } catch {
+          return false;
         }
-      } catch {
-        // Best-effort only: a layer that cannot toggle keeps its current draw.
+        return !destroyed && ticket === request;
       }
-      return true;
+      try {
+        await layer.enable?.(viewer);
+      } catch {
+        return false;
+      }
+      if (destroyed) {
+        // The owner let this mount go while enable() was in flight: the
+        // layer came back drawn after the teardown, so put it down again.
+        try {
+          layer.disable?.(viewer);
+        } catch {
+          // Nothing more to do; the owner is destroying it anyway.
+        }
+        return false;
+      }
+      // A newer switch (or a hide) landed while this one was in flight: this
+      // settle is not the state of the map.
+      return ticket === request;
     },
     destroy() {
+      destroyed = true;
+      request += 1;
       try {
         layer.destroy?.(viewer);
       } catch {

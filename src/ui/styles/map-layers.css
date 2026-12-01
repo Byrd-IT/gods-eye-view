@@ -637,6 +637,18 @@
 .gev-fishing-possible[hidden] {
   display: none;
 }
+/* One labelled group inside Fishing (structures / context): its own column,
+   so the subhead, note and rows keep the block's spacing. `[hidden]` is
+   spelled out because a flex box ignores the default hidden rule. */
+.gev-fishing-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.gev-fishing-group[hidden] {
+  display: none;
+}
 .gev-fishing-subhead {
   margin: 2px 0 0;
   color: var(--text-dim, #8a94a0);

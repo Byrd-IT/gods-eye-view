@@ -5371,8 +5371,6 @@
   "Boat History": "船舶履歴",
   "Data Layers": "データレイヤー",
   "Open in Data Layers": "データレイヤーで開く",
-  "Ocean layers": "海洋レイヤー",
-  "Each toggle drives its own Data Layers row.": "各スイッチはデータレイヤーの各行を操作します。",
   "Sea-floor charts": "海底図",
   "Possible structures": "可能性のある構造物",
   "Private marks this login may draw. Nothing here is a charted structure.": "このログインのみが表示できる非公開マークです。ここにあるものは海図上の構造物ではありません。",
