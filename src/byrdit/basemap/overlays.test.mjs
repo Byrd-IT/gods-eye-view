@@ -879,10 +879,12 @@ test('groups: splat builds (odm-sp-*) get their own group right after Byrd Ranch
   ])
     assert.equal(groupOfOverlay(id).id, 'byrd-ranch-splats', id);
   const ids = ALL_OVERLAY_GROUPS.map((g) => g.id);
-  assert.equal(
-    ids.indexOf('byrd-ranch-splats'),
-    ids.indexOf('byrd-ranch') + 1,
-    'the splats are listed right after the builds',
+  // Under the builds, and after any site-specific splat group that claims its
+  // own builds first (Poco Loco).
+  assert.deepEqual(
+    ids.slice(ids.indexOf('byrd-ranch'), ids.indexOf('byrd-ranch') + 3),
+    ['byrd-ranch', 'poco-loco-splats', 'byrd-ranch-splats'],
+    'the splats are listed right under the builds',
   );
   assert.equal(ALL_OVERLAY_GROUPS.at(-1).id, 'other');
 });
@@ -915,9 +917,9 @@ test('grouped panel: the splat builds show in their own section, collapsed, unde
   });
   const sections = panel.element.find((n) => n.attrs['data-group']);
   const order = sections.map((n) => n.attrs['data-group']);
-  assert.equal(
-    order.indexOf('byrd-ranch-splats'),
-    order.indexOf('byrd-ranch') + 1,
+  assert.deepEqual(
+    order.slice(order.indexOf('byrd-ranch'), order.indexOf('byrd-ranch') + 3),
+    ['byrd-ranch', 'poco-loco-splats', 'byrd-ranch-splats'],
     'the splat section sits right under the builds',
   );
   const part = (g, pattern) =>
@@ -938,6 +940,135 @@ test('grouped panel: the splat builds show in their own section, collapsed, unde
     'collapsed by default',
   );
   assert.equal(part('byrd-ranch-splats', /gev-ov-group-head/).attrs['aria-expanded'], 'false');
+});
+
+test('groups: Poco Loco splats (odm-sp-pocoloco-*) get their own group, matched before the general splat group', () => {
+  // The live build, and the ids it will grow into (another budget of the same
+  // build, a later build of the same site).
+  for (const id of [
+    'odm-sp-pocoloco-8f750e-50k',
+    'odm-sp-pocoloco-8f750e-100k',
+    'odm-sp-pocoloco-4c7a12-50k',
+    // The word `ranch` must not hand a Poco Loco build to the Byrd Ranch groups.
+    'odm-sp-pocoloco-ranch-barn',
+    // Ids are lower-cased before matching.
+    'ODM-SP-POCOLOCO-8F750E-50K',
+  ])
+    assert.equal(groupOfOverlay(id).id, 'poco-loco-splats', id);
+  // Anchored near misses stay with the general splats.
+  for (const id of [
+    'odm-sp-xpocoloco-8f750e-50k', // the prefix merely ends in `pocoloco`
+    'odm-sp-pocoloco', // no build suffix
+    'odm-sp-pocoloco8f750e', // no hyphen after the site name
+    'odm-sp-ranch-pocoloco-8f750e', // `pocoloco` not at the id start
+  ])
+    assert.equal(groupOfOverlay(id).id, 'byrd-ranch-splats', id);
+  const ids = ALL_OVERLAY_GROUPS.map((g) => g.id);
+  assert.equal(
+    ids.indexOf('poco-loco-splats'),
+    ids.indexOf('byrd-ranch') + 1,
+    'listed right after the builds',
+  );
+  assert.ok(
+    ids.indexOf('poco-loco-splats') < ids.indexOf('byrd-ranch-splats'),
+    'first match wins: the explicit Poco Loco rule is listed before the general splat rule',
+  );
+});
+
+test('grouped panel: Poco Loco splats list in their own section above the Byrd Ranch splats, and every layer is still shown', () => {
+  const layers = [
+    {
+      id: 'odm-sp-pocoloco-8f750e-50k',
+      name: 'Poco Loco barn splat (50k)',
+      kind: '3d',
+      splat: true,
+      model: { splat: true, groundM: 150 },
+      enabled: true,
+      opacity: 1,
+    },
+    {
+      id: 'odm-sp-pocoloco-4c7a12-50k',
+      name: 'Poco Loco corral splat (50k)',
+      kind: '3d',
+      splat: true,
+      model: { splat: true, groundM: 148 },
+      enabled: false,
+      opacity: 1,
+    },
+    {
+      id: 'odm-sp-t2-w9o00-10k',
+      name: 'Byrd Ranch T2 splat (10k)',
+      kind: '3d',
+      splat: true,
+      model: { splat: true, groundM: 112 },
+      enabled: false,
+      opacity: 1,
+    },
+    { id: 'odm-preview-687d2c64', name: 'Byrd Ranch shop flat', enabled: false, opacity: 1 },
+  ];
+  const panel = createOverlaysPanel({
+    container: new Node('div'),
+    doc: fakeDoc(),
+    state: { layers },
+    grouped: true,
+    embedded: true,
+    onEnabled() {},
+    onOpacity() {},
+    onMove() {},
+    onCanopy() {},
+    onFlyTo() {},
+    onDetail() {},
+  });
+  const sections = panel.element.find((n) => n.attrs['data-group']);
+  const order = sections.map((n) => n.attrs['data-group']);
+  assert.equal(
+    order.indexOf('poco-loco-splats'),
+    order.indexOf('byrd-ranch') + 1,
+    'the Poco Loco section sits under the builds',
+  );
+  assert.ok(
+    order.indexOf('poco-loco-splats') < order.indexOf('byrd-ranch-splats'),
+    'and above the general splat section',
+  );
+  const rowIds = (g) =>
+    sections
+      .find((n) => n.attrs['data-group'] === g)
+      .find((n) => n.attrs['data-overlay'])
+      .map((n) => n.attrs['data-overlay']);
+  assert.deepEqual(rowIds('poco-loco-splats'), [
+    'odm-sp-pocoloco-8f750e-50k',
+    'odm-sp-pocoloco-4c7a12-50k',
+  ]);
+  assert.deepEqual(rowIds('byrd-ranch-splats'), ['odm-sp-t2-w9o00-10k']);
+  assert.deepEqual(rowIds('byrd-ranch'), ['odm-preview-687d2c64']);
+  // Grouping is a section, not a filter: every layer the state carries is
+  // still a row, no row is hidden, and no row appears that the state lacks.
+  const all = panel.element.find((n) => n.attrs['data-overlay']);
+  assert.deepEqual(
+    all.map((n) => n.attrs['data-overlay']).sort(),
+    layers.map((l) => l.id).sort(),
+  );
+  assert.deepEqual(
+    all.filter((n) => n.hidden).map((n) => n.attrs['data-overlay']),
+    [],
+  );
+  // No Poco Loco layer in the state, no Poco Loco section on screen.
+  const bare = createOverlaysPanel({
+    container: new Node('div'),
+    doc: fakeDoc(),
+    state: { layers: layers.slice(2) },
+    grouped: true,
+    embedded: true,
+    onEnabled() {},
+    onOpacity() {},
+    onMove() {},
+  });
+  assert.equal(
+    bare.element.find((n) => n.attrs['data-group'] === 'poco-loco-splats')[0]
+      .hidden,
+    true,
+    'an empty section is not listed',
+  );
 });
 
 test('search: every word must match name, id or group title; empty matches all', () => {
@@ -1014,6 +1145,7 @@ test('grouped panel: Lakes open first, other groups collapsed, 63 rows, search b
   assert.deepEqual(order, [
     'lakes',
     'byrd-ranch',
+    'poco-loco-splats',
     'byrd-ranch-splats',
     'topo',
     'hillshade',

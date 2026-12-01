@@ -22,11 +22,31 @@ export const OVERLAY_GROUPS = Object.freeze([
     title: msg('Byrd Ranch builds'),
     test: /^odm-(?!sp-)/,
   }),
+  // Poco Loco splat builds: the explicit `odm-sp-pocoloco-` prefix, matched
+  // BEFORE the general splat group below, because this list is also the match
+  // order and the first match wins. So `odm-sp-pocoloco-<hash>-<budget>`
+  // (e.g. `odm-sp-pocoloco-8f750e-50k`) and any later build of that site land
+  // here even though they are `odm-sp-*` too — including ids that also carry
+  // the word `ranch`. Anchored at the id start and to the trailing hyphen, so
+  // near misses stay with the general splats: `odm-sp-xpocoloco-...`,
+  // `odm-sp-pocoloco` (no build suffix) and `odm-sp-ranch-pocoloco-...`
+  // (`pocoloco` not at the id start).
+  // A grouping rule only: it decides the sidebar section a layer is listed
+  // under, never whether the layer is published, offered or reachable. The
+  // proxy's allow-list (composeOverlays) drops nothing here and nothing gains
+  // an id, so the private Poco Loco builds keep exactly the visibility the
+  // manifest and the basemap auth already give them.
+  Object.freeze({
+    id: 'poco-loco-splats',
+    title: msg('Poco Loco splats'),
+    test: /^odm-sp-pocoloco-/,
+  }),
   // Gaussian splat builds published automatically from the splat viewer
   // (S3 gev_splat_sync); ids odm-sp-*. Next in the list, so the splats show
   // right under the builds they came from: this one list is both the match
   // order (first match wins) and the display order, and the builds' test
-  // skips `odm-sp-` ids to leave them here.
+  // skips `odm-sp-` ids to leave them here. The Poco Loco group above takes
+  // its own splats out of this one first.
   Object.freeze({
     id: 'byrd-ranch-splats',
     title: msg('Byrd Ranch splats'),
