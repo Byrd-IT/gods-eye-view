@@ -14,31 +14,73 @@ function fakeServices() {
   return { id: 'fake-services' };
 }
 
-/** A layer whose enable() the test settles by hand. */
+/**
+ * A layer whose enable() the test settles by hand. `visible` tracks what the
+ * map would actually show, so a test can assert the real outcome rather than
+ * only the number of calls: enable() draws on settle, disable() puts it down.
+ */
 function heldLayer() {
-  const state = { enabled: 0, disabled: 0, destroyed: 0, settle: null };
-  let resolveEnable;
-  const pending = new Promise((resolve) => {
-    resolveEnable = resolve;
-  });
+  const state = {
+    enabled: 0,
+    disabled: 0,
+    destroyed: 0,
+    visible: false,
+    settle: null,
+  };
+  const pending = [];
   return {
     state,
-    resolveEnable,
+    /** Settle the oldest held enable, drawing the layer like a real enable. */
+    resolveEnable() {
+      const next = pending.shift();
+      if (!next) throw new Error('no held enable to settle');
+      next.resolve();
+      return next.done;
+    },
     layer: {
       enable: () => {
         state.enabled += 1;
-        return state.settle === 'reject'
-          ? Promise.reject(new Error('enable failed'))
-          : state.settle === 'hold'
-            ? pending
-            : Promise.resolve();
+        if (state.settle === 'reject') {
+          return Promise.reject(new Error('enable failed'));
+        }
+        if (state.settle === 'hold') {
+          let resolve;
+          const gate = new Promise((settle) => {
+            resolve = settle;
+          });
+          const done = gate.then(() => {
+            state.visible = true;
+          });
+          pending.push({ resolve, done });
+          return done;
+        }
+        state.visible = true;
+        return Promise.resolve();
       },
       disable: () => {
         state.disabled += 1;
+        state.visible = false;
       },
       destroy: () => {
         state.destroyed += 1;
+        state.visible = false;
       },
+    },
+  };
+}
+
+/** The mount's own enable() already ran; only the toggles are held. */
+function mountEnabledLayer(fake) {
+  const { enable } = fake.layer;
+  return {
+    ...fake.layer,
+    enable: (viewer) => {
+      if (fake.state.enabled === 0) {
+        fake.state.enabled += 1;
+        fake.state.visible = true;
+        return Promise.resolve();
+      }
+      return enable(viewer);
     },
   };
 }
@@ -290,22 +332,11 @@ test('setShow answers false after destroy(), never a pretend success', async () 
 test('a destroy landing while enable() is in flight is not resurrected', async () => {
   const fake = heldLayer();
   fake.state.settle = 'hold';
-  const viewer = fakeViewer();
-  const fake2 = fake;
   const result = await initLoiterCandidates({
-    viewer,
+    viewer: fakeViewer(),
     services: fakeServices(),
     fetchImpl: fetchReturning(POINT_BODY),
-    createLayer: () => {
-      const layer = fake2.layer;
-      return {
-        ...layer,
-        // The first enable (the mount's own) resolves immediately; the
-        // toggle's enable is the one held.
-        enable: (v) =>
-          fake2.state.enabled++ === 0 ? Promise.resolve() : layer.enable(v),
-      };
-    },
+    createLayer: () => mountEnabledLayer(fake),
   });
   const showing = result.setShow(true);
   result.destroy();
@@ -316,6 +347,7 @@ test('a destroy landing while enable() is in flight is not resurrected', async (
     1,
     'it puts the layer back down after the teardown',
   );
+  assert.equal(fake.state.visible, false, 'the map is not left drawn');
   assert.equal(fake.state.destroyed, 1);
 });
 
@@ -326,22 +358,53 @@ test('a hide that lands while enable() is in flight wins over the late enable', 
     viewer: fakeViewer(),
     services: fakeServices(),
     fetchImpl: fetchReturning(POINT_BODY),
-    createLayer: () => {
-      const layer = fake.layer;
-      return {
-        ...layer,
-        enable: (v) =>
-          fake.state.enabled++ === 0 ? Promise.resolve() : layer.enable(v),
-      };
-    },
+    createLayer: () => mountEnabledLayer(fake),
   });
   const showing = result.setShow(true);
   assert.equal(await result.setShow(false), true);
+  assert.equal(fake.state.visible, false, 'the hide takes the layer down');
   fake.resolveEnable();
   assert.equal(
     await showing,
     false,
     'a superseded show never claims the map is showing',
   );
-  assert.ok(fake.state.disabled >= 1);
+  assert.equal(
+    fake.state.visible,
+    false,
+    'the late enable is put back down, not left drawn behind a hide',
+  );
+  assert.equal(
+    fake.state.disabled,
+    2,
+    'the hide, then the superseded enable, each put the layer down',
+  );
+});
+
+test('show, hide, show: a newer show is not undone by an older enable', async () => {
+  const fake = heldLayer();
+  fake.state.settle = 'hold';
+  const result = await initLoiterCandidates({
+    viewer: fakeViewer(),
+    services: fakeServices(),
+    fetchImpl: fetchReturning(POINT_BODY),
+    createLayer: () => mountEnabledLayer(fake),
+  });
+  const firstShow = result.setShow(true);
+  assert.equal(await result.setShow(false), true);
+  const secondShow = result.setShow(true);
+  assert.equal(fake.state.enabled, 3, 'mount, first show, second show');
+  // The first show settles after the hide and the newer show: its intent is
+  // no longer the owner's, and the newest ask is "show", so it must NOT
+  // disable the map the newer show is bringing up.
+  fake.resolveEnable();
+  assert.equal(await firstShow, false);
+  assert.equal(
+    fake.state.disabled,
+    1,
+    'only the hide ran; the newer show survives the stale enable',
+  );
+  fake.resolveEnable();
+  assert.equal(await secondShow, true, 'the newest show owns the map');
+  assert.equal(fake.state.visible, true, 'the map is left drawn');
 });

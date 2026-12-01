@@ -5729,5 +5729,12 @@
   "Possible structures": "Возможные структуры",
   "Private marks this login may draw. Nothing here is a charted structure.": "Личные метки, которые может рисовать этот вход. Здесь нет ни одной нанесённой на карту структуры.",
   "Fishing tools": "Инструменты рыбалки",
-  "Boat history": "История лодки"
+  "Boat history": "История лодки",
+  "Structures found": "Найденные структуры",
+  "Charted reefs, platforms, wrecks, obstructions and pipelines.": "Нанесённые на карту рифы, платформы, затонувшие суда, препятствия и трубопроводы.",
+  "Context layers": "Слои контекста",
+  "Water, weather and depth context. None of these is a structure.": "Контекст воды, погоды и глубины. Ни один из них не является структурой.",
+  "Fishing candidates": "Кандидаты для рыбалки",
+  "AIS loiter candidates": "Кандидаты дрейфа AIS",
+  "Private marks, this login only.": "Личные метки, только этот вход."
 }

@@ -12,6 +12,7 @@ import {
   openDataLayers,
 } from './fishingSection.js';
 import { OCEAN_LAYERS } from '../ocean/oceanLayers.js';
+import { setMessageOverrides } from '../../i18n/index.js';
 import { createOverlaysMenuPanel } from './overlaysPanel.js';
 import {
   bindLayerFinder,
@@ -387,6 +388,17 @@ function feedHandle() {
   };
 }
 
+/** A promise a test settles by hand: an async mount answer held open. */
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
 function subscribeTo(hub) {
   return {
     subscribe: (id, listener) => hub.subscribe(id, listener),
@@ -576,6 +588,216 @@ test('a renderer refusal is never published as a successful toggle', async () =>
   assert.equal(legacy.status('fishing-candidates').shown, false);
   assert.equal(legacy.setEnabled('fishing-candidates', true), true);
   assert.equal(legacy.status('fishing-candidates').shown, true);
+});
+
+test('an async refusal is optimistic only until it settles, then reverts', async () => {
+  // The loiter mount's setShow returns a Promise: the row may show the click
+  // at once, but a `false` answer must land back on the state the map kept.
+  const hub = createPrivateFeedHub();
+  const section = createFishingSection({
+    doc: fakeDoc(),
+    privateFeeds: subscribeTo(hub),
+  });
+  await section.ready;
+  const answer = deferred();
+  const handle = {
+    calls: [],
+    setShow(visible) {
+      handle.calls.push(visible);
+      return visible === false ? answer.promise : true;
+    },
+  };
+  hub.settle('fishing-candidates', handle);
+  const box = section.element.find(
+    (node) => node.attrs['data-private-toggle'] === 'fishing-candidates',
+  )[0];
+  const seen = [];
+  hub.subscribe('fishing-candidates', (status) => seen.push(status.shown));
+  box.checked = false; // the click the row already applied optimistically
+  assert.equal(
+    hub.setEnabled('fishing-candidates', false),
+    true,
+    'a thenable is an in-flight toggle, not a refusal',
+  );
+  assert.equal(hub.status('fishing-candidates').shown, false);
+  assert.equal(
+    box.checked,
+    false,
+    'the click is not flickered back mid-flight',
+  );
+  assert.equal(seen.at(-1), false);
+
+  answer.resolve(false);
+  await answer.promise;
+  await Promise.resolve();
+  assert.equal(
+    hub.status('fishing-candidates').shown,
+    true,
+    'the refusal publishes the state the map kept',
+  );
+  assert.equal(box.checked, true, 'and the row follows the hub');
+  assert.equal(seen.at(-1), true);
+  assert.deepEqual(handle.calls, [true, false], 'one prime and one switch');
+});
+
+test('an async switch that succeeds keeps the requested state', async () => {
+  const hub = createPrivateFeedHub();
+  const answer = deferred();
+  hub.settle('fishing-candidates', {
+    setShow: (visible) => (visible === false ? answer.promise : true),
+  });
+  assert.equal(hub.setEnabled('fishing-candidates', false), true);
+  answer.resolve(true);
+  await answer.promise;
+  await Promise.resolve();
+  assert.equal(hub.status('fishing-candidates').shown, false);
+  assert.equal(hub.status('fishing-candidates').available, true);
+});
+
+test('an async rejection reverts the toggle and never goes unhandled', async () => {
+  const unhandled = [];
+  const onUnhandled = (reason) => unhandled.push(reason);
+  process.on('unhandledRejection', onUnhandled);
+  try {
+    const hub = createPrivateFeedHub();
+    const answer = deferred();
+    hub.settle('fishing-candidates', {
+      setShow: (visible) => (visible === false ? answer.promise : true),
+    });
+    assert.equal(hub.setEnabled('fishing-candidates', false), true);
+    assert.equal(hub.status('fishing-candidates').shown, false);
+    answer.reject(new Error('enable failed'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(
+      hub.status('fishing-candidates').shown,
+      true,
+      'a rejected switch is a refusal',
+    );
+    assert.deepEqual(unhandled, [], 'the promise was handled');
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+  }
+});
+
+test('a stale async answer never moves a newer switch', async () => {
+  const hub = createPrivateFeedHub();
+  const answers = [];
+  const handle = {
+    setShow() {
+      const answer = deferred();
+      answers.push(answer);
+      return answer.promise;
+    },
+  };
+  hub.settle('fishing-candidates', handle);
+  assert.equal(answers.length, 1, 'the mount primes with one show');
+  answers[0].resolve(true);
+  assert.equal(hub.setEnabled('fishing-candidates', false), true);
+  assert.equal(hub.setEnabled('fishing-candidates', true), true);
+  assert.equal(hub.status('fishing-candidates').shown, true);
+
+  // The OLDER hide fails after the newer show was requested: its verdict is
+  // about a state the user already replaced.
+  answers[1].resolve(false);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(hub.status('fishing-candidates').shown, true);
+
+  answers[2].resolve(true);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(hub.status('fishing-candidates').shown, true);
+});
+
+test('destroy publishes unavailable but keeps the row subscribed for a remount', async () => {
+  const hub = createPrivateFeedHub();
+  const section = createFishingSection({
+    doc: fakeDoc(),
+    privateFeeds: subscribeTo(hub),
+  });
+  await section.ready;
+  const first = feedHandle();
+  hub.settle('fishing-candidates', first);
+  const seen = [];
+  hub.subscribe('fishing-candidates', (status) => seen.push(status.available));
+  assert.deepEqual(
+    visiblePrivateRows(section).map((row) => row.attrs['data-private']),
+    ['fishing-candidates'],
+  );
+
+  hub.destroy('fishing-candidates');
+  assert.equal(first.calls.destroyed, 1, 'the released mount is torn down');
+  assert.equal(hub.status('fishing-candidates').available, false);
+  assert.equal(seen.at(-1), false, 'teardown is published, not silent');
+  assert.deepEqual(
+    visiblePrivateRows(section),
+    [],
+    'the row goes with the layer the map no longer has',
+  );
+
+  // The hub outlives the phase: the SAME subscription hears the remount.
+  const second = feedHandle();
+  hub.settle('fishing-candidates', second);
+  assert.equal(seen.at(-1), true);
+  assert.deepEqual(
+    visiblePrivateRows(section).map((row) => row.attrs['data-private']),
+    ['fishing-candidates'],
+  );
+  const box = section.element.find(
+    (node) => node.attrs['data-private-toggle'] === 'fishing-candidates',
+  )[0];
+  assert.equal(box.checked, true);
+  assert.equal(box.disabled, false);
+});
+
+test('a rejected switch from a released mount cannot touch the new handle', async () => {
+  const hub = createPrivateFeedHub();
+  const pending = deferred();
+  const oldHandle = {
+    setShow: (visible) => (visible === false ? pending.promise : true),
+  };
+  hub.settle('fishing-candidates', oldHandle);
+  assert.equal(hub.setEnabled('fishing-candidates', false), true);
+  // The phase is torn down while its hide is still in flight, and a new mount
+  // takes the row before the old answer arrives.
+  hub.destroy('fishing-candidates');
+  const fresh = feedHandle();
+  hub.settle('fishing-candidates', fresh);
+  pending.reject(new Error('enable failed after teardown'));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(hub.status('fishing-candidates').available, true);
+  assert.equal(hub.status('fishing-candidates').shown, true);
+  assert.deepEqual(fresh.calls.shown, [true], 'the new mount is never hidden');
+});
+
+test('the private labels and caveats are translated at render time', async () => {
+  setMessageOverrides({
+    en: {
+      'Fishing candidates': 'Fishing marks (host)',
+      'Private marks, this login only.': 'Only this session sees these marks.',
+    },
+  });
+  try {
+    const section = createFishingSection({ doc: fakeDoc() });
+    await section.ready;
+    const names = section.element
+      .find((node) => node.attrs.class === 'gev-fishing-name')
+      .map((node) => node.textContent);
+    assert.ok(names.includes('Fishing marks (host)'));
+    const caveats = section.element
+      .find((node) => node.attrs.class === 'gev-fishing-caveat')
+      .map((node) => node.textContent);
+    assert.deepEqual(caveats, [
+      'Only this session sees these marks.',
+      'Only this session sees these marks.',
+    ]);
+    const box = section.element.find(
+      (node) => node.attrs['data-private-toggle'] === 'fishing-candidates',
+    )[0];
+    assert.equal(box.attrs['aria-label'], 'Fishing marks (host)');
+  } finally {
+    setMessageOverrides({});
+  }
 });
 
 test('destroying the block unsubscribes the rows from the feed hub', async () => {

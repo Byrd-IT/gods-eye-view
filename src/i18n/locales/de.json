@@ -5493,5 +5493,12 @@
   "Possible structures": "Mögliche Strukturen",
   "Private marks this login may draw. Nothing here is a charted structure.": "Private Markierungen, die dieser Zugang zeichnen darf. Nichts hier ist eine kartierte Struktur.",
   "Fishing tools": "Angelwerkzeuge",
-  "Boat history": "Bootsverlauf"
+  "Boat history": "Bootsverlauf",
+  "Structures found": "Gefundene Strukturen",
+  "Charted reefs, platforms, wrecks, obstructions and pipelines.": "Kartierte Riffe, Plattformen, Wracks, Hindernisse und Pipelines.",
+  "Context layers": "Kontext-Ebenen",
+  "Water, weather and depth context. None of these is a structure.": "Kontext für Wasser, Wetter und Tiefe. Nichts davon ist eine Struktur.",
+  "Fishing candidates": "Fisch-Kandidaten",
+  "AIS loiter candidates": "AIS-Wartekandidaten",
+  "Private marks, this login only.": "Private Markierungen, nur dieser Zugang."
 }

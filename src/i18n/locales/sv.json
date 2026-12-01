@@ -5493,5 +5493,12 @@
   "Possible structures": "Möjliga strukturer",
   "Private marks this login may draw. Nothing here is a charted structure.": "Privata markeringar som den här inloggningen får rita. Inget här är en kartlagd struktur.",
   "Fishing tools": "Fiskeverktyg",
-  "Boat history": "Båthistorik"
+  "Boat history": "Båthistorik",
+  "Structures found": "Hittade strukturer",
+  "Charted reefs, platforms, wrecks, obstructions and pipelines.": "Kartlagda rev, plattformar, vrak, hinder och pipelines.",
+  "Context layers": "Kontextlager",
+  "Water, weather and depth context. None of these is a structure.": "Kontext för vatten, väder och djup. Ingen av dessa är en struktur.",
+  "Fishing candidates": "Fiskekandidater",
+  "AIS loiter candidates": "AIS-kandidater i uppehåll",
+  "Private marks, this login only.": "Privata markeringar, endast den här inloggningen."
 }

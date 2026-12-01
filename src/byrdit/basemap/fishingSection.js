@@ -31,7 +31,7 @@
  * - Boat history: a direct open tool for the one marine panel that has no
  *   layer of its own here. No generic Trip planner / Solunar / Context chips.
  */
-import { t } from '../../i18n/index.js';
+import { msg, t } from '../../i18n/index.js';
 import { layerFinderFor } from '../../ui/layerFinderFilter.js';
 import { OCEAN_LAYERS } from '../ocean/oceanLayers.js';
 
@@ -115,13 +115,13 @@ export function fishingOverlayIds(layers) {
 export const PRIVATE_ROWS = Object.freeze([
   Object.freeze({
     id: 'fishing-candidates',
-    label: 'Fishing candidates',
-    caveat: 'Private marks, this login only.',
+    label: msg('Fishing candidates'),
+    caveat: msg('Private marks, this login only.'),
   }),
   Object.freeze({
     id: 'loiter-candidates',
-    label: 'AIS loiter candidates',
-    caveat: 'Private marks, this login only.',
+    label: msg('AIS loiter candidates'),
+    caveat: msg('Private marks, this login only.'),
   }),
 ]);
 
@@ -149,8 +149,16 @@ export function createPrivateFeedHub() {
         handle: null,
         available: false,
         shown: true,
+        // The last state the mount itself confirmed, so a later refusal reverts
+        // to what the map shows rather than to a request that never landed.
+        confirmed: true,
         settled: false,
         listeners: new Set(),
+        // A mount (settle/destroy) outranks every switch in flight, and each
+        // switch outranks its predecessors: an async answer only publishes
+        // while it carries the newest pair. Stale answers change nothing.
+        mountToken: 0,
+        toggleSeq: 0,
       };
       feeds.set(id, entry);
     }
@@ -170,6 +178,12 @@ export function createPrivateFeedHub() {
         // One row that throws cannot hide the other feed's row.
       }
     }
+  };
+  /** A mount's `setShow` may answer later; a thenable is never a refusal. */
+  const thenable = (value) => value != null && typeof value.then === 'function';
+  /** Drop an async answer nobody can carry: it must never go unhandled. */
+  const silence = (value) => {
+    Promise.resolve(value).catch(() => {});
   };
   return {
     subscribe(id, listener) {
@@ -196,8 +210,23 @@ export function createPrivateFeedHub() {
       entry.settled = true;
       entry.handle = next;
       entry.available = Boolean(next);
+      // A different mount now owns this row: switches started by the previous
+      // handle are no longer the map's state.
+      entry.mountToken += 1;
+      entry.toggleSeq += 1;
+      entry.confirmed = true;
       if (!entry.available) entry.shown = true;
-      else next.setShow?.(entry.shown);
+      else {
+        entry.shown = true;
+        try {
+          const priming = next.setShow?.(entry.shown);
+          // A mount that primes with an async refusal still owns a shown row;
+          // the promise must not surface as an unhandled rejection.
+          if (thenable(priming)) silence(priming);
+        } catch {
+          // A mount that cannot prime is simply left at its own default.
+        }
+      }
       notify(entry);
       return true;
     },
@@ -209,6 +238,8 @@ export function createPrivateFeedHub() {
       if (typeof entry.handle?.setShow !== 'function') return false;
       const next = Boolean(on);
       const previous = entry.shown;
+      const mountToken = entry.mountToken;
+      const seq = ++entry.toggleSeq;
       entry.shown = next;
       let applied;
       try {
@@ -220,12 +251,37 @@ export function createPrivateFeedHub() {
         notify(entry);
         return false;
       }
+      if (thenable(applied)) {
+        // The mount answers later (a layer that has to enable async). The row
+        // keeps the requested state only until it settles; a false or a
+        // rejection then reverts it to the last state the map confirmed. An
+        // answer superseded by a newer switch or by a remount is dropped, so a
+        // stale rejection can never move a new handle's row.
+        const settleToggle = (ok) => {
+          if (entry.mountToken !== mountToken || entry.toggleSeq !== seq)
+            return;
+          if (ok) {
+            entry.confirmed = next;
+            return;
+          }
+          if (entry.shown === entry.confirmed) return;
+          entry.shown = entry.confirmed;
+          notify(entry);
+        };
+        applied.then(
+          (value) => settleToggle(value !== false),
+          () => settleToggle(false),
+        );
+        notify(entry);
+        return true;
+      }
       // Only an explicit false is a refusal (legacy mounts return nothing).
       if (applied === false) {
         entry.shown = previous;
         notify(entry);
         return false;
       }
+      entry.confirmed = next;
       notify(entry);
       return true;
     },
@@ -236,16 +292,25 @@ export function createPrivateFeedHub() {
     destroy(id) {
       const entry = feeds.get(id);
       if (!entry) return;
-      entry.listeners.clear();
-      try {
-        entry.handle?.destroy?.();
-      } catch {
-        // Best-effort teardown only.
-      }
+      // Invalidate every switch in flight: its answer describes a mount that is
+      // gone, and the handle a remount publishes must not inherit the verdict.
+      entry.mountToken += 1;
+      entry.toggleSeq += 1;
+      const handle = entry.handle;
       entry.handle = null;
       entry.available = false;
       entry.shown = true;
+      entry.confirmed = true;
       entry.settled = false;
+      try {
+        handle?.destroy?.();
+      } catch {
+        // Best-effort teardown only.
+      }
+      // The section's subscriptions stay: the hub outlives the phase, so the
+      // same rows hear about the remount that settles next. Publish the removal
+      // now, or a live block keeps a row whose layer the map no longer has.
+      notify(entry);
     },
   };
 }
@@ -727,8 +792,8 @@ export function createFishingSection({
   // pipeline open the block. Water, weather and depth are context and sit
   // after the private gate.
   const structures = fishingGroup({
-    title: 'Structures found',
-    note: 'Charted reefs, platforms, wrecks, obstructions and pipelines.',
+    title: msg('Structures found'),
+    note: msg('Charted reefs, platforms, wrecks, obstructions and pipelines.'),
     cls: 'gev-fishing-structures',
   });
   groups.push(structures.wrap);
@@ -802,18 +867,19 @@ export function createFishingSection({
         attrs: {
           type: 'checkbox',
           'data-private-toggle': spec.id,
-          'aria-label': spec.label,
+          // A private row's label is translated exactly like every other row's.
+          'aria-label': t(spec.label),
         },
       });
       el(doc, 'span', {
         cls: 'gev-fishing-name',
         parent: label,
-        text: spec.label,
+        text: t(spec.label),
       });
       el(doc, 'span', {
         cls: 'gev-fishing-caveat',
         parent: row,
-        text: spec.caveat,
+        text: t(spec.caveat),
       });
       box.addEventListener('change', () => {
         const on = Boolean(box.checked);
@@ -853,8 +919,10 @@ export function createFishingSection({
 
   // ---- Context layers: the water itself, never a structure ---------------
   const context = fishingGroup({
-    title: 'Context layers',
-    note: 'Water, weather and depth context. None of these is a structure.',
+    title: msg('Context layers'),
+    note: msg(
+      'Water, weather and depth context. None of these is a structure.',
+    ),
     cls: 'gev-fishing-context',
   });
   groups.push(context.wrap);

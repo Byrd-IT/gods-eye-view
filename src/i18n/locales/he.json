@@ -5611,5 +5611,12 @@
   "Possible structures": "מבנים אפשריים",
   "Private marks this login may draw. Nothing here is a charted structure.": "סימונים פרטיים שהכניסה הזו רשאית לצייר. דבר כאן אינו מבנה מסומן במפה.",
   "Fishing tools": "כלי דיג",
-  "Boat history": "היסטוריית סירה"
+  "Boat history": "היסטוריית סירה",
+  "Structures found": "מבנים שנמצאו",
+  "Charted reefs, platforms, wrecks, obstructions and pipelines.": "שוניות, אסדות, ספינות טבועות, מכשולים וצינורות המסומנים במפה.",
+  "Context layers": "שכבות הקשר",
+  "Water, weather and depth context. None of these is a structure.": "הקשר של מים, מזג אוויר ועומק. אף אחד מאלה אינו מבנה.",
+  "Fishing candidates": "מועמדים לדיג",
+  "AIS loiter candidates": "מועמדי שיטוט AIS",
+  "Private marks, this login only.": "סימונים פרטיים, הכניסה הזו בלבד."
 }

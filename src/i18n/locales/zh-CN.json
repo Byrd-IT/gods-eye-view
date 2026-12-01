@@ -5375,5 +5375,12 @@
   "Possible structures": "可能的结构",
   "Private marks this login may draw. Nothing here is a charted structure.": "此登录可绘制的私有标记。这里的任何内容都不是海图上的结构。",
   "Fishing tools": "钓鱼工具",
-  "Boat history": "船只历史"
+  "Boat history": "船只历史",
+  "Structures found": "发现的结构物",
+  "Charted reefs, platforms, wrecks, obstructions and pipelines.": "海图标注的礁石、平台、沉船、障碍物和管道。",
+  "Context layers": "背景图层",
+  "Water, weather and depth context. None of these is a structure.": "水域、天气和水深背景。这些都不是结构物。",
+  "Fishing candidates": "钓鱼候选点",
+  "AIS loiter candidates": "AIS 徘徊候选点",
+  "Private marks, this login only.": "私有标记，仅限此登录。"
 }

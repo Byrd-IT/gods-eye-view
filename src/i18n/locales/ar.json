@@ -5965,5 +5965,12 @@
   "Possible structures": "الهياكل المحتملة",
   "Private marks this login may draw. Nothing here is a charted structure.": "علامات خاصة يمكن لهذا الدخول رسمها. لا شيء هنا هيكل مرسوم على الخريطة.",
   "Fishing tools": "أدوات الصيد",
-  "Boat history": "سجل القارب"
+  "Boat history": "سجل القارب",
+  "Structures found": "الهياكل المكتشفة",
+  "Charted reefs, platforms, wrecks, obstructions and pipelines.": "الشعاب والمنصات وحطام السفن والعوائق وخطوط الأنابيب المرسومة على الخريطة.",
+  "Context layers": "طبقات السياق",
+  "Water, weather and depth context. None of these is a structure.": "سياق المياه والطقس والعمق. لا شيء من هذه هيكل.",
+  "Fishing candidates": "مرشّحات الصيد",
+  "AIS loiter candidates": "مرشّحات التحويم AIS",
+  "Private marks, this login only.": "علامات خاصة، هذا الدخول فقط."
 }

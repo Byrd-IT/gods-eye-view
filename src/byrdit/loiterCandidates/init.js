@@ -80,6 +80,10 @@ export async function initLoiterCandidates({
   // never reached.
   let destroyed = false;
   let request = 0;
+  // The newest switch's intent. A superseded enable() must not leave the map
+  // drawn when the owner's latest ask was "hide" (or teardown), but it must
+  // NOT undo a newer show whose own enable() is still in flight.
+  let latestShow = false;
 
   return {
     layer,
@@ -91,8 +95,9 @@ export async function initLoiterCandidates({
      */
     async setShow(visible) {
       const ticket = ++request;
-      if (destroyed) return false;
       const show = Boolean(visible);
+      latestShow = show;
+      if (destroyed) return false;
       if (!show) {
         try {
           layer.disable?.(viewer);
@@ -116,9 +121,22 @@ export async function initLoiterCandidates({
         }
         return false;
       }
-      // A newer switch (or a hide) landed while this one was in flight: this
-      // settle is not the state of the map.
-      return ticket === request;
+      if (ticket !== request) {
+        // A newer switch landed while this one was in flight. If the newest
+        // intent is still "show", that switch's own enable() owns the map and
+        // this one must leave it drawn. If the owner asked to hide, this late
+        // enable() just re-drew a layer the hide already took down: put it
+        // back down, or the map would stay up while setShow said hidden.
+        if (!latestShow) {
+          try {
+            layer.disable?.(viewer);
+          } catch {
+            return false;
+          }
+        }
+        return false;
+      }
+      return true;
     },
     destroy() {
       destroyed = true;

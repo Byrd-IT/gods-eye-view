@@ -5375,5 +5375,12 @@
   "Possible structures": "可能性のある構造物",
   "Private marks this login may draw. Nothing here is a charted structure.": "このログインのみが表示できる非公開マークです。ここにあるものは海図上の構造物ではありません。",
   "Fishing tools": "釣りツール",
-  "Boat history": "船の履歴"
+  "Boat history": "船の履歴",
+  "Structures found": "見つかった構造物",
+  "Charted reefs, platforms, wrecks, obstructions and pipelines.": "海図に記載された礁、プラットフォーム、沈没船、障害物、パイプライン。",
+  "Context layers": "コンテキストレイヤー",
+  "Water, weather and depth context. None of these is a structure.": "水域、気象、水深のコンテキスト。いずれも構造物ではありません。",
+  "Fishing candidates": "釣りの候補",
+  "AIS loiter candidates": "AIS 滞留候補",
+  "Private marks, this login only.": "非公開マーク、このログインのみ。"
 }
