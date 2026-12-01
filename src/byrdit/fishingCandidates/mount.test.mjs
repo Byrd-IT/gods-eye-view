@@ -47,6 +47,10 @@ function fakeDraw() {
         set(items) {
           this.items = items;
         },
+        shown: [],
+        setShown(row, shown) {
+          this.shown.push([row, shown]);
+        },
         dispose() {
           this.disposed += 1;
         },
@@ -68,6 +72,9 @@ function fakeServices() {
       },
       clearSource(source) {
         calls.push(['clearSource', source]);
+      },
+      setVisible(source, visible) {
+        calls.push(['setVisible', source, visible]);
       },
     },
   };
@@ -258,4 +265,41 @@ test('the data route answering 403 is a no-op, not an error', async () => {
   assert.equal(typeof layer.destroy, 'function');
   assert.equal(draw.sets.length, 0);
   assert.deepEqual(services.calls, []);
+});
+
+test('setShow hides and shows the SAME mount without disposing or refetching', async () => {
+  const { calls, fetchImpl } = fakeFetch();
+  const draw = fakeDraw();
+  const services = fakeServices();
+  const layer = await attachFishingCandidatesLayer({
+    viewer,
+    fetchImpl,
+    drawOf: () => draw,
+    services,
+    now,
+  });
+  assert.equal(Number.isFinite(layer.mountedAt), true);
+  const set = draw.sets[0];
+  const fetches = calls.length;
+
+  assert.equal(layer.setShow(false), true);
+  assert.equal(layer.isShown(), false);
+  assert.deepEqual(
+    set.shown,
+    set.items.map((_, row) => [row, false]),
+    'every icon row is hidden, not removed',
+  );
+  assert.equal(set.disposed, 0, 'hiding never disposes the set');
+  assert.deepEqual(services.calls.at(-1), ['setVisible', SOURCE_NAME, false]);
+  assert.equal(set.items.length, 1, 'the data is still loaded');
+
+  assert.equal(layer.setShow(true), true);
+  assert.equal(layer.isShown(), true);
+  assert.deepEqual(services.calls.at(-1), ['setVisible', SOURCE_NAME, true]);
+  assert.equal(calls.length, fetches, 'no refetch on hide or show');
+  assert.equal(set.disposed, 0);
+
+  layer.destroy();
+  assert.equal(set.disposed, 1);
+  assert.equal(layer.setShow(true), false, 'a destroyed mount stays down');
 });

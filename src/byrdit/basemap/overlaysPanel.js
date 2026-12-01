@@ -1,5 +1,10 @@
 import { t } from '../../i18n/index.js';
 import { ensureMapLayersCard } from './mapLayersCard.js';
+import {
+  FISHING_SECTION_ID,
+  createFishingSection,
+  fishingOverlayIds,
+} from './fishingSection.js';
 import { syncChipGroup } from '../../ui/chipGroup.js';
 import { withCanopyLow } from './canopyOptions.js';
 import { createSlider } from '../../ui/slider.js';
@@ -485,6 +490,40 @@ export function createOverlaysMenuPanel(
     doc,
   });
   if (!panel) return null;
+  // Fishing is the first block of the card: real toggles for the ten ocean
+  // layers (through their own Data Layers rows) and for the runtime sea-floor
+  // chart overlays that are actually offered, so this block never mounts,
+  // fetches or registers a layer of its own. The private rows only appear
+  // after the server's own gate answers for this login.
+  let current = options.state ?? { layers: [] };
+  const overlayRows = () =>
+    (current.layers ?? [])
+      .filter((layer) => fishingOverlayIds([layer]).length === 1)
+      .map((layer) => ({
+        id: layer.id,
+        label: layer.name,
+        enabled: Boolean(layer.enabled),
+        opacity: layer.opacity ?? 1,
+      }));
+  // Only a document that can build elements can host the block; a headless
+  // doc still gets the Map layers panel exactly as before.
+  const fishing =
+    typeof doc?.createElement === 'function'
+      ? createFishingSection({
+          doc,
+          overlays: {
+            rows: overlayRows,
+            setEnabled: (id, on) => options.onEnabled?.(id, on),
+            setOpacity: (id, value) => options.onOpacity?.(id, value),
+          },
+          ...(options.fishing ?? {}),
+        })
+      : null;
+  const previous =
+    card.body?.querySelector?.(`#${FISHING_SECTION_ID}`) ??
+    doc.getElementById?.(FISHING_SECTION_ID);
+  previous?.remove?.();
+  if (fishing && card.body?.prepend) card.body.prepend(fishing.element);
   let claimed = false;
   const release = () => {
     if (!claimed) return;
@@ -493,7 +532,11 @@ export function createOverlaysMenuPanel(
   };
   return {
     element: panel.element,
-    update: (next) => panel.update(next),
+    update: (next) => {
+      current = next ?? current;
+      panel.update(next);
+      fishing?.update(next);
+    },
     setVisible(visible) {
       panel.setVisible(visible);
       if (visible && !claimed) {
@@ -503,6 +546,7 @@ export function createOverlaysMenuPanel(
     },
     destroy() {
       release();
+      fishing?.destroy();
       panel.destroy();
     },
   };

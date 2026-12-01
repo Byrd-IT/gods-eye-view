@@ -24,6 +24,7 @@ import { initBoatHistory } from '../byrdit/boatHistory/panel.js';
 import { createBoatsClient } from '../byrdit/boatHistory/client.js';
 import { createBoatsVoice } from '../byrdit/boatHistory/boatsVoice.js';
 import { initLoiterCandidates } from '../byrdit/loiterCandidates/init.js';
+import { privateFeedHubFor } from '../byrdit/basemap/fishingSection.js';
 import { createLocalGeoJsonLayer } from '../data/localGeojsonCore.js';
 import { findCamera } from '../render/rendererOf.js';
 import { createBuildingFootprintProvider } from '../byrdit/dronePlan/buildingFootprints.js';
@@ -305,16 +306,26 @@ export function createApplicationTools({
     services: localGeoJsonServices,
     createLayer: createLocalGeoJsonLayer,
   }).then((loiterCandidates) => {
-    if (!loiterCandidates) return;
+    // Publish THIS tools-phase mount to the shared feed hub: the Fishing
+    // block's AIS row appears only if this mount produced a layer, and its
+    // toggle drives this same handle (setShow), never a second mount.
+    const feedHub = privateFeedHubFor(window);
+    if (!loiterCandidates) {
+      feedHub.settle('loiter-candidates', null);
+      return;
+    }
     if (loiterCandidatesTornDown) {
       loiterCandidates.destroy();
+      feedHub.settle('loiter-candidates', null);
       return;
     }
     window.__gevLoiterCandidates = loiterCandidates;
+    feedHub.settle('loiter-candidates', loiterCandidates);
     defer(() => {
       if (window.__gevLoiterCandidates === loiterCandidates) {
         delete window.__gevLoiterCandidates;
       }
+      feedHub.destroy('loiter-candidates');
       loiterCandidates.destroy();
     });
   });

@@ -122,7 +122,14 @@ export function normalizeBasemapConfig(raw) {
     url: terrainUrl,
     version: typeof t.version === 'string' ? t.version : null,
     maxzoom: zoom(t.maxzoom) ?? 0,
-    waterMask: t.waterMask !== false,
+    // The tile set advertises the `watermask` extension, but ships the mask
+    // for only part of its tiles: in the Gulf of Mexico whole tiles carry a
+    // mask while the tiles beside them carry none. Cesium shades the ocean
+    // only where a mask exists, so a partial set paints tile-shaped
+    // rectangles over open water (a right-angled seam on the tile grid where
+    // the masks stop). Ask for masks only when the service states that its
+    // mask set is complete.
+    waterMask: t.waterMask === true && t.waterMaskComplete === true,
   };
   const regions = (Array.isArray(i.regions) ? i.regions : [])
     .map((r) => ({ bounds: bounds(r?.bounds), maxzoom: zoom(r?.maxzoom) }))

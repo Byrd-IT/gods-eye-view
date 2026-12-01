@@ -37,7 +37,7 @@ test('a served config normalizes to the stack shape', () => {
   assert.equal(config.available, true);
   assert.equal(config.unavailableReason, null);
   assert.equal(config.terrain.url, SERVED.terrain.url);
-  assert.equal(config.terrain.waterMask, true);
+  assert.equal(config.terrain.waterMask, false);
   assert.equal(config.imagery.url, SERVED.imagery.url);
   assert.equal(config.imagery.baseMaxzoom, 8);
   assert.equal(config.imagery.maxzoom, 14);
@@ -52,6 +52,55 @@ test('a served config normalizes to the stack shape', () => {
     rootAttemptsPerHour: 3,
   });
   assert.equal(DEFAULT_SWITCH.reRootAgeMs, 9_000_000);
+});
+
+test('the water mask is opt-in and requires a complete mask set', () => {
+  // Built from scratch so a "missing" field stays missing: spreading SERVED
+  // would re-introduce its waterMask: true.
+  const base = {
+    available: true,
+    url: SERVED.terrain.url,
+    version: SERVED.terrain.version,
+    maxzoom: 14,
+  };
+  const waterMaskFor = (terrain) =>
+    normalizeBasemapConfig({ ...SERVED, terrain: { ...base, ...terrain } })
+      .terrain.waterMask;
+
+  assert.equal(
+    waterMaskFor({ waterMask: true, waterMaskComplete: true }),
+    true,
+    'complete set, opted in: requested',
+  );
+  assert.equal(
+    waterMaskFor({ waterMask: true, waterMaskComplete: false }),
+    false,
+    'advertised but known partial: not requested',
+  );
+  assert.equal(
+    waterMaskFor({ waterMask: true }),
+    false,
+    'completeness unstated: not requested',
+  );
+  assert.equal(
+    waterMaskFor({ waterMask: false, waterMaskComplete: true }),
+    false,
+    'mask off wins even if completeness is claimed',
+  );
+  assert.equal(waterMaskFor({}), false, 'both fields missing: not requested');
+  assert.equal(
+    waterMaskFor({ waterMask: 'true', waterMaskComplete: 'true' }),
+    false,
+    'truthy strings are not an opt-in',
+  );
+  assert.equal(
+    waterMaskFor({ waterMask: true, waterMaskComplete: 1 }),
+    false,
+    'a non-boolean completeness flag is not an opt-in',
+  );
+  // The served fixture advertises the mask but no completeness claim, so the
+  // stack must not ask Cesium for masks (the partial-set rectangle bug).
+  assert.equal(normalizeBasemapConfig(SERVED).terrain.waterMask, false);
 });
 
 test('only same-origin /basemap/ paths are accepted', () => {

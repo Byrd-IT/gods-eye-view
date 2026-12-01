@@ -37,6 +37,7 @@ import { attachCoveragePanel } from '../photoCoverage/panel.js';
 import { createCoverageStore } from '../photoCoverage/store.js';
 import { attachSplatAreasPanel } from '../splatAreas/panel.js';
 import { attachFishingCandidatesLayer } from '../fishingCandidates/mount.js';
+import { privateFeedHubFor } from './fishingSection.js';
 
 /**
  * Entry point used by src/app/scene.js (BASEMAP.md 4.3).
@@ -217,6 +218,16 @@ export async function openBasemap({
       // wrapped panel below can forward into it once it exists.
       let ranchMaps = null;
       // M2: overlay layers (only when the server offers an overlays block).
+      // The Fishing block's private rows subscribe to the ONE hub below: each
+      // row is driven by its own feed's mount, and toggling it never destroys
+      // or re-fetches that mount.
+      const privateFeedHub = privateFeedHubFor(
+        viewer?.container?.ownerDocument?.defaultView ?? null,
+      );
+      const privateFeeds = {
+        subscribe: (id, listener) => privateFeedHub.subscribe(id, listener),
+        setEnabled: (id, on) => privateFeedHub.setEnabled(id, on),
+      };
       const overlays =
         config.available && config.overlays?.available
           ? attachOverlays({
@@ -233,6 +244,7 @@ export async function openBasemap({
               createPanel: (options) => {
                 const panel = createOverlaysMenuPanel({
                   ...options,
+                  fishing: { privateFeeds },
                   onOpenAerial: naip
                     ? () => {
                         const menu = ensureTimeTravelMenu(
@@ -286,12 +298,31 @@ export async function openBasemap({
         : null;
       // Fishing candidates (owner order 2026-11-29, card t_0adc41a7): a private
       // overlay for exactly two logins, server-gated; see
-      // src/byrdit/fishingCandidates. No panel row, no toggle UI — invisible to
-      // any other login by design. Mounted once here, never polled.
-      const detachFishingCandidates = attachFishingCandidatesLayer({
+      // src/byrdit/fishingCandidates. Mounted once here, never polled. Its row
+      // appears only when THIS mount settles as a real layer, and its toggle
+      // calls the mount's own setShow — the layer is never torn down and
+      // re-fetched to hide or show it.
+      // The AIS loiter candidates are mounted by the tools phase
+      // (src/app/tools.js) and published on the same hub; this file never
+      // mounts, destroys or replaces that mount.
+      const fishingMount = attachFishingCandidatesLayer({
         viewer,
         fetchImpl,
-      });
+      }).then(
+        (handle) => {
+          // noLayer() (a login the server turned away) has no mountedAt: it is
+          // a refusal, not a mount, and must not produce a row.
+          privateFeedHub.settle(
+            'fishing-candidates',
+            Number.isFinite(handle?.mountedAt) ? handle : null,
+          );
+          return handle;
+        },
+        () => {
+          privateFeedHub.settle('fishing-candidates', null);
+          return null;
+        },
+      );
       if (splatCard) {
         if (detachSplatAreas || detachCoverage) splatCard.show();
       } else if (detachCoverage) {
@@ -372,10 +403,10 @@ export async function openBasemap({
         detachSplatAreas?.();
         // Fishing candidates mount asynchronously: undo whatever landed, and
         // swallow the refusal (a login the server turned away has nothing).
-        detachFishingCandidates?.then?.(
-          (layer) => layer?.destroy?.(),
-          () => {},
-        );
+        // The loiter candidates belong to the tools phase, which tears its own
+        // mount down; this file never destroyed them.
+        fishingMount?.then?.((layer) => layer?.destroy?.(), () => {});
+        privateFeedHub.destroy('fishing-candidates');
         coverageCard?.hide();
         splatCard?.hide();
         ranchCard?.hide();

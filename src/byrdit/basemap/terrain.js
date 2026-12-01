@@ -37,7 +37,7 @@ export async function createBasemapTerrain(
         kind: 'quantizedMesh',
         url: terrain.url,
         requestVertexNormals: true,
-        requestWaterMask: terrain.waterMask !== false,
+        requestWaterMask: terrain.waterMask === true,
       },
     };
   } catch (error) {

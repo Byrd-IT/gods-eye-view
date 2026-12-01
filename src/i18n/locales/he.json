@@ -5604,5 +5604,14 @@
   "TRIP PLANNER": "מתכנן יציאות",
   "Trip Planner": "מתכנן יציאות",
   "BOAT HISTORY": "היסטוריית סירות",
-  "Boat History": "היסטוריית סירות"
+  "Boat History": "היסטוריית סירות",
+  "Data Layers": "שכבות נתונים",
+  "Open in Data Layers": "פתח בשכבות נתונים",
+  "Ocean layers": "שכבות אוקיינוס",
+  "Each toggle drives its own Data Layers row.": "כל מתג שולט בשורה שלו בשכבות נתונים.",
+  "Sea-floor charts": "מפות קרקעית הים",
+  "Possible structures": "מבנים אפשריים",
+  "Private marks this login may draw. Nothing here is a charted structure.": "סימונים פרטיים שהכניסה הזו רשאית לצייר. דבר כאן אינו מבנה מסומן במפה.",
+  "Fishing tools": "כלי דיג",
+  "Boat history": "היסטוריית סירה"
 }

@@ -68,6 +68,7 @@ export async function attachFishingCandidatesLayer({
     const items = candidateDrawItems(points);
     if (!items.icons.length) return noLayer();
 
+
     const draw = drawOfImpl(viewer);
     if (typeof draw?.icons !== 'function') return noLayer();
     set = draw.icons({ id: ICON_SET, show: true });
@@ -100,11 +101,35 @@ export async function attachFishingCandidatesLayer({
     );
 
     let destroyed = false;
+    let shown = true;
     return {
       mountedAt: now(),
+      /**
+       * Hide or show THIS mount without touching its data: the icon rows stay
+       * uploaded and the click cards stay registered, so turning the row back
+       * on never refetches and never remounts.
+       */
+      setShow(visible) {
+        if (destroyed) return false;
+        shown = Boolean(visible);
+        try {
+          for (let row = 0; row < items.icons.length; row += 1) {
+            set?.setShown?.(row, shown);
+          }
+          services.overlayHost?.setVisible?.(SOURCE_NAME, shown);
+        } catch {
+          // A renderer that cannot hide leaves the marks drawn; the row still
+          // reflects the requested state rather than destroying the layer.
+        }
+        return true;
+      },
+      isShown() {
+        return shown && !destroyed;
+      },
       destroy() {
         if (destroyed) return;
         destroyed = true;
+        shown = false;
         try {
           set?.dispose?.();
         } catch {

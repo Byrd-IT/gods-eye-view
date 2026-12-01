@@ -5604,5 +5604,14 @@
   "TRIP PLANNER": "PLANIFICATEUR DE SORTIE",
   "Trip Planner": "Planificateur de sortie",
   "BOAT HISTORY": "HISTORIQUE DES BATEAUX",
-  "Boat History": "Historique des bateaux"
+  "Boat History": "Historique des bateaux",
+  "Data Layers": "Couches de données",
+  "Open in Data Layers": "Ouvrir dans Couches de données",
+  "Ocean layers": "Couches océaniques",
+  "Each toggle drives its own Data Layers row.": "Chaque interrupteur pilote sa propre ligne dans Couches de données.",
+  "Sea-floor charts": "Cartes des fonds marins",
+  "Possible structures": "Structures possibles",
+  "Private marks this login may draw. Nothing here is a charted structure.": "Marques privées que cette session peut afficher. Rien ici n'est une structure cartographiée.",
+  "Fishing tools": "Outils de pêche",
+  "Boat history": "Historique du bateau"
 }

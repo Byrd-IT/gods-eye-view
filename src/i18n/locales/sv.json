@@ -5486,5 +5486,14 @@
   "TRIP PLANNER": "TURPLANERARE",
   "Trip Planner": "Turplanerare",
   "BOAT HISTORY": "BÅTHISTORIK",
-  "Boat History": "Båthistorik"
+  "Boat History": "Båthistorik",
+  "Data Layers": "Datalager",
+  "Open in Data Layers": "Öppna i Datalager",
+  "Ocean layers": "Havslager",
+  "Each toggle drives its own Data Layers row.": "Varje reglage styr sin egen rad i Datalager.",
+  "Sea-floor charts": "Sjöbottskartor",
+  "Possible structures": "Möjliga strukturer",
+  "Private marks this login may draw. Nothing here is a charted structure.": "Privata markeringar som den här inloggningen får rita. Inget här är en kartlagd struktur.",
+  "Fishing tools": "Fiskeverktyg",
+  "Boat history": "Båthistorik"
 }

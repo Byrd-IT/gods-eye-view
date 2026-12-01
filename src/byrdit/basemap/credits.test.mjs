@@ -30,7 +30,12 @@ test('BASEMAP.md 4.4 credit strings, exactly', () => {
 });
 
 test('every layer in use is credited, in a fixed order', () => {
-  const config = normalizeBasemapConfig(SERVED);
+  // The mask credit attaches to a mask Cesium actually requests, so this
+  // case opts in to a complete mask set (the gate lives in config.js).
+  const config = normalizeBasemapConfig({
+    ...SERVED,
+    terrain: { ...SERVED.terrain, waterMask: true, waterMaskComplete: true },
+  });
   assert.deepEqual(basemapCredits(config), [
     'Contains modified Copernicus Sentinel data 2025',
     'NASA GIBS / EOSDIS',

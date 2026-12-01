@@ -42,9 +42,35 @@ test('terrain: the same-origin folder as a quantized-mesh spec, normals + water 
       kind: 'quantizedMesh',
       url: TERRAIN_FOLDER,
       requestVertexNormals: true,
-      requestWaterMask: true,
+      requestWaterMask: false,
     },
   });
+});
+
+test('terrain: requestWaterMask follows the opt-in and is off when missing', async () => {
+  const specFor = async (terrain) => {
+    const { fetchImpl } = fakeFetch();
+    const result = await createBasemapTerrain(terrain, {
+      fetchImpl,
+      fallback: () => assert.fail('no fallback'),
+    });
+    return result.spec.requestWaterMask;
+  };
+
+  assert.equal(await specFor({ url: TERRAIN_FOLDER, waterMask: true }), true);
+  assert.equal(await specFor({ url: TERRAIN_FOLDER, waterMask: false }), false);
+  assert.equal(await specFor({ url: TERRAIN_FOLDER }), false);
+  // The normalized stack shape carries the gate: the served fixture advertises
+  // a mask without a completeness claim, so nothing is requested.
+  assert.equal(config.terrain.waterMask, false);
+  assert.equal(await specFor(config.terrain), false);
+  // Only an explicit completeness claim turns the request back on.
+  const complete = normalizeBasemapConfig({
+    ...SERVED,
+    terrain: { ...SERVED.terrain, waterMask: true, waterMaskComplete: true },
+  });
+  assert.equal(complete.terrain.waterMask, true);
+  assert.equal(await specFor(complete.terrain), true);
 });
 
 test('terrain: layer.json failure opens on the fallback terrain', async () => {

@@ -588,3 +588,185 @@
 .gev-rm-detail .gev-photo-coverage select[aria-label='Coverage model'] {
   display: none;
 }
+/* Fishing: the FIRST block of the Map layers card. A prominent collapsible
+   header, the ten ocean rows with their own toggle, opacity and legend, the
+   runtime sea-floor chart rows that are actually offered, then the private
+   "Possible structures" block (rendered only after the server establishes the
+   login). Every row, toggle, opacity control and group below this block is
+   unchanged. */
+.gev-fishing {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid var(--glass-border, rgba(255, 255, 255, 0.14));
+}
+.gev-fishing-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 0;
+  color: var(--text-primary, #ffffff);
+  font: 700 13px/1.2 var(--font-mono, ui-monospace, monospace);
+  letter-spacing: 1.2px;
+  text-align: start;
+  text-transform: uppercase;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.gev-fishing-caret {
+  flex: 0 0 auto;
+}
+.gev-fishing-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.gev-fishing-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.gev-fishing[data-expanded='false'] .gev-fishing-body,
+.gev-fishing-body[hidden],
+.gev-fishing-possible[hidden] {
+  display: none;
+}
+.gev-fishing-subhead {
+  margin: 2px 0 0;
+  color: var(--text-dim, #8a94a0);
+  font: 600 9px/1.2 var(--font-mono, ui-monospace, monospace);
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+}
+.gev-fishing-note,
+.gev-fishing-caveat {
+  margin: 0;
+  color: var(--text-dim, #8a94a0);
+  font-size: 10px;
+  line-height: 1.3;
+}
+.gev-fishing-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gev-fishing-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.gev-fishing-swatch {
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+.gev-fishing-legend {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 3px;
+}
+.gev-fishing-icon {
+  flex: 0 0 auto;
+  font-size: 10px;
+  line-height: 1;
+}
+.gev-fishing-toggle {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  cursor: pointer;
+}
+.gev-fishing-toggle input[type='checkbox'] {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent, #00d4ff);
+}
+.gev-fishing-row input[type='range'] {
+  flex: 0 0 84px;
+  width: 84px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent, #00d4ff);
+}
+.gev-fishing-opacity {
+  flex: 0 0 auto;
+  min-width: 30px;
+  color: var(--text-dim, #8a94a0);
+  font: 10px/1 var(--font-mono, ui-monospace, monospace);
+  text-align: end;
+}
+.gev-fishing-charts[hidden] {
+  display: none;
+}
+.gev-fishing-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.gev-fishing-link,
+.gev-fishing-chip {
+  flex: 0 0 auto;
+  min-height: 28px;
+  padding: 2px 7px;
+  color: var(--text-secondary, #c8d0da);
+  font: inherit;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.14));
+  border-radius: var(--btn-radius, 4px);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.gev-fishing-link:hover,
+.gev-fishing-chip:hover {
+  border-color: var(--accent, #00d4ff);
+}
+.gev-fishing-count {
+  flex: 0 0 auto;
+  min-width: 20px;
+  padding: 0 5px;
+  color: var(--accent, #00d4ff);
+  font-weight: 700;
+  text-align: center;
+  background: rgba(0, 212, 255, 0.12);
+  border-radius: 999px;
+}
+.gev-fishing-caveat {
+  flex: 1 1 100%;
+}
+.gev-fishing-possible {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 8px;
+  border-left: 2px solid var(--accent, #00d4ff);
+}
+.gev-fishing-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-top: 2px;
+}
+@media (pointer: coarse) {
+  .gev-fishing-head,
+  .gev-fishing-link,
+  .gev-fishing-chip {
+    min-height: 44px;
+  }
+}

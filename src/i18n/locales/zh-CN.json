@@ -5368,5 +5368,14 @@
   "TRIP PLANNER": "行程规划",
   "Trip Planner": "行程规划",
   "BOAT HISTORY": "船只历史",
-  "Boat History": "船只历史"
+  "Boat History": "船只历史",
+  "Data Layers": "数据图层",
+  "Open in Data Layers": "在数据图层中打开",
+  "Ocean layers": "海洋图层",
+  "Each toggle drives its own Data Layers row.": "每个开关控制其对应的数据图层行。",
+  "Sea-floor charts": "海底图",
+  "Possible structures": "可能的结构",
+  "Private marks this login may draw. Nothing here is a charted structure.": "此登录可绘制的私有标记。这里的任何内容都不是海图上的结构。",
+  "Fishing tools": "钓鱼工具",
+  "Boat history": "船只历史"
 }

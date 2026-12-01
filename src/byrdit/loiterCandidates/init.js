@@ -72,6 +72,23 @@ export async function initLoiterCandidates({
   }
   return {
     layer,
+    /**
+     * Hide or show the ONE tools-phase mount. enable()/disable() keep the
+     * parsed features cached (see localGeojsonCore), so this never refetches.
+     */
+    setShow(visible) {
+      const show = Boolean(visible);
+      try {
+        if (show) {
+          Promise.resolve(layer.enable?.(viewer)).catch(() => {});
+        } else {
+          layer.disable?.(viewer);
+        }
+      } catch {
+        // Best-effort only: a layer that cannot toggle keeps its current draw.
+      }
+      return true;
+    },
     destroy() {
       try {
         layer.destroy?.(viewer);
