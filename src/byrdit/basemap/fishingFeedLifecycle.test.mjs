@@ -64,11 +64,14 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-/** Idempotent like the real mount: destroying twice is still one teardown. */
+/**
+ * A mount that counts EVERY destroy call. The layer itself is not idempotent on
+ * purpose: exactly-once teardown is the claim's job (tearDownMount), so a second
+ * call must show up as a second count instead of being swallowed here.
+ */
 const mountHandle = () => {
   const handle = { mountedAt: 1, destroyed: 0 };
   handle.destroy = () => {
-    if (handle.destroyed) return;
     handle.destroyed += 1;
   };
   return handle;
@@ -96,7 +99,50 @@ test('a fishing mount that settles after detach is let go, not published', async
     false,
     'the row never appeared after detach',
   );
-  assert.equal(late.destroyed, 1, 'the late layer was destroyed instead');
+  assert.equal(
+    late.destroyed,
+    1,
+    'the late layer was destroyed instead, exactly once',
+  );
+  // A second settle of the same teardown paths must not reach the layer again.
+  await tick();
+  assert.equal(
+    late.destroyed,
+    1,
+    'the early release tore the late layer down exactly once',
+  );
+  result.destroy();
+});
+
+test('a release after the mount published destroys the layer exactly once', async () => {
+  const held = deferred();
+  const { hook, result } = await openPage(() => held.promise);
+  const detach = result.attach(controller());
+  const hub = hook.__gevPrivateFeeds;
+  const layer = mountHandle();
+  held.resolve(layer);
+  await tick();
+  assert.equal(
+    hub.status('fishing-candidates').available,
+    true,
+    'the mount published its row',
+  );
+
+  // Late release: the claim published this handle, so release() and this
+  // attach's own settle cleanup both point at the same layer.
+  detach();
+  assert.equal(
+    hub.status('fishing-candidates').available,
+    false,
+    'the row cleared with the layer',
+  );
+  assert.equal(layer.destroyed, 1, 'the late release tore the layer down');
+  await tick();
+  assert.equal(
+    layer.destroyed,
+    1,
+    'the late release tore the layer down exactly once',
+  );
   result.destroy();
 });
 

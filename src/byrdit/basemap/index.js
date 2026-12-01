@@ -38,7 +38,7 @@ import { createCoverageStore } from '../photoCoverage/store.js';
 import { attachSplatAreasPanel } from '../splatAreas/panel.js';
 import { attachFishingCandidatesLayer } from '../fishingCandidates/mount.js';
 import { privateFeedHubFor } from './fishingSection.js';
-import { claimPrivateFeed } from './privateFeedClaims.js';
+import { claimPrivateFeed, tearDownMount } from './privateFeedClaims.js';
 
 /**
  * Entry point used by src/app/scene.js (BASEMAP.md 4.3).
@@ -412,10 +412,14 @@ export async function openBasemap({
         detachSplatAreas?.();
         // Fishing candidates mount asynchronously: undo whatever landed, and
         // swallow the refusal (a login the server turned away has nothing).
+        // The teardown goes through tearDownMount so it is exactly-once with
+        // the claim's own paths: this attach's claim may already have destroyed
+        // the layer (a superseded settle) or may destroy it right here in
+        // release(), and a layer must never be torn down twice.
         // The loiter candidates belong to the tools phase, which tears its own
         // mount down; this file never destroyed them.
         fishingMount?.then?.(
-          (layer) => layer?.destroy?.(),
+          (layer) => tearDownMount(layer),
           () => {},
         );
         // Clear the row only while this attach is still its newest claim: a
