@@ -52,15 +52,30 @@ test('no viewer, no services, or no createLayer function: returns null without c
     return { status: 200, json: async () => ({ points: [] }) };
   };
   assert.equal(
-    await initLoiterCandidates({ viewer: null, services: fakeServices(), fetchImpl, createLayer: () => ({}) }),
+    await initLoiterCandidates({
+      viewer: null,
+      services: fakeServices(),
+      fetchImpl,
+      createLayer: () => ({}),
+    }),
     null,
   );
   assert.equal(
-    await initLoiterCandidates({ viewer: fakeViewer(), services: null, fetchImpl, createLayer: () => ({}) }),
+    await initLoiterCandidates({
+      viewer: fakeViewer(),
+      services: null,
+      fetchImpl,
+      createLayer: () => ({}),
+    }),
     null,
   );
   assert.equal(
-    await initLoiterCandidates({ viewer: fakeViewer(), services: fakeServices(), fetchImpl, createLayer: undefined }),
+    await initLoiterCandidates({
+      viewer: fakeViewer(),
+      services: fakeServices(),
+      fetchImpl,
+      createLayer: undefined,
+    }),
     null,
   );
   assert.equal(fetchCalled, false);
@@ -135,7 +150,10 @@ test('a layer whose enable() throws is destroyed and initLoiterCandidates return
   const result = await initLoiterCandidates({
     viewer: fakeViewer(),
     services: fakeServices(),
-    fetchImpl: fetchReturning({ points: [{ id: 'a', lat: 1, lon: 1 }], caveats: [] }),
+    fetchImpl: fetchReturning({
+      points: [{ id: 'a', lat: 1, lon: 1 }],
+      caveats: [],
+    }),
     createLayer: () => ({
       enable: async () => {
         throw new Error('enable failed');
@@ -153,7 +171,10 @@ test('a createLayer() that returns something with no enable() function returns n
   const result = await initLoiterCandidates({
     viewer: fakeViewer(),
     services: fakeServices(),
-    fetchImpl: fetchReturning({ points: [{ id: 'a', lat: 1, lon: 1 }], caveats: [] }),
+    fetchImpl: fetchReturning({
+      points: [{ id: 'a', lat: 1, lon: 1 }],
+      caveats: [],
+    }),
     createLayer: () => null,
   });
   assert.equal(result, null);
@@ -165,7 +186,10 @@ test('destroy() calls layer.destroy(viewer)', async () => {
   const result = await initLoiterCandidates({
     viewer,
     services: fakeServices(),
-    fetchImpl: fetchReturning({ points: [{ id: 'a', lat: 1, lon: 1 }], caveats: [] }),
+    fetchImpl: fetchReturning({
+      points: [{ id: 'a', lat: 1, lon: 1 }],
+      caveats: [],
+    }),
     createLayer: () => ({
       enable: async () => {},
       destroy: (v) => {
@@ -181,7 +205,10 @@ test('destroy() never throws even if layer.destroy() itself throws', async () =>
   const result = await initLoiterCandidates({
     viewer: fakeViewer(),
     services: fakeServices(),
-    fetchImpl: fetchReturning({ points: [{ id: 'a', lat: 1, lon: 1 }], caveats: [] }),
+    fetchImpl: fetchReturning({
+      points: [{ id: 'a', lat: 1, lon: 1 }],
+      caveats: [],
+    }),
     createLayer: () => ({
       enable: async () => {},
       destroy: () => {
@@ -204,7 +231,11 @@ test('setShow answers the real outcome of the layer’s async enable and sync di
   assert.equal(await result.setShow(false), true);
   assert.equal(fake.state.disabled, 1);
   assert.equal(await result.setShow(true), true);
-  assert.equal(fake.state.enabled, 2, 'the mount is re-enabled, never re-created');
+  assert.equal(
+    fake.state.enabled,
+    2,
+    'the mount is re-enabled, never re-created',
+  );
 });
 
 test('setShow answers false when a hide cannot run, and when enable rejects', async () => {
@@ -216,7 +247,11 @@ test('setShow answers false when a hide cannot run, and when enable rejects', as
     createLayer: () => fake.layer,
   });
   fake.state.settle = 'reject';
-  assert.equal(await result.setShow(true), false, 'a rejected enable is not a success');
+  assert.equal(
+    await result.setShow(true),
+    false,
+    'a rejected enable is not a success',
+  );
   fake.state.settle = 'resolve';
   const refusing = {
     enable: async () => {},
@@ -231,7 +266,11 @@ test('setShow answers false when a hide cannot run, and when enable rejects', as
     fetchImpl: fetchReturning(POINT_BODY),
     createLayer: () => refusing,
   });
-  assert.equal(await other.setShow(false), false, 'a throwing disable is not a success');
+  assert.equal(
+    await other.setShow(false),
+    false,
+    'a throwing disable is not a success',
+  );
 });
 
 test('setShow answers false after destroy(), never a pretend success', async () => {
@@ -263,7 +302,8 @@ test('a destroy landing while enable() is in flight is not resurrected', async (
         ...layer,
         // The first enable (the mount's own) resolves immediately; the
         // toggle's enable is the one held.
-        enable: (v) => (fake2.state.enabled++ === 0 ? Promise.resolve() : layer.enable(v)),
+        enable: (v) =>
+          fake2.state.enabled++ === 0 ? Promise.resolve() : layer.enable(v),
       };
     },
   });
@@ -271,7 +311,11 @@ test('a destroy landing while enable() is in flight is not resurrected', async (
   result.destroy();
   fake.resolveEnable();
   assert.equal(await showing, false, 'the late settle must not report shown');
-  assert.equal(fake.state.disabled, 1, 'it puts the layer back down after the teardown');
+  assert.equal(
+    fake.state.disabled,
+    1,
+    'it puts the layer back down after the teardown',
+  );
   assert.equal(fake.state.destroyed, 1);
 });
 
@@ -286,13 +330,18 @@ test('a hide that lands while enable() is in flight wins over the late enable', 
       const layer = fake.layer;
       return {
         ...layer,
-        enable: (v) => (fake.state.enabled++ === 0 ? Promise.resolve() : layer.enable(v)),
+        enable: (v) =>
+          fake.state.enabled++ === 0 ? Promise.resolve() : layer.enable(v),
       };
     },
   });
   const showing = result.setShow(true);
   assert.equal(await result.setShow(false), true);
   fake.resolveEnable();
-  assert.equal(await showing, false, 'a superseded show never claims the map is showing');
+  assert.equal(
+    await showing,
+    false,
+    'a superseded show never claims the map is showing',
+  );
   assert.ok(fake.state.disabled >= 1);
 });

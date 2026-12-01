@@ -405,7 +405,10 @@ export async function openBasemap({
         // swallow the refusal (a login the server turned away has nothing).
         // The loiter candidates belong to the tools phase, which tears its own
         // mount down; this file never destroyed them.
-        fishingMount?.then?.((layer) => layer?.destroy?.(), () => {});
+        fishingMount?.then?.(
+          (layer) => layer?.destroy?.(),
+          () => {},
+        );
         privateFeedHub.destroy('fishing-candidates');
         coverageCard?.hide();
         splatCard?.hide();

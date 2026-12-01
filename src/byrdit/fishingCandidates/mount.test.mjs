@@ -27,14 +27,20 @@ const POINTS = [
 const ok = (body) => ({ ok: true, json: async () => body });
 
 /** An in-memory stand-in for the server's two routes, recording each call. */
-function fakeFetch({ me = { available: true }, data = { enabled: true, points: POINTS }, fail = null } = {}) {
+function fakeFetch({
+  me = { available: true },
+  data = { enabled: true, points: POINTS },
+  fail = null,
+} = {}) {
   const calls = [];
   const fetchImpl = async (url, options) => {
     calls.push([url, options]);
     if (fail === 'me' && url === ME_URL) throw new Error('network down');
     if (fail === 'data' && url === POINTS_URL) throw new Error('network down');
-    if (url === ME_URL) return me === 'error' ? { ok: false, status: 500 } : ok(me);
-    if (url === POINTS_URL) return data === 'error' ? { ok: false, status: 403 } : ok(data);
+    if (url === ME_URL)
+      return me === 'error' ? { ok: false, status: 500 } : ok(me);
+    if (url === POINTS_URL)
+      return data === 'error' ? { ok: false, status: 403 } : ok(data);
     throw new Error(`unexpected url ${url}`);
   };
   return { calls, fetchImpl };
@@ -99,7 +105,10 @@ test('available:false -> a no-op handle, one fetch, nothing drawn', async () => 
     services,
     now,
   });
-  assert.deepEqual(calls.map(([url]) => url), [ME_URL]);
+  assert.deepEqual(
+    calls.map(([url]) => url),
+    [ME_URL],
+  );
   assert.equal(draw.sets.size, 0);
   assert.deepEqual(services.calls, []);
   assert.equal(typeof layer.destroy, 'function');
@@ -136,7 +145,10 @@ test('available:true but enabled:false -> a no-op handle, nothing drawn', async 
     services,
     now,
   });
-  assert.deepEqual(calls.map(([url]) => url), [ME_URL, POINTS_URL]);
+  assert.deepEqual(
+    calls.map(([url]) => url),
+    [ME_URL, POINTS_URL],
+  );
   assert.equal(draw.sets.size, 0);
   assert.deepEqual(services.calls, []);
   assert.equal(typeof layer.destroy, 'function');
@@ -206,7 +218,11 @@ test('available + enabled + points -> pins and cards, and destroy undoes both', 
   assert.equal(set.disposed, true);
   assert.deepEqual(services.calls.at(-1), ['clearSource', SOURCE_NAME]);
   layer.destroy();
-  assert.equal(draw.sets.get(ICON_SET).disposed, true, 'destroy twice disposes once');
+  assert.equal(
+    draw.sets.get(ICON_SET).disposed,
+    true,
+    'destroy twice disposes once',
+  );
 });
 
 test('a rejected fetch never escapes: it resolves to a no-op handle', async () => {
@@ -333,7 +349,11 @@ test('setShow answers false when the renderer refuses the switch', async () => {
     now,
   });
   assert.equal(layer.setShow(false), false, 'no pretend success');
-  assert.equal(layer.isShown(), true, 'the row must revert: the marks are still drawn');
+  assert.equal(
+    layer.isShown(),
+    true,
+    'the row must revert: the marks are still drawn',
+  );
 });
 
 test('a mount still in flight when a newer one draws never resurrects', async () => {
@@ -370,13 +390,29 @@ test('a mount still in flight when a newer one draws never resurrects', async ()
   await answer(held.pending, POINTS_URL, { enabled: true, points: POINTS });
   const older = await slow;
 
-  assert.equal(draw.sets.size, 1, 'no second set, and no "a set is live" throw');
-  assert.equal(draw.sets.get(ICON_SET), newerSet, 'the newer mount still owns the id');
+  assert.equal(
+    draw.sets.size,
+    1,
+    'no second set, and no "a set is live" throw',
+  );
+  assert.equal(
+    draw.sets.get(ICON_SET),
+    newerSet,
+    'the newer mount still owns the id',
+  );
   assert.equal(newerSet.disposed, false);
-  assert.equal(services.calls.length, callsAfterNewer, 'the late mount wrote no cards');
+  assert.equal(
+    services.calls.length,
+    callsAfterNewer,
+    'the late mount wrote no cards',
+  );
   assert.equal(typeof older.destroy, 'function');
   assert.doesNotThrow(() => older.destroy());
-  assert.equal(draw.sets.get(ICON_SET), newerSet, 'letting the refusal go clears nothing');
+  assert.equal(
+    draw.sets.get(ICON_SET),
+    newerSet,
+    'letting the refusal go clears nothing',
+  );
 });
 
 test('a teardown while an older mount is still in flight leaves nothing drawn', async () => {
@@ -443,7 +479,9 @@ test('a mount let go LATE after a replacement does not clear the newer one', asy
   assert.ok(secondSet, 'the newer mount owns the id now');
   assert.notEqual(secondSet, firstSet);
   const callsBeforeLateDestroy = services.calls.length;
-  const clearSourcesBefore = services.calls.filter(([kind]) => kind === 'clearSource').length;
+  const clearSourcesBefore = services.calls.filter(
+    ([kind]) => kind === 'clearSource',
+  ).length;
   assert.equal(second.setShow(true), true);
 
   // 3. The first's owner tears it down late.
@@ -455,7 +493,11 @@ test('a mount let go LATE after a replacement does not clear the newer one', asy
     clearSourcesBefore,
     'no clearSource after the newer mount published its cards',
   );
-  assert.equal(services.calls.length, callsBeforeLateDestroy + 1, 'only the toggle was written');
+  assert.equal(
+    services.calls.length,
+    callsBeforeLateDestroy + 1,
+    'only the toggle was written',
+  );
   assert.equal(second.setShow(false), true, 'the newer mount still toggles');
   assert.equal(secondSet.show, false);
 });
@@ -466,11 +508,25 @@ test('a superseded mount answers false instead of a pretend success', async () =
   const { draw } = bindFakeDraw(viewer);
   const services = fakeServices();
 
-  const first = await attachFishingCandidatesLayer({ viewer, fetchImpl, services, now });
-  const second = await attachFishingCandidatesLayer({ viewer, fetchImpl, services, now });
+  const first = await attachFishingCandidatesLayer({
+    viewer,
+    fetchImpl,
+    services,
+    now,
+  });
+  const second = await attachFishingCandidatesLayer({
+    viewer,
+    fetchImpl,
+    services,
+    now,
+  });
   const secondSet = draw.set(ICON_SET);
 
-  assert.equal(first.setShow(false), false, 'a mount that no longer draws cannot report shown');
+  assert.equal(
+    first.setShow(false),
+    false,
+    'a mount that no longer draws cannot report shown',
+  );
   assert.equal(first.isShown(), false);
   assert.equal(secondSet.show, true, 'and it did not touch the newer set');
   assert.equal(second.setShow(false), true);

@@ -73,9 +73,13 @@ export function createApplicationData({
   // what makes the catalog arrive late but complete. Cleanup deletes the handle
   // only while it is still this one, so a replacement is never clobbered.
   const publishedCatalog = { dataManager, opacity: layerOpacity.model };
-  if (typeof window !== 'undefined') window.__gevLayerCatalog = publishedCatalog;
+  if (typeof window !== 'undefined')
+    window.__gevLayerCatalog = publishedCatalog;
   defer(() => {
-    if (typeof window !== 'undefined' && window.__gevLayerCatalog === publishedCatalog)
+    if (
+      typeof window !== 'undefined' &&
+      window.__gevLayerCatalog === publishedCatalog
+    )
       delete window.__gevLayerCatalog;
     styleManager.setLayerOpacityModel?.(null);
     layerOpacity.destroy();
