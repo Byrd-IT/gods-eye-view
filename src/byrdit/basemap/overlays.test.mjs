@@ -1041,6 +1041,20 @@ test('grouped panel: Poco Loco splats list in their own section above the Byrd R
   ]);
   assert.deepEqual(rowIds('byrd-ranch-splats'), ['odm-sp-t2-w9o00-10k']);
   assert.deepEqual(rowIds('byrd-ranch'), ['odm-preview-687d2c64']);
+  // Like the other sections below Lakes, the Poco Loco section starts closed.
+  const part = (g, pattern) =>
+    sections
+      .find((n) => n.attrs['data-group'] === g)
+      .find((n) => pattern.test(n.className))[0];
+  assert.equal(
+    part('poco-loco-splats', /gev-ov-group-body/).hidden,
+    true,
+    'collapsed by default',
+  );
+  assert.equal(
+    part('poco-loco-splats', /gev-ov-group-head/).attrs['aria-expanded'],
+    'false',
+  );
   // Grouping is a section, not a filter: every layer the state carries is
   // still a row, no row is hidden, and no row appears that the state lacks.
   const all = panel.element.find((n) => n.attrs['data-overlay']);
