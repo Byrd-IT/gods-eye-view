@@ -309,6 +309,21 @@ test('only the runtime depth overlays are listed, with their own controls', () =
       enabled: false,
       opacity: 1,
     },
+    {
+      id: 'gc-bathy-bluetopo',
+      label: 'Gulf depth - best available (BlueTopo)',
+      enabled: false,
+      opacity: 0.6,
+    },
+    {
+      id: 'gc-bathy-surveyed',
+      label: 'Gulf depth - surveyed only (BlueTopo)',
+      enabled: false,
+      opacity: 0.9,
+    },
+    // Contours / short regional aliases / hillshade stay out of Fishing.
+    { id: 'gc-bathy-contours', label: 'Gulf depth contours', enabled: false, opacity: 1 },
+    { id: 'bathy-bluetopo', label: 'regional short id', enabled: false, opacity: 1 },
     { id: 'hillshade', label: 'Hillshade', enabled: false, opacity: 0.5 },
   ];
   const doc = fakeDoc();
@@ -329,8 +344,13 @@ test('only the runtime depth overlays are listed, with their own controls', () =
   );
   assert.deepEqual(
     rows.map((row) => row.attrs['data-overlay-row']),
-    ['lake-depth', 'gc-bay-depth'],
-    'depth overlays only: no generic topo, no hillshade',
+    [
+      'lake-depth',
+      'gc-bay-depth',
+      'gc-bathy-bluetopo',
+      'gc-bathy-surveyed',
+    ],
+    'depth overlays only: lake/bay + two BlueTopo ids; no topo/hillshade/contours/short ids',
   );
   const lake = rows[0];
   const box = lake.find(
@@ -359,6 +379,11 @@ test('fishingOverlayIds follows the ids the runtime actually offers', () => {
       { id: 'mon-lake-depth' },
       { id: 'contours' },
       { id: 'bay-depth' },
+      { id: 'gc-bathy-bluetopo' },
+      { id: 'gc-bathy-surveyed' },
+      { id: 'gc-bathy-contours' },
+      { id: 'bathy-bluetopo' },
+      { id: 'bathy-surveyed' },
       {},
       null,
     ]),
@@ -368,9 +393,25 @@ test('fishingOverlayIds follows the ids the runtime actually offers', () => {
       'r1a-lake-depth',
       'mon-lake-depth',
       'bay-depth',
+      'gc-bathy-bluetopo',
+      'gc-bathy-surveyed',
     ],
   );
   assert.deepEqual(fishingOverlayIds(undefined), []);
+});
+
+test('fishingOverlayIds adds precisely the two published BlueTopo ids', () => {
+  assert.deepEqual(
+    fishingOverlayIds([
+      { id: 'gc-bathy-bluetopo' },
+      { id: 'gc-bathy-surveyed' },
+      { id: 'gc-bathy-contours' },
+      { id: 'bathy-bluetopo' },
+      { id: 'bathy-surveyed' },
+      { id: 'gc-bathy-bluetopo-extra' },
+    ]),
+    ['gc-bathy-bluetopo', 'gc-bathy-surveyed'],
+  );
 });
 
 /** A feed handle whose only job is to record non-destructive show calls. */

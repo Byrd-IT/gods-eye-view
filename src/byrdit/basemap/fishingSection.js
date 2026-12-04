@@ -60,8 +60,15 @@ export const OCEAN_ROWS = Object.freeze(
  * contour overlays, and only those. A row is shown only when the running
  * config actually offers it (see `fishingOverlayIds`); the generic US Topo
  * chart is deliberately NOT one of them, it is not a fishing layer.
+ *
+ * BlueTopo Gulf depth rasters are exact catalog ids (not *-depth$ names).
+ * Keep this list to the two published merged-overlay ids only.
  */
 const DEPTH_OVERLAY = /(?:^|-)(?:lake|bay)-depth$/;
+export const BLUETOPO_DEPTH_IDS = Object.freeze([
+  'gc-bathy-bluetopo',
+  'gc-bathy-surveyed',
+]);
 
 /**
  * The ocean layers whose charted features ARE structures: reefs, platforms,
@@ -109,7 +116,11 @@ function matchesQuery(spec, query) {
 export function fishingOverlayIds(layers) {
   return (layers ?? [])
     .map((layer) => layer?.id)
-    .filter((id) => typeof id === 'string' && DEPTH_OVERLAY.test(id));
+    .filter(
+      (id) =>
+        typeof id === 'string' &&
+        (DEPTH_OVERLAY.test(id) || BLUETOPO_DEPTH_IDS.includes(id)),
+    );
 }
 
 /** The private rows: ids are the feeds' own; labels never name a group. */
