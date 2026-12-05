@@ -43,6 +43,10 @@ import {
   parseDirectoryReportCounts,
 } from './esQueries.js';
 import { createHistoryJob } from './historyJob.js';
+import {
+  vesselRoutingFromEnv,
+  vesselSourcePlan,
+} from '../../../src/byrdit/history/vesselRouting.js';
 import { BoatsError, createStore, defaultRoot } from './store.js';
 
 export const API_PREFIX = '/api/byrdit/boats';
@@ -205,7 +209,13 @@ export function createBoatsHandler({
   loadModules,
   env = process.env,
   now = () => Date.now(),
+  /** Verified NOAA range (t_b70503ac); default: from the environment. */
+  vesselRouting = undefined,
 } = {}) {
+  const routing =
+    vesselRouting === undefined
+      ? vesselRoutingFromEnv(env, { now: now() })
+      : vesselRouting;
   // Both are built on first use: a route this process never serves (or a test
   // with its own store and client) never creates the data root or the client.
   let boats = store;
@@ -253,6 +263,7 @@ export function createBoatsHandler({
       es,
       computeSpots: pure.computeSpots,
       thinTrack: pure.thinTrack,
+      vesselRouting: routing,
     });
     return job;
   }
@@ -301,18 +312,19 @@ export function createBoatsHandler({
     const toMs = now();
     const counts = new Map();
     if (!mmsi.length) return counts;
-    for (const index of [
-      HISTORY_INDICES.vesselsNoaa,
-      HISTORY_INDICES.vesselsLive,
-    ]) {
+    // t_b70503ac: weekly outside the verified range, quarterly inside it,
+    // live always; one index per request (the comma pair 504s at the proxy).
+    for (const source of vesselSourcePlan(routing)) {
       const answer = await es.search(
-        index,
+        source.index,
         directoryReportQuery({
           mmsi,
           bbox: box,
           fromMs: sinceMs ?? toMs - REPORT_WINDOW_DAYS * 86_400_000,
           toMs: toMs + 86_400_000,
+          routing: source.filter ? [source.filter] : [],
         }),
+        { requireAllIndices: true },
       );
       for (const [boat, count] of parseDirectoryReportCounts(answer)) {
         counts.set(boat, (counts.get(boat) ?? 0) + count);

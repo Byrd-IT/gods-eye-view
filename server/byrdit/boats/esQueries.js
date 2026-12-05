@@ -106,13 +106,21 @@ export function timeRange(fromMs, toMs) {
 }
 
 /**
- * The report query of one stream: mmsi list AND time range AND area box.
- * @param {{ mmsi: string[], fromMs: number, toMs: number, bbox: readonly number[] }} q
+ * The report query of one stream: mmsi list AND time range AND area box,
+ * plus optional routing clauses (t_b70503ac: the weekly/quarterly NOAA time
+ * slice). Each stream is a single index, so the routing clause carries no
+ * `_index` match here.
+ * @param {{ mmsi: string[], fromMs: number, toMs: number, bbox: readonly number[], routing?: object[] }} q
  */
-export function historyQuery({ mmsi, fromMs, toMs, bbox }) {
+export function historyQuery({ mmsi, fromMs, toMs, bbox, routing = [] }) {
   return {
     bool: {
-      filter: [mmsiTerms(mmsi), timeRange(fromMs, toMs), geoBoundingBox(bbox)],
+      filter: [
+        mmsiTerms(mmsi),
+        timeRange(fromMs, toMs),
+        geoBoundingBox(bbox),
+        ...routing,
+      ],
     },
   };
 }
@@ -122,13 +130,17 @@ export function historyQuery({ mmsi, fromMs, toMs, bbox }) {
  * list, each bucket carrying an `inArea` filter. The outer query has the time
  * range but NOT the area filter, so `reports` counts every report in the range
  * and `inArea` only those inside the box.
- * @param {{ mmsi: string[], fromMs: number, toMs: number, bbox: readonly number[] }} q
+ * @param {{ mmsi: string[], fromMs: number, toMs: number, bbox: readonly number[], routing?: object[] }} q
  */
-export function countQuery({ mmsi, fromMs, toMs, bbox }) {
+export function countQuery({ mmsi, fromMs, toMs, bbox, routing = [] }) {
   return {
     size: 0,
     track_total_hits: false,
-    query: { bool: { filter: [mmsiTerms(mmsi), timeRange(fromMs, toMs)] } },
+    query: {
+      bool: {
+        filter: [mmsiTerms(mmsi), timeRange(fromMs, toMs), ...routing],
+      },
+    },
     aggs: {
       boats: {
         terms: { field: 'mmsi', size: Math.max(1, mmsi.length) },
@@ -350,7 +362,13 @@ export function directoryBody(query) {
  * `seenSinceMs`.
  * @param {{ mmsi: string[], bbox: readonly number[], fromMs: number, toMs: number }} q
  */
-export function directoryReportQuery({ mmsi, bbox, fromMs, toMs }) {
+export function directoryReportQuery({
+  mmsi,
+  bbox,
+  fromMs,
+  toMs,
+  routing = [],
+}) {
   return {
     size: 0,
     track_total_hits: false,
@@ -360,6 +378,7 @@ export function directoryReportQuery({ mmsi, bbox, fromMs, toMs }) {
           mmsiTerms(mmsi),
           geoBoundingBox(bbox),
           timeRange(fromMs, toMs),
+          ...routing,
         ],
       },
     },

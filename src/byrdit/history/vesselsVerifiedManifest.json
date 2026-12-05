@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "archiveStart": "2020-01-05T16:13:46.000Z",
+  "verifiedThrough": "2020-04-05T16:13:46.000Z",
+  "quarters": [
+    {
+      "id": "2020Q1",
+      "from": "2020-01-05T16:13:46.000Z",
+      "to": "2020-04-05T16:13:46.000Z",
+      "verified": true,
+      "documents": 228069066,
+      "sourceWeeks": 13,
+      "destination": ".ds-gev-quarterly-vessels-noaa-2026.12.04-000001",
+      "evidence": "13 per-week VERIFY lines; q1-units.jsonl row sum; _cat/indices on the Q1 backing"
+    }
+  ]
+}

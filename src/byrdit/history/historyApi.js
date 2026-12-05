@@ -13,6 +13,7 @@ import {
   esConfigFromEnv,
 } from './historyEs.js';
 import { createHistoryService } from './historyService.js';
+import { vesselRoutingFromEnv } from './vesselRouting.js';
 import {
   CACHE_MAX_AGE_S,
   LIVE_EDGE_MS,
@@ -145,6 +146,8 @@ export function historyApiEnabled(env = {}) {
  * @param {(host: string|undefined) => boolean} [options.isAllowedHost]
  * @param {() => number} [options.now]
  * @param {(line: string) => void} [options.log]
+ * @param {ReturnType<import('./vesselRouting.js').parseVesselRouting>} [options.vesselRouting]
+ *   verified NOAA range (default: from GEV_HISTORY_VESSELS_NOAA_VERIFIED_TO)
  */
 export function createHistoryApi({
   env = {},
@@ -160,7 +163,14 @@ export function createHistoryApi({
   windReader = null,
   weatherTimes = null,
   waterReader = null,
+  vesselRouting = undefined,
 } = {}) {
+  const routing =
+    vesselRouting !== undefined
+      ? vesselRouting
+      : service === undefined
+        ? vesselRoutingFromEnv(env, { now: now() })
+        : null;
   if (service === undefined) {
     const config = esConfigFromEnv(env);
     service = config
@@ -173,6 +183,7 @@ export function createHistoryApi({
           windReader,
           weatherTimes,
           waterReader,
+          vesselRouting: routing,
         })
       : null;
   }

@@ -377,6 +377,8 @@ function partitionFilter(field, { lo, hi }) {
  *   work items; when it turns true, no further queries are made and the
  *   read fails (the caller's deadline has passed: the in-flight requests
  *   still settle, but nothing new goes out)
+ * @param {boolean} [options.requireAllIndices] every index the expression
+ *   names must exist and every shard must answer (vessel cutover reads)
  * @returns {Promise<{hits: object[], truncated: boolean, queries: number}>}
  */
 export async function latestPerKey(
@@ -397,6 +399,7 @@ export async function latestPerKey(
     memo = null,
     partDocs = COLLAPSE_PART_DOCS,
     isAborted = null,
+    requireAllIndices = false,
   },
 ) {
   const abort = () =>
@@ -444,7 +447,12 @@ export async function latestPerKey(
         collapse: { field },
         sort: [{ [timeField]: order === 'asc' ? 'asc' : 'desc' }],
       },
-      docValuesOnly ? { filterPath: DOC_VALUE_FILTER_PATH } : undefined,
+      docValuesOnly || requireAllIndices
+        ? {
+            ...(docValuesOnly ? { filterPath: DOC_VALUE_FILTER_PATH } : {}),
+            ...(requireAllIndices ? { requireAllIndices: true } : {}),
+          }
+        : undefined,
     );
     const page = json?.hits?.hits ?? [];
     const keys = page.map((h) => keyOf(h, field));

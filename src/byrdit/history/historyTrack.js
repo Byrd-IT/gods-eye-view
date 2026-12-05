@@ -2,6 +2,7 @@ import { HISTORY_INDICES as IDX } from './historyEs.js';
 import { MERGE_TIE_MS } from './historyMerge.js';
 import { MAX_TRACK_POINTS } from './historyParams.js';
 import { docTimeMs } from './historyRows.js';
+import { vesselIndexExpression, withVesselRouting } from './vesselRouting.js';
 
 /**
  * GET /api/history/track (gev-history DESIGN 4.3; card B10 item 3).
@@ -152,50 +153,64 @@ function point(doc, source, { altitude = true, ground = true } = {}) {
 /**
  * @param {object} options
  * @param {ReturnType<import('./historyEs.js').createHistoryEsClient>} options.es
+ * @param {ReturnType<import('./vesselRouting.js').parseVesselRouting>} [options.vesselRouting]
  */
-export function createTrackService({ es }) {
+export function createTrackService({ es, vesselRouting = null }) {
   /**
    * Docs of one source in [from, to], time ascending. Up to TRACK_READ_MAX
    * docs: all of them. Denser: a representative sample of the WHOLE range
    * (first doc per sampling interval + the newest doc), never a prefix.
    */
-  async function read(index, filter, _source, { from, to, minGapMs }) {
+  async function read(
+    index,
+    filter,
+    _source,
+    { from, to, minGapMs, requireAllIndices = false },
+  ) {
     const query = { bool: { filter } };
-    const all = await es.searchAll(index, {
-      query,
-      sort: [{ '@timestamp': 'asc' }],
-      _source,
-      maxRows: TRACK_READ_MAX,
-      stopWhenOver: true,
-    });
+    const all = await es.searchAll(
+      index,
+      {
+        query,
+        sort: [{ '@timestamp': 'asc' }],
+        _source,
+        maxRows: TRACK_READ_MAX,
+        stopWhenOver: true,
+      },
+      { requireAllIndices },
+    );
     if (!all.truncated) return { ...all, sampled: false };
     const interval = sampleIntervalMs(from, to, minGapMs);
-    const json = await es.search(index, {
-      size: 1,
-      track_total_hits: true,
-      query,
-      sort: [{ '@timestamp': 'desc' }],
-      _source,
-      aggs: {
-        t: {
-          date_histogram: {
-            field: '@timestamp',
-            fixed_interval: `${interval}ms`,
-            offset: `${((from % interval) + interval) % interval}ms`,
-            min_doc_count: 1,
-          },
-          aggs: {
-            first: {
-              top_hits: {
-                size: 1,
-                sort: [{ '@timestamp': 'asc' }],
-                _source,
+    const json = await es.search(
+      index,
+      {
+        size: 1,
+        track_total_hits: true,
+        query,
+        sort: [{ '@timestamp': 'desc' }],
+        _source,
+        aggs: {
+          t: {
+            date_histogram: {
+              field: '@timestamp',
+              fixed_interval: `${interval}ms`,
+              offset: `${((from % interval) + interval) % interval}ms`,
+              min_doc_count: 1,
+            },
+            aggs: {
+              first: {
+                top_hits: {
+                  size: 1,
+                  sort: [{ '@timestamp': 'asc' }],
+                  _source,
+                },
               },
             },
           },
         },
       },
-    });
+      { requireAllIndices },
+    );
     const hits = (json?.aggregations?.t?.buckets ?? [])
       .map((b) => b?.first?.hits?.hits?.[0])
       .filter(Boolean);
@@ -263,11 +278,15 @@ export function createTrackService({ es }) {
       };
     }
     if (feed === 'vessels') {
+      // t_b70503ac: one search over the three position streams, routed by
+      // _index (live any time, weekly outside the verified range, quarterly
+      // inside it). A verified range is the only way the quarterly stream is
+      // read; otherwise this is the historical two-stream expression.
       const r = await read(
-        IDX.vessels,
-        [{ term: { mmsi: id } }, window],
+        vesselIndexExpression(vesselRouting),
+        withVesselRouting([{ term: { mmsi: id } }, window], vesselRouting),
         ['@timestamp', 'location', 'cog_deg', 'source'],
-        span,
+        { ...span, requireAllIndices: true },
       );
       return {
         points: r.hits

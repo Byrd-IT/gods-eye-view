@@ -14,8 +14,15 @@ save as trip.
   `mmsi` (keyword), `location` (geo_point), `sog_kn` (float), `cog_deg`, `heading_deg`,
   `nav_status`, `moving`, `source`. Reports are thinned: ~1 per 15-20 min when stopped, ~1 per
   1.5-2 min when moving. Annie Girl 369112000 has ~73k reports over 2 years.
-- ALWAYS filter by an mmsi list AND a time range; query the two streams SEPARATELY (never the
-  comma pair) — big aggregations 504 at the proxy.
+- ALWAYS filter by an mmsi list AND a time range; query the position indices SEPARATELY (never the
+  comma pair) — big aggregations 504 at the proxy. Since t_b70503ac the NOAA side may be two
+  indices: weekly `gev-history-vessels-noaa` outside the verified range
+  [2020-01-05T16:13:46Z, cutoff) and quarterly `gev-quarterly-vessels-noaa` inside it (see
+  `src/byrdit/history/vesselRouting.js`); live `gev-history-vessels` is always read. The cutoff
+  must equal an exact verified boundary in `vesselsVerifiedManifest.json` (Q1 2020 only today),
+  and each source read is fail-closed: a missing required stream or partial shard answer is an
+  error, never a smaller count. The answer still reports one `noaa` count (the sum of both NOAA
+  reads).
 - Directory: index `gev-history-vessel-directory` (built by ops-infra card t_d4b326f7; may not exist yet,
   and the GEV reader key may not be allowed to read it). One doc per mmsi. Expected fields (reader
   must be tolerant, see `directoryDoc.js`): `mmsi`, `name` (keyword, lowercase normalizer),

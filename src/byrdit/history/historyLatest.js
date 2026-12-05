@@ -16,6 +16,7 @@ import {
   transitVehicle,
   vesselRow,
 } from './historyRows.js';
+import { vesselIndexExpression, withVesselRouting } from './vesselRouting.js';
 
 /**
  * Latest-per-entity slices (gev-history DESIGN 4.3; card B10 items 1-2):
@@ -107,8 +108,9 @@ const newestFirst = (a, b) =>
 /**
  * @param {object} options
  * @param {ReturnType<import('./historyEs.js').createHistoryEsClient>} options.es
+ * @param {ReturnType<import('./vesselRouting.js').parseVesselRouting>} [options.vesselRouting]
  */
-export function createLatestSlices({ es }) {
+export function createLatestSlices({ es, vesselRouting = null }) {
   const cutMemo = createCutMemo();
   /** Newest doc per key in the window, then the exact bbox rule above. */
   async function newestIn(
@@ -122,6 +124,7 @@ export function createLatestSlices({ es }) {
       probe = false,
       docValues = null,
       lane = null,
+      requireAllIndices = false,
     },
   ) {
     if (!bbox) {
@@ -131,6 +134,7 @@ export function createLatestSlices({ es }) {
         _source,
         docValues,
         probe,
+        requireAllIndices,
         concurrency: probe ? COLLAPSE_FANOUT : COLLAPSE_CONCURRENCY,
         // t_5dc0e0c3: a global lane starts from its learned cuts (no probe)
         memo: lane ? cutMemo.lane(lane) : null,
@@ -141,6 +145,7 @@ export function createLatestSlices({ es }) {
       field,
       _source,
       docValues,
+      requireAllIndices,
     });
     const keys = [
       ...new Set(cand.hits.map((h) => sourceOf(h)[field]).filter(Boolean)),
@@ -153,6 +158,7 @@ export function createLatestSlices({ es }) {
           field,
           _source,
           docValues,
+          requireAllIndices,
         }),
       ),
     );
@@ -198,12 +204,19 @@ export function createLatestSlices({ es }) {
 
   /** feed=vessels: live /api/vessels body as of t. */
   async function sliceVessels({ t, bbox, maxRows }) {
-    const res = await newestIn(IDX.vessels, {
-      window: [range('@timestamp', t - VESSELS_LOOKBACK_MS, t)],
+    // t_b70503ac: one collapse search over the three position streams,
+    // routed by _index, so the newest report per mmsi is chosen across live
+    // and NOAA exactly as before, never by merging separate answers.
+    const res = await newestIn(vesselIndexExpression(vesselRouting), {
+      window: withVesselRouting(
+        [range('@timestamp', t - VESSELS_LOOKBACK_MS, t)],
+        vesselRouting,
+      ),
       field: 'mmsi',
       bbox,
       // ~32 k vessels in 35 min (2026-10-14): never one page
       probe: true,
+      requireAllIndices: true,
       // t_5dc0e0c3: doc values (every field below has them; TSDS stored
       // _source is the slow read) and learned cuts for the global lane
       docValues: VESSEL_DOC_VALUES,

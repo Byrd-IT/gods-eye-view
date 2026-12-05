@@ -17,7 +17,6 @@
 // 20-entry LRU cache without touching ES. Every over-limit answer is 429
 // { error: 'busy' | 'rate' } with a fixed message.
 
-import { HISTORY_INDICES } from '../../../src/byrdit/history/historyEs.js';
 import {
   GULF_BBOX,
   HISTORY_SOURCE,
@@ -29,14 +28,20 @@ import {
   validBbox,
 } from './esQueries.js';
 import { BoatsError } from './store.js';
+import {
+  VESSEL_STREAMS,
+  vesselSourcePlan,
+} from '../../../src/byrdit/history/vesselRouting.js';
 
 /**
- * Both streams, one index per query. The `vessels` comma pair must never be
- * used: the proxy 504s on the big aggregations it would issue.
+ * The two historical AIS streams, one index per query. The `vessels` comma
+ * pair must never be used: the proxy 504s on the big aggregations it would
+ * issue. The reads themselves come from vesselSourcePlan(), which adds the
+ * quarterly NOAA index inside a verified range (t_b70503ac).
  */
 export const STREAMS = Object.freeze({
-  noaa: HISTORY_INDICES.vesselsNoaa,
-  live: HISTORY_INDICES.vesselsLive,
+  noaa: VESSEL_STREAMS.weekly,
+  live: VESSEL_STREAMS.live,
 });
 
 export const HISTORY_LIMITS = Object.freeze({
@@ -297,6 +302,8 @@ export function createHistoryJob({
   computeSpots,
   thinTrack,
   now = () => Date.now(),
+  /** Verified NOAA range (t_b70503ac); null = no quarter copied yet. */
+  vesselRouting = null,
 }) {
   const running = new Map();
   const stamps = new Map();
@@ -399,49 +406,59 @@ export function createHistoryJob({
     );
     let esMs = 0;
     let truncated = false;
-    for (const [stream, index] of Object.entries(STREAMS)) {
+    // t_b70503ac: the NOAA stream is weekly + (once a quarter is verified)
+    // quarterly, read one index per request; `noaa` still reports their sum.
+    for (const source of vesselSourcePlan(vesselRouting)) {
       const started = now();
-      const answer = await es.searchAll(index, {
-        query: historyQuery({
-          mmsi: p.mmsi,
-          fromMs: p.fromMs,
-          toMs: p.toMs,
-          bbox: fetchBox,
-        }),
-        _source: [...HISTORY_SOURCE],
-        // No time sort in ES: a year spans ~100 backing indices and a sorted
-        // PIT page timed out live (2026-11-28). The PIT pages in shard order
-        // and dedupe() sorts each boat's rows by time here.
-        sort: [],
-        maxRows: MAX_REPORT_ROWS,
-      });
+      const routing = source.filter ? [source.filter] : [];
+      const answer = await es.searchAll(
+        source.index,
+        {
+          query: historyQuery({
+            mmsi: p.mmsi,
+            fromMs: p.fromMs,
+            toMs: p.toMs,
+            bbox: fetchBox,
+            routing,
+          }),
+          _source: [...HISTORY_SOURCE],
+          // No time sort in ES: a year spans ~100 backing indices and a sorted
+          // PIT page timed out live (2026-11-28). The PIT pages in shard order
+          // and dedupe() sorts each boat's rows by time here.
+          sort: [],
+          maxRows: MAX_REPORT_ROWS,
+        },
+        { requireAllIndices: true },
+      );
       if (answer?.truncated) truncated = true;
       for (const hit of answer?.hits ?? []) {
-        const source = hit?._source ?? {};
-        const place = parseLocation(source.location);
-        const t = reportTime(source['@timestamp']);
-        const bucket = rows.get(String(source.mmsi ?? ''));
+        const doc = hit?._source ?? {};
+        const place = parseLocation(doc.location);
+        const t = reportTime(doc['@timestamp']);
+        const bucket = rows.get(String(doc.mmsi ?? ''));
         if (!bucket || !place || !Number.isFinite(t)) continue;
         const sog =
-          source.sog_kn === null || source.sog_kn === undefined
+          doc.sog_kn === null || doc.sog_kn === undefined
             ? Number.NaN
-            : Number(source.sog_kn);
+            : Number(doc.sog_kn);
         bucket.push({ t, lat: place.lat, lon: place.lon, sog });
       }
       const counted = await es.search(
-        index,
+        source.index,
         countQuery({
           mmsi: p.mmsi,
           fromMs: p.fromMs,
           toMs: p.toMs,
           bbox: box,
+          routing,
         }),
+        { requireAllIndices: true },
       );
       esMs += now() - started;
       for (const [mmsi, row] of parseCountAnswer(counted)) {
         const slot = counts.get(mmsi);
         if (!slot) continue;
-        slot[stream] = row.reports;
+        slot[source.name] = (slot[source.name] ?? 0) + row.reports;
         slot.inArea += row.inArea;
       }
     }

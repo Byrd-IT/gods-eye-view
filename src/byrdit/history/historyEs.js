@@ -40,6 +40,12 @@ export const HISTORY_INDICES = Object.freeze({
   // vessel directory the ops card t_d4b326f7 builds.
   vesselsLive: 'gev-history-vessels',
   vesselsNoaa: 'gev-history-vessels-noaa',
+  // Three-stream routing (t_b70503ac): the quarterly NOAA copy holds the
+  // verified range [2020-01-05T16:13:46Z, cutoff) and `vesselsAll` is the
+  // one expression a single search may span (see vesselRouting.js).
+  vesselsQuarterly: 'gev-quarterly-vessels-noaa',
+  vesselsAll:
+    'gev-history-vessels,gev-history-vessels-noaa,gev-quarterly-vessels-noaa',
   vesselDirectory: 'gev-history-vessel-directory',
   vesselStatic: 'gev-history-vessel-static',
   transit: 'gev-history-transit',
@@ -262,12 +268,39 @@ export function createHistoryEsClient({
   }
 
   function checkShards(json) {
-    if (json?.timed_out === true || json?._shards?.failed > 0)
+    if (
+      json?.timed_out === true ||
+      json?._shards?.failed > 0 ||
+      // ES can report a shard as unqueried without counting it failed when a
+      // caller allows partial answers. A routed vessel read must never take
+      // that path: successful + skipped must cover the shards it asked for.
+      (typeof json?._shards?.total === 'number' &&
+        typeof json?._shards?.successful === 'number' &&
+        json._shards.successful + (json._shards.skipped ?? 0) <
+          json._shards.total)
+    )
       throw new HistoryUnavailableError('es_partial');
     return json;
   }
 
-  async function search(index, body, { filterPath } = {}) {
+  /**
+   * Query parameters of a read. Normal history reads keep the historical
+   * tolerant behaviour (an index being built must not break unrelated feeds).
+   * A routed vessel read passes `requireAllIndices`, which turns a missing
+   * stream or a partial shard answer into an error instead of a smaller,
+   * silently wrong result.
+   */
+  function indexParams(requireAllIndices) {
+    return requireAllIndices
+      ? 'allow_no_indices=false&ignore_unavailable=false'
+      : 'allow_no_indices=true&ignore_unavailable=true';
+  }
+
+  async function search(
+    index,
+    body,
+    { filterPath, requireAllIndices = false } = {},
+  ) {
     await verify();
     // t_5dc0e0c3: a response filter from the fixed allowlist only
     if (filterPath !== undefined && !FILTER_PATHS.has(filterPath))
@@ -276,10 +309,13 @@ export function createHistoryEsClient({
       filterPath === undefined
         ? ''
         : `&filter_path=${encodeURIComponent(filterPath)}`;
+    const partial = requireAllIndices
+      ? '&allow_partial_search_results=false'
+      : '';
     return checkShards(
       await call(
         'POST',
-        `${indexPath(index)}/_search?allow_no_indices=true&ignore_unavailable=true${filter}`,
+        `${indexPath(index)}/_search?${indexParams(requireAllIndices)}${partial}${filter}`,
         body,
       ),
     );
@@ -302,11 +338,12 @@ export function createHistoryEsClient({
       pageSize = PAGE_SIZE,
       stopWhenOver = false,
     },
+    { requireAllIndices = false } = {},
   ) {
     await verify();
     const opened = await call(
       'POST',
-      `${indexPath(index)}/_pit?keep_alive=${PIT_KEEP_ALIVE}&allow_no_indices=true&ignore_unavailable=true`,
+      `${indexPath(index)}/_pit?keep_alive=${PIT_KEEP_ALIVE}&${indexParams(requireAllIndices)}`,
     );
     let pit = opened?.id;
     if (typeof pit !== 'string' || !pit)
@@ -315,11 +352,14 @@ export function createHistoryEsClient({
     let total = 0;
     let pages = 0;
     let after;
+    const partial = requireAllIndices
+      ? '?allow_partial_search_results=false'
+      : '';
     try {
       for (;;) {
         const size = Math.min(pageSize, maxRows + 1 - hits.length);
         const json = checkShards(
-          await call('POST', '/_search', {
+          await call('POST', `/_search${partial}`, {
             size,
             query,
             _source,

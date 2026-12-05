@@ -259,6 +259,7 @@ export function createHistoryService({
   windReader = null,
   weatherTimes = null,
   waterReader = null,
+  vesselRouting = null,
 }) {
   /**
    * B10 performance gate (card t_7d16a765, DESIGN 4.3 benchmark): the
@@ -1012,7 +1013,7 @@ export function createHistoryService({
     };
   }
 
-  const latestSlices = createLatestSlices({ es });
+  const latestSlices = createLatestSlices({ es, vesselRouting });
   const b12c = createB12cSlices({ es, now, windReader, weatherTimes });
   const airGnss = createAirGnssSlices({ es, now });
   const waterSlices = createWaterSlices({ reader: waterReader, es, now });
@@ -1320,7 +1321,7 @@ export function createHistoryService({
     };
   }
 
-  const { track } = createTrackService({ es });
+  const { track } = createTrackService({ es, vesselRouting });
 
   return { slice, coverage, snapshots, track };
 }

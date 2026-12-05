@@ -4,6 +4,7 @@ import {
   esConfigFromEnv,
 } from '../history/historyEs.js';
 import { createHistoryService } from '../history/historyService.js';
+import { vesselRoutingFromEnv } from '../history/vesselRouting.js';
 import { AQHI_LOOKBACK_MS } from '../history/historyParams.js';
 import {
   aqhiColor,
@@ -635,7 +636,16 @@ export function esLivePlugins({
         ...config,
         ...(fetchImpl ? { fetchImpl } : {}),
       });
-      svc = createHistoryService({ es, ...(now ? { now } : {}) });
+      svc = createHistoryService({
+        es,
+        ...(now ? { now } : {}),
+        // t_b70503ac: the es-live middleware shares the history service, so
+        // give it the same vessel routing; a vessel feed answered from here
+        // must never drop the quarterly copy or the live stream.
+        vesselRouting: vesselRoutingFromEnv(env, {
+          now: now ? now() : Date.now(),
+        }),
+      });
       fresh ??= async (feed) => {
         const json = await es.search(FRESH_INDEX[feed], {
           size: 0,
