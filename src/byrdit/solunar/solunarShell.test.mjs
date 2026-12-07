@@ -259,11 +259,7 @@ test('panel chrome, rail layout, dock catalog and the shell know the card', () =
 });
 
 test('every rail rule written for MAP LAYERS has its Solunar twin', () => {
-  for (const file of [
-    'layers.css',
-    'responsive.css',
-    'mobile-shell.css',
-  ]) {
+  for (const file of ['layers.css', 'responsive.css', 'mobile-shell.css']) {
     const css = read(`src/ui/styles/${file}`);
     assert.equal(
       count(css, 'solunar-panel'),

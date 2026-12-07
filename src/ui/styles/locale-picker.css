@@ -246,7 +246,6 @@ body.scene-playback-mode #corner-actions {
   display: none;
 }
 
-
 /* Wide screens, left-to-right: the map navigation control
    (src/byrdit/navControl/navControl.css: right 36px, bottom 14px, 84px plus
    18px of padding and border tall; 96px plus 18px with a coarse pointer)

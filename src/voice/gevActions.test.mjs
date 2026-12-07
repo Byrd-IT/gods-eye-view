@@ -38,7 +38,10 @@ import {
   normalizeStackId,
 } from './gevActions.js';
 import { StyleManager } from '../ui/applicationShell.js';
-import { BASEMAP_AUTO_STACK_ID, BYRDIT_OPEN_STACK_ID } from '../byrdit/basemap/stack.js';
+import {
+  BASEMAP_AUTO_STACK_ID,
+  BYRDIT_OPEN_STACK_ID,
+} from '../byrdit/basemap/stack.js';
 import { useContextStore } from '../ui/stores/context.js';
 import { SpaceMissionsControls } from '../ui/spaceMissionsControls.js';
 import { useEntityCardStore } from '../ui/stores/entityCard.js';
@@ -125,16 +128,29 @@ test('every live basemap is reachable by its own id — no enum value without a 
   // static catalog, so the enum is the catalog plus exactly those two.
   assert.deepEqual(
     [...enumIds].sort(),
-    [...MAP_STACKS.map((s) => s.id), BYRDIT_OPEN_STACK_ID, BASEMAP_AUTO_STACK_ID].sort(),
+    [
+      ...MAP_STACKS.map((s) => s.id),
+      BYRDIT_OPEN_STACK_ID,
+      BASEMAP_AUTO_STACK_ID,
+    ].sort(),
     'the set_map_stack voice enum must be MAP_STACKS plus the Byrd-IT Open and Auto stacks',
   );
 });
 
 test('set_map_stack voice reaches the Byrd-IT Open and Auto stacks', async () => {
-  globalThis.window = globalThis.window || { clearTimeout, setTimeout, requestIdleCallback: null };
+  globalThis.window = globalThis.window || {
+    clearTimeout,
+    setTimeout,
+    requestIdleCallback: null,
+  };
   for (const id of [BYRDIT_OPEN_STACK_ID, BASEMAP_AUTO_STACK_ID])
     assert.equal(normalizeStackId(id), id);
-  for (const phrase of ['Byrd-IT map', 'byrd it open', 'Byrd-IT Open', 'byrdit map'])
+  for (const phrase of [
+    'Byrd-IT map',
+    'byrd it open',
+    'Byrd-IT Open',
+    'byrdit map',
+  ])
     assert.equal(normalizeStackId(phrase), BYRDIT_OPEN_STACK_ID, phrase);
   for (const phrase of ['auto basemap', 'automatic basemap', 'auto map'])
     assert.equal(normalizeStackId(phrase), BASEMAP_AUTO_STACK_ID, phrase);
@@ -150,7 +166,10 @@ test('set_map_stack voice reaches the Byrd-IT Open and Auto stacks', async () =>
   assert.deepEqual(seen, [BYRDIT_OPEN_STACK_ID, BASEMAP_AUTO_STACK_ID]);
   assert.equal(a.requested, BYRDIT_OPEN_STACK_ID);
   assert.equal(b.requested, BASEMAP_AUTO_STACK_ID);
-  await assert.rejects(() => runner('set_map_stack', { stack: 'nonsense' }), /Unknown map stack/);
+  await assert.rejects(
+    () => runner('set_map_stack', { stack: 'nonsense' }),
+    /Unknown map stack/,
+  );
 });
 
 test('real setMapStack reports the auto basemap as landed although it shows a concrete map', async () => {
@@ -167,13 +186,28 @@ test('real setMapStack reports the auto basemap as landed although it shows a co
   });
   const run = (self, id) => StyleManager.prototype.setMapStack.call(self, id);
   // Auto picks Google 3D or Open: activeId is never 'basemap-auto'.
-  const ok = await run(mk({ activeId: 'photoreal', lastError: null }), 'basemap-auto');
-  assert.deepEqual([ok.ok, ok.activeStack, ok.error], [true, 'photoreal', null]);
-  const bad = await run(mk({ activeId: 'photoreal', lastError: 'boom' }), 'basemap-auto');
+  const ok = await run(
+    mk({ activeId: 'photoreal', lastError: null }),
+    'basemap-auto',
+  );
+  assert.deepEqual(
+    [ok.ok, ok.activeStack, ok.error],
+    [true, 'photoreal', null],
+  );
+  const bad = await run(
+    mk({ activeId: 'photoreal', lastError: 'boom' }),
+    'basemap-auto',
+  );
   assert.equal(bad.ok, false);
   // Concrete stacks still require activeId to equal the request.
-  assert.equal((await run(mk({ activeId: 'photoreal' }), 'byrdit-open')).ok, false);
-  assert.equal((await run(mk({ activeId: 'byrdit-open' }), 'byrdit-open')).ok, true);
+  assert.equal(
+    (await run(mk({ activeId: 'photoreal' }), 'byrdit-open')).ok,
+    false,
+  );
+  assert.equal(
+    (await run(mk({ activeId: 'byrdit-open' }), 'byrdit-open')).ok,
+    true,
+  );
 });
 
 test('track_entity narration names aircraft callsign → registration → icao24', () => {
@@ -2375,7 +2409,11 @@ test('Data Layers voice inventory hides the Context coordinator while current-vi
 });
 
 test('generic voice visibility resolves the USGS water alias', async () => {
-  globalThis.window = globalThis.window || { clearTimeout, setTimeout, requestIdleCallback: null };
+  globalThis.window = globalThis.window || {
+    clearTimeout,
+    setTimeout,
+    requestIdleCallback: null,
+  };
   const viewer = {
     clock: { onTick: { addEventListener: () => () => {} } },
     scene: { canvas: { addEventListener() {}, removeEventListener() {} } },
@@ -2396,7 +2434,11 @@ test('generic voice visibility resolves the USGS water alias', async () => {
       return true;
     },
   };
-  const runner = createGevActionRunner({ viewer, styleManager: {}, dataManager });
+  const runner = createGevActionRunner({
+    viewer,
+    styleManager: {},
+    dataManager,
+  });
   const result = await runner('set_layer_visibility', {
     layerId: 'usgs water levels',
     enabled: true,
@@ -2413,7 +2455,11 @@ test('generic voice visibility resolves the USGS water alias', async () => {
     say: 'USGS Water Levels on.',
     // The card title names the layer by id (src/ui/layerNames.js), so it
     // shows the real USGS layer name, not this fixture's module name.
-    display: { title: 'USGS Rivers & Streams on', chips: [{ label: 'off' }], sources: [] },
+    display: {
+      title: 'USGS Rivers & Streams on',
+      chips: [{ label: 'off' }],
+      sources: [],
+    },
   });
 });
 
@@ -7001,7 +7047,11 @@ test('a drone plan edit behind a held mutation answers busy instead of hanging, 
     false,
     'the busy reply carries no result of its own',
   );
-  assert.deepEqual(order, ['obstacle:start'], 'the busy edit never touched the panel');
+  assert.deepEqual(
+    order,
+    ['obstacle:start'],
+    'the busy edit never touched the panel',
+  );
 
   // The timed-out caller's signal was detached from the queue: aborting it
   // afterwards disturbs nothing, and the held edit is still on the panel.
@@ -7040,7 +7090,11 @@ test('a drone plan edit left waiting by a reset still gets a bounded answer, nev
     },
   };
   const runner = dronePanelRunner(voice);
-  runner('control_droneplan', { action: 'obstacle' }, { authorityGroup: 'session-1' });
+  runner(
+    'control_droneplan',
+    { action: 'obstacle' },
+    { authorityGroup: 'session-1' },
+  );
   await new Promise((resolve) => setImmediate(resolve));
   const queued = runner(
     'control_droneplan',
@@ -7061,7 +7115,11 @@ test('a drone plan edit left waiting by a reset still gets a bounded answer, nev
     { authorityGroup: 'session-2' },
   );
   await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(order, ['obstacle:start'], 'the held mutation still owns the panel');
+  assert.deepEqual(
+    order,
+    ['obstacle:start'],
+    'the held mutation still owns the panel',
+  );
   t.mock.timers.tick(60_000);
   const busy = await next;
   assert.equal(busy.ok, false);
@@ -7635,7 +7693,6 @@ test('a panel status that never answers gives the panel back to the queued edit'
   assert.equal((await edit).ok, true, 'the stalled read released the panel');
   assert.deepEqual(order, ['options:21']);
 });
-
 
 test('different OSM siblings from one response do not race the server slot or memory', async () => {
   const releases = [];
@@ -9482,20 +9539,69 @@ test('analyst_query keeps transit route IDs raw so a follow-up filter still matc
 
 test('widget controls dispatch arguments and return the adapter state', async () => {
   const calls = [];
-  const viewer = { clock: { onTick: { addEventListener: () => () => {} } }, scene: { canvas: { addEventListener() {}, removeEventListener() {} } }, camera: { moveEnd: { addEventListener() {} } } };
-  const runner = createGevActionRunner({ viewer, styleManager: {}, dataManager: {}, nav: () => ({ tilt: async (args) => { calls.push(args); return { ok: true, tilt: 17 }; } }), solunar: () => ({ clock: (args) => { calls.push(args); return { ok: true, hour12: false }; } }) });
+  const viewer = {
+    clock: { onTick: { addEventListener: () => () => {} } },
+    scene: { canvas: { addEventListener() {}, removeEventListener() {} } },
+    camera: { moveEnd: { addEventListener() {} } },
+  };
+  const runner = createGevActionRunner({
+    viewer,
+    styleManager: {},
+    dataManager: {},
+    nav: () => ({
+      tilt: async (args) => {
+        calls.push(args);
+        return { ok: true, tilt: 17 };
+      },
+    }),
+    solunar: () => ({
+      clock: (args) => {
+        calls.push(args);
+        return { ok: true, hour12: false };
+      },
+    }),
+  });
   const nav = await runner('control_nav', { action: 'tilt', tilt: 17 });
-  const solunar = await runner('control_solunar', { action: 'clock', hour12: false });
+  const solunar = await runner('control_solunar', {
+    action: 'clock',
+    hour12: false,
+  });
   assert.equal(nav.tilt, 17);
   assert.equal(solunar.hour12, false);
-  assert.deepEqual(calls, [{ action: 'tilt', tilt: 17 }, { action: 'clock', hour12: false }]);
+  assert.deepEqual(calls, [
+    { action: 'tilt', tilt: 17 },
+    { action: 'clock', hour12: false },
+  ]);
 });
 
 test('widget controls contain provider and adapter exceptions without leaking', async () => {
   const secret = 'synthetic-provider-secret';
-  for (const [name, option] of [['control_nav', 'nav'], ['control_solunar', 'solunar']]) {
-    for (const provider of [() => { throw new Error(secret); }, () => ({ status: () => { throw new Error(secret); } })]) {
-      const runner = createGevActionRunner({ viewer: { clock: { onTick: { addEventListener: () => () => {} } }, scene: { canvas: { addEventListener() {}, removeEventListener() {} } }, camera: { moveEnd: { addEventListener() {} } } }, styleManager: {}, dataManager: {}, [option]: provider });
+  for (const [name, option] of [
+    ['control_nav', 'nav'],
+    ['control_solunar', 'solunar'],
+  ]) {
+    for (const provider of [
+      () => {
+        throw new Error(secret);
+      },
+      () => ({
+        status: () => {
+          throw new Error(secret);
+        },
+      }),
+    ]) {
+      const runner = createGevActionRunner({
+        viewer: {
+          clock: { onTick: { addEventListener: () => () => {} } },
+          scene: {
+            canvas: { addEventListener() {}, removeEventListener() {} },
+          },
+          camera: { moveEnd: { addEventListener() {} } },
+        },
+        styleManager: {},
+        dataManager: {},
+        [option]: provider,
+      });
       const result = await runner(name, { action: 'status' });
       assert.equal(result.ok, false);
       assert.equal(JSON.stringify(result).includes(secret), false);
@@ -9511,75 +9617,143 @@ test('new panels, clean view and opacity reach their owners', async () => {
   const model = {
     has: (id) => id === 'flights',
     get: (id) => opacity.get(id) ?? 1,
-    set: (id, value) => { opacity.set(id, value); return true; },
+    set: (id, value) => {
+      opacity.set(id, value);
+      return true;
+    },
     entries: () => [...opacity.entries()],
   };
   const styleManager = {
     setPanelCollapsed: (...args) => calls.push(args),
-    toggleCleanView: (value) => { cleanView = value; },
+    toggleCleanView: (value) => {
+      cleanView = value;
+    },
     getControlState: () => ({ cleanView }),
   };
   const runner = createGevActionRunner({
     viewer: {
       clock: { onTick: { addEventListener: () => () => {} } },
       scene: { canvas: { addEventListener() {}, removeEventListener() {} } },
-      camera: { moveEnd: { addEventListener() {} }, positionWC: Cesium.Cartesian3.fromDegrees(-97.7, 30.2, 1000) },
+      camera: {
+        moveEnd: { addEventListener() {} },
+        positionWC: Cesium.Cartesian3.fromDegrees(-97.7, 30.2, 1000),
+      },
     },
     styleManager,
-    dataManager: { layers: new Map([['flights', {}]]), isEnabled: () => false, getAll: () => [] },
+    dataManager: {
+      layers: new Map([['flights', {}]]),
+      isEnabled: () => false,
+      getAll: () => [],
+    },
     layerOpacity: () => {
       if (failProvider) throw new Error('secret-fixture');
       return model;
     },
   });
-  for (const [phrase, id] of [['history panel', 'time-travel-panel'], ['map layers', 'map-layers-panel'], ['moon panel', 'solunar-panel'], ['drone plan', 'drone-plan-panel']]) {
-    assert.equal((await runner('set_panel_open', { panelId: phrase, open: true })).panelId, id);
+  for (const [phrase, id] of [
+    ['history panel', 'time-travel-panel'],
+    ['map layers', 'map-layers-panel'],
+    ['moon panel', 'solunar-panel'],
+    ['drone plan', 'drone-plan-panel'],
+  ]) {
+    assert.equal(
+      (await runner('set_panel_open', { panelId: phrase, open: true })).panelId,
+      id,
+    );
     assert.equal(calls.at(-1)[0], id);
   }
   for (const ambiguous of ['history', 'moon', 'drone']) {
-    await assert.rejects(runner('set_panel_open', { panelId: ambiguous, open: true }), /Unknown panel/);
+    await assert.rejects(
+      runner('set_panel_open', { panelId: ambiguous, open: true }),
+      /Unknown panel/,
+    );
   }
   const savedDocument = globalThis.document;
   try {
     globalThis.document = { getElementById: () => ({ hidden: true }) };
     const count = calls.length;
-    const hidden = await runner('set_panel_open', { panelId: 'map-layers-panel', open: true });
+    const hidden = await runner('set_panel_open', {
+      panelId: 'map-layers-panel',
+      open: true,
+    });
     assert.equal(hidden.ok, false);
     assert.equal(calls.length, count);
   } finally {
     if (savedDocument === undefined) delete globalThis.document;
     else globalThis.document = savedDocument;
   }
-  assert.equal((await runner('set_clean_view', { enabled: true })).cleanView, true);
-  assert.equal((await runner('set_clean_view', { enabled: 'false' })).ok, false);
+  assert.equal(
+    (await runner('set_clean_view', { enabled: true })).cleanView,
+    true,
+  );
+  assert.equal(
+    (await runner('set_clean_view', { enabled: 'false' })).ok,
+    false,
+  );
   delete styleManager.toggleCleanView;
   const noToggle = await runner('set_clean_view', { enabled: false });
   assert.equal(noToggle.ok, false);
   assert.equal(noToggle.unavailable, true);
-  styleManager.toggleCleanView = () => { throw new Error('secret-fixture'); };
+  styleManager.toggleCleanView = () => {
+    throw new Error('secret-fixture');
+  };
   const throwingToggle = await runner('set_clean_view', { enabled: false });
   assert.equal(throwingToggle.ok, false);
   // The adapter's exception text must never reach the model.
-  assert.equal(JSON.stringify(throwingToggle).includes('secret-fixture'), false);
+  assert.equal(
+    JSON.stringify(throwingToggle).includes('secret-fixture'),
+    false,
+  );
   styleManager.toggleCleanView = () => {};
   assert.equal((await runner('set_clean_view', { enabled: false })).ok, false);
-  const faded = await runner('set_layer_opacity', { layerId: 'flights', opacityPct: 40 });
+  const faded = await runner('set_layer_opacity', {
+    layerId: 'flights',
+    opacityPct: 40,
+  });
   assert.equal(faded.ok, true);
   assert.equal(model.get('flights'), 0.4);
-  assert.equal((await runner('get_current_view_state')).layerOpacity.flights, 40);
-  assert.equal((await runner('set_layer_opacity', { layerId: 'flights', opacityPct: 101 })).ok, false);
+  assert.equal(
+    (await runner('get_current_view_state')).layerOpacity.flights,
+    40,
+  );
+  assert.equal(
+    (await runner('set_layer_opacity', { layerId: 'flights', opacityPct: 101 }))
+      .ok,
+    false,
+  );
   model.has = () => false;
-  assert.equal((await runner('set_layer_opacity', { layerId: 'flights', opacityPct: 40 })).ok, false);
+  assert.equal(
+    (await runner('set_layer_opacity', { layerId: 'flights', opacityPct: 40 }))
+      .ok,
+    false,
+  );
   model.has = () => true;
   delete model.get;
-  const noReadback = await runner('set_layer_opacity', { layerId: 'flights', opacityPct: 40 });
+  const noReadback = await runner('set_layer_opacity', {
+    layerId: 'flights',
+    opacityPct: 40,
+  });
   assert.equal(noReadback.unavailable, true);
-  model.get = () => { throw new Error('secret-fixture-must-not-be-echoed'); };
-  const failedReadback = await runner('set_layer_opacity', { layerId: 'flights', opacityPct: 40 });
+  model.get = () => {
+    throw new Error('secret-fixture-must-not-be-echoed');
+  };
+  const failedReadback = await runner('set_layer_opacity', {
+    layerId: 'flights',
+    opacityPct: 40,
+  });
   assert.equal(failedReadback.ok, false);
-  assert.equal(JSON.stringify(failedReadback).includes('secret-fixture-must-not-be-echoed'), false);
+  assert.equal(
+    JSON.stringify(failedReadback).includes(
+      'secret-fixture-must-not-be-echoed',
+    ),
+    false,
+  );
   failProvider = true;
-  assert.equal((await runner('set_layer_opacity', {layerId:'flights',opacityPct:40})).unavailable, true);
+  assert.equal(
+    (await runner('set_layer_opacity', { layerId: 'flights', opacityPct: 40 }))
+      .unavailable,
+    true,
+  );
 });
 
 test('set_panel_open accepts the Authoring name for the scene panel', async () => {

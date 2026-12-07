@@ -8,7 +8,8 @@ const count = (text, needle) => text.split(needle).length - 1;
 
 test('the Drone Flight Plan card is a collapsed top-level rail launcher', () => {
   const context = read('src/ui/views/ContextView.vue');
-  const tag = context.match(/<RailPanel\s+id="drone-plan-panel"[^>]*>/)?.[0] ?? '';
+  const tag =
+    context.match(/<RailPanel\s+id="drone-plan-panel"[^>]*>/)?.[0] ?? '';
   assert.match(tag, /start-collapsed/);
   assert.doesNotMatch(tag, /\bhidden\b/, 'always present on the rail');
   assert.match(context, /id="drone-plan-panel-body"/);
@@ -34,11 +35,7 @@ test('panel chrome and the rail layout know the card', () => {
 });
 
 test('every rail rule written for Time travel has its Drone Flight Plan twin', () => {
-  for (const file of [
-    'layers.css',
-    'responsive.css',
-    'mobile-shell.css',
-  ]) {
+  for (const file of ['layers.css', 'responsive.css', 'mobile-shell.css']) {
     const css = read(`src/ui/styles/${file}`);
     const tt = count(
       css.replaceAll('gev-time-travel', ''),

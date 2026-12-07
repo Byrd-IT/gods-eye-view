@@ -13,7 +13,8 @@ const count = (text, needle) => text.split(needle).length - 1;
 
 test('the Trip Planner card is a collapsed top-level rail launcher', () => {
   const context = read('src/ui/views/ContextView.vue');
-  const tag = context.match(/<RailPanel\s+id="trip-planner-panel"[^>]*>/)?.[0] ?? '';
+  const tag =
+    context.match(/<RailPanel\s+id="trip-planner-panel"[^>]*>/)?.[0] ?? '';
   assert.match(tag, /start-collapsed/);
   assert.match(tag, /sideways/);
   assert.match(tag, /rail-scroller/);
@@ -38,7 +39,10 @@ test('the rail catalog, the chrome and the layout know the card', () => {
 });
 
 test('the card’s stylesheet is loaded', () => {
-  assert.match(read('style.css'), /@import '\.\/src\/ui\/styles\/trip-planner\.css';/);
+  assert.match(
+    read('style.css'),
+    /@import '\.\/src\/ui\/styles\/trip-planner\.css';/,
+  );
   const css = read('src/ui/styles/trip-planner.css');
   assert.match(css, /#right-context-rail #trip-planner-panel \.gev-tp-body \{/);
 });
@@ -61,7 +65,10 @@ test('the card is capped and scrolls like DRONE FLIGHT PLAN in the right rail', 
   // ran under the navigation control.
   const layers = read('src/ui/styles/layers.css');
   const drone = rulesFor(layers, 'drone-plan-panel');
-  assert.ok(drone.length >= 8, `the drone plan card is in ${drone.length} rules`);
+  assert.ok(
+    drone.length >= 8,
+    `the drone plan card is in ${drone.length} rules`,
+  );
   const planner = rulesFor(layers, 'trip-planner-panel');
   for (const rule of drone) {
     assert.ok(
@@ -87,7 +94,10 @@ test('the card is reachable on a phone through the Context sheet', () => {
   // At 390x844 the rail is hidden (display: none) and the mobile shell shows
   // its cards in a sheet instead: the same three lists the drone plan card is
   // in, and the sheet's own width rules.
-  for (const file of ['src/ui/styles/mobile-shell.css', 'src/ui/styles/responsive.css']) {
+  for (const file of [
+    'src/ui/styles/mobile-shell.css',
+    'src/ui/styles/responsive.css',
+  ]) {
     const css = read(file);
     const drone = rulesFor(css, 'drone-plan-panel');
     assert.ok(drone.length >= 1, `${file} places the drone plan card`);
@@ -114,20 +124,21 @@ test('the readout and the Build / Draw / Save row ride in a sticky footer', () =
   assert.ok(footer, 'the footer is styled');
   assert.match(footer, /position: sticky/);
   assert.match(footer, /bottom: 0/);
-  assert.match(css, /#right-context-rail #trip-planner-panel\.collapsed \.gev-tp-body \{/);
+  assert.match(
+    css,
+    /#right-context-rail #trip-planner-panel\.collapsed \.gev-tp-body \{/,
+  );
   const panel = read('src/byrdit/tripPlanner/panel.js');
   assert.match(
     panel,
     /const footer = el\(doc, 'div', body, \{ cls: 'gev-tp-footer' \}\);/,
   );
-  for (const cls of [
-    'gev-tp-readout',
-    'gev-tp-actions',
-    'gev-tp-status',
-  ]) {
+  for (const cls of ['gev-tp-readout', 'gev-tp-actions', 'gev-tp-status']) {
     assert.match(
       panel,
-      new RegExp(`el\\(doc, '[a-z]+', footer, \\{ (text: [^,]+, )?cls: '${cls}'`),
+      new RegExp(
+        `el\\(doc, '[a-z]+', footer, \\{ (text: [^,]+, )?cls: '${cls}'`,
+      ),
       `${cls} is built in the footer`,
     );
   }
@@ -135,13 +146,19 @@ test('the readout and the Build / Draw / Save row ride in a sticky footer', () =
 
 test('the tool is started and torn down with the application', () => {
   const tools = read('src/app/tools.js');
-  assert.match(tools, /import \{ initTripPlanner \} from '\.\.\/byrdit\/tripPlanner\/panel\.js';/);
+  assert.match(
+    tools,
+    /import \{ initTripPlanner \} from '\.\.\/byrdit\/tripPlanner\/panel\.js';/,
+  );
   assert.match(tools, /const tripPlanner = initTripPlanner\(\{/);
   assert.match(tools, /window\.__gevTripPlanner = tripPlanner;/);
   assert.match(tools, /delete window\.__gevTripPlanner;/);
   assert.match(tools, /tripPlanner\.destroy\(\);/);
   // Drawn through the file import, the same path a saved trip is drawn by.
-  assert.match(tools, /draw: \(file\) => geoFileImport\?\.importFiles\(\[file\]\)/);
+  assert.match(
+    tools,
+    /draw: \(file\) => geoFileImport\?\.importFiles\(\[file\]\)/,
+  );
 });
 
 test('every new module is declared in the package boundaries', () => {

@@ -37,11 +37,7 @@ test('panel chrome, rail layout and the dock catalog know the card', () => {
 });
 
 test('every rail rule written for Drone Flight Plan has its Map layers twin', () => {
-  for (const file of [
-    'layers.css',
-    'responsive.css',
-    'mobile-shell.css',
-  ]) {
+  for (const file of ['layers.css', 'responsive.css', 'mobile-shell.css']) {
     const css = read(`src/ui/styles/${file}`);
     const dp = count(css, 'drone-plan-panel');
     assert.ok(dp > 0, file);
