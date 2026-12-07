@@ -3232,10 +3232,6 @@ export function createAirQualityLayer({
                         })
                       : discovering(covered)
                         ? t('{network}: loading stations, {n} of {m}', {
-                          network: entry.network,
-                        })
-                      : discovering
-                        ? t('{network}: loading stations, {n} of {m}', {
                             network: entry.network,
                             n: covered.checked,
                             m: covered.eligible,
