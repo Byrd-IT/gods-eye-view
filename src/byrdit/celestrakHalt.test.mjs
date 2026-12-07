@@ -11,9 +11,17 @@ import { celestrakProxy } from '../../server/providers/space.js';
 const CSV = 'OBJECT_NAME,OBJECT_ID,EPOCH,MEAN_MOTION\r\nISS (ZARYA),1998-067A,2026-09-19T00:00:00.000000,15.5';
 const HALT_FILE = path.join(process.cwd(), '.gev-cache', 'celestrak-HALT.json');
 
+// Mount the way connect does. The merged plugin registers three routes
+// (/api/celestrak, /api/celestrak-satcat, /api/celestrak-rcs), with the RCS
+// route last, so pick the TLE route by name instead of taking whichever
+// handler happens to be registered last. Connect strips the mount prefix, so
+// the handler receives "/<group>" — the urls used below.
 function install(plugin) {
-  let handler;
-  plugin.configureServer({ middlewares: { use: (_p, h) => { handler = h; } } });
+  const handlers = new Map();
+  plugin.configureServer({
+    middlewares: { use: (route, h) => handlers.set(route, h) },
+  });
+  const handler = handlers.get("/api/celestrak");
   return (url) => new Promise((resolve) => {
     const res = {
       headersSent: false,

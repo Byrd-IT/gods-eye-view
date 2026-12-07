@@ -141,7 +141,9 @@ async function readCatalog(services, group, signal) {
   const catalogEntries = isGpCsvText(result.text)
     ? parseGpCsvText(result.text).map((entry) => ({
         name: entry.name,
-        omm: entry.gp,
+        // GP CSV columns are strings; the OMM/JSON form upstream reads has a
+        // numeric NORAD_CAT_ID, and matchSatellite compares numbers.
+        omm: { ...entry.gp, NORAD_CAT_ID: entry.norad },
       }))
     : parseOrbitalElements(result.text);
   const entries = catalogEntries.flatMap((entry) => {

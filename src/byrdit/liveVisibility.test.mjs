@@ -19,7 +19,7 @@ import {
 } from './upstreamDemand.js';
 import { createGeometryQueue } from '../layers/cctv/geometryQueue.js';
 import { createPresentation } from '../layers/cctv/presentation.js';
-import { DataLayerManager } from '../data/manager.js';
+import { DataLayerManager } from '../testSupport/dataLayerManager.mjs';
 
 // Byrd-IT (t_75fc43e5): live data only for what is on screen.
 
