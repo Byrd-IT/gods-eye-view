@@ -1243,6 +1243,7 @@ html:not([lang='en']) .data-row-list.is-single-line .data-row-list-text {
   flex: 0 0 3.2em;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
 /* ── The fold under Context's station list: tuner, transport, volume, SDR ── */
 .radio-fold {
   margin-top: 0.7rem;

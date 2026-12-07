@@ -186,6 +186,8 @@ export function createBrowserViteConfig({
         'egm96-universal',
         // Reached first through the Recent Imagery COG worker.
         'geotiff',
+        // CCTV video playback.
+        'hls.js',
         // Loaded on demand when the first street-level image opens.
         'mapillary-js',
       ],

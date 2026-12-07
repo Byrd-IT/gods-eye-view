@@ -528,9 +528,9 @@ export function createLifecycle({
         parts.frames.refreshProjectionImage(activeRecord, true);
       }
       parts.rendering.refreshHorizonCulling();
-      // Enable-time heights: only the cameras the first view pass will draw.
-      // The old catalog-wide batch is what 429'd the terrain route.
-      resolveViewGroundPriors();
+      // Enable-time heights arrive per camera through requestExactGround as
+      // the geometry queue draws each one: the catalog-wide batch is what
+      // 429'd the terrain route.
       // Re-enabled mid-flight: moveStart has already fired.
       if (layerState._cameraMoving) startViewMotionTimer();
       parts.geometryQueue.startGeometryLoadQueue();

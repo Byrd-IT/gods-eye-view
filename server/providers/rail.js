@@ -221,7 +221,7 @@ export function createFsSchedulePackVersion(dir) {
  * @param {string} dir
  * @returns {(feedId: string) => Promise<string|null>}
  */
-function createFsPathPackVersion(dir) {
+export function createFsPathPackVersion(dir) {
   return createFsPackVersion(dir, '.json');
 }
 

@@ -177,7 +177,6 @@ body.mobile-shell #right-context-rail > #ranch-maps-panel,
 body.mobile-shell #right-context-rail > #splat-tools-panel,
 body.mobile-shell #right-context-rail > #solunar-panel,
 body.mobile-shell #right-context-rail > #sky-view-panel {
-body.mobile-shell #right-context-rail > * {
   display: none;
 }
 

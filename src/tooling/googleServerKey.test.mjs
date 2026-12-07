@@ -123,10 +123,14 @@ test('every Google route selects the intended key and keeps it out of responses'
   }
 });
 
-test('browser defines contain the browser key and exclude the server key', () => {
+test('browser defines bake in no Google key at all', () => {
+  // Byrd-IT fork policy: third-party credentials never enter the bundle. The
+  // browser key reaches the page at runtime from the key store, so neither key
+  // may appear in the build's defines (see src/tooling/keyExposure.test.mjs).
   withKeys({ server: 'server-secret', browser: 'browser-public' }, () => {
     const defines = config({ mode: 'test' }).define;
-    assert.equal(defines['import.meta.env.GOOGLE_MAPS_API_KEY'], '"browser-public"');
+    assert.equal(defines['import.meta.env.GOOGLE_MAPS_API_KEY'], undefined);
+    assert.ok(!JSON.stringify(defines).includes('browser-public'));
     assert.ok(!JSON.stringify(defines).includes('server-secret'));
     assert.ok(!Object.keys(defines).some((key) => key.includes('SERVER_API_KEY')));
   });

@@ -224,6 +224,7 @@ test('the payload ttl is the only threshold the FIRMS row applies', (context) =>
 
 test('ingestion keeps the payload ttl the row applies and clears it when absent', async () => {
   const layerState = {
+    _initialized: true,
     _cells: {},
     _enabled: true,
     _loading: false,
