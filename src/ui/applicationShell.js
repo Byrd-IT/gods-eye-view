@@ -2155,8 +2155,13 @@ export class StyleManager extends ShellFacade {
     this._disposed = true;
     this._navigation.stop();
     this._shareState.destroy();
-    this._locationNavigation.destroy();
-    this._lifetime.destroy();
+    try {
+      this._locationNavigation.destroy();
+    } finally {
+      // Fork: the Byrd-IT History/Sky mounts register their own teardown here,
+      // so a throwing earlier step must not leave their timers running.
+      this._lifetime.destroy();
+    }
     useLocaleStore(applicationPinia()).publishPicker(null);
     this._recording.destroy();
     this._mobileShell?.destroy();
