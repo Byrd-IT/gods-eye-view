@@ -20,6 +20,7 @@ import { buildTransitSnapshot } from '../../data/transitProxy.js';
 import {
   TRANSIT_ENABLED_FEEDS,
   getTransitFeed,
+  transitKeepsVehicle,
 } from '../../data/transitFeeds.js';
 import { GBFS_CITY_REGISTRY } from '../../layers/bikeshare/registry.js';
 
@@ -50,6 +51,27 @@ const ALL_ON = {
 const enc = (u) => `/api/gbfs/${encodeURIComponent(u)}`;
 
 // ---------------------------------------------------------------- contract
+/**
+ * The collector's body, reduced to the vehicles GEV's transit layer draws.
+ * Upstream's registry now holds a `keepVehicle` filter per feed: TransLink's
+ * feed publishes Queensland Rail trains, which the Rail layer draws from its
+ * own feed, so transit's snapshot drops them (src/data/transitFeeds.js). The
+ * collector still publishes those rows — its filter is a follow-up — so the
+ * byte contract is taken over the rows both sides keep, with the count the
+ * filtered body carries. Every other byte stays the collector's.
+ */
+function gevDrawnBody(feed) {
+  const expected = JSON.parse(
+    fx('b15-collector-transit-translink-seq.body').toString('utf8'),
+  );
+  const vehicles = expected.vehicles.filter((v) =>
+    transitKeepsVehicle(feed, v.routeId, v.id, v.tripId),
+  );
+  return Buffer.from(
+    JSON.stringify({ ...expected, count: vehicles.length, vehicles }),
+  );
+}
+
 test('contract: GEV decodes the TransLink fixture to the collector body, byte for byte', () => {
   const feed = getTransitFeed('translink-seq');
   const body = JSON.stringify(
@@ -59,13 +81,7 @@ test('contract: GEV decodes the TransLink fixture to the collector body, byte fo
       TRANSLINK_AT,
     ),
   );
-  assert.equal(
-    Buffer.compare(
-      Buffer.from(body),
-      fx('b15-collector-transit-translink-seq.body'),
-    ),
-    0,
-  );
+  assert.equal(Buffer.compare(Buffer.from(body), gevDrawnBody(feed)), 0);
 });
 
 test('contract: GEV /api/weather/manifest?product=radar equals the collector body', async () => {

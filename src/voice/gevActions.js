@@ -416,12 +416,21 @@ const FRAME_TARGETS = new Map([
   ['ships', 'ais-live-vessels'],
 ]);
 
-/** Change one layer's visibility as a tracked intent; resolves with the manager's result and the settled intent. */
+/**
+ * Change one layer's visibility as a tracked intent; resolves with the
+ * manager's result and the settled intent. A host without the intent ledger
+ * (a partial or test data manager) still switches the layer through its plain
+ * setEnabled, as the fork's action did.
+ */
 async function setLayerWithIntent(dataManager, layerId, enabled, options) {
+  if (typeof dataManager._setEnabledWithIntent !== 'function') {
+    const changed = await dataManager.setEnabled(layerId, enabled, options);
+    return { changed, outcome: null };
+  }
   const intent = dataManager._setEnabledWithIntent(layerId, enabled, options);
   const changed = await intent.promise;
   const outcome = Number.isInteger(intent.intentEpoch)
-    ? await dataManager._waitForVisibilityIntent(layerId, intent.intentEpoch)
+    ? await dataManager._waitForVisibilityIntent?.(layerId, intent.intentEpoch)
     : null;
   return { changed, outcome };
 }
@@ -4348,7 +4357,16 @@ export function createGevActionRunner({
       };
     const epoch = conversation;
     let releaseOrdered = null;
-    const replyGroup = callerOptions.authorityGroup || null;
+    // The Drone Flight Plan is ordered by its own page-lifetime panel queue,
+    // not by the per-reply sibling chain: a queued edit must take its place in
+    // the panel queue as soon as it is made, or a newer reply's edit (which
+    // has no chain to wait on) would slip ahead of a sibling that queued
+    // first. The panel queue is FIFO, so a reply's own calls still run in the
+    // order it made them.
+    const panelSerialized = name === 'control_droneplan';
+    const replyGroup = panelSerialized
+      ? null
+      : callerOptions.authorityGroup || null;
     if (replyGroup) {
       const before = orderedTails.get(replyGroup) || Promise.resolve();
       const done = new Promise((resolve) => {
@@ -4384,7 +4402,6 @@ export function createGevActionRunner({
     // instead of the per-reply sibling chain: a newer reply retires work still
     // waiting for a turn, but it must never rewind the chain an edit already
     // running holds (that is what let two edits overlap the panel).
-    const panelSerialized = name === 'control_droneplan';
     if (serialized) {
       const siblingGroup = callerOptions.authorityGroup || null;
       if (siblingGroup) {

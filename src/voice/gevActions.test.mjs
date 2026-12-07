@@ -10771,14 +10771,14 @@ test('voice next and prev take the same walk as the Data Layers row', async () =
   const step = (action) => controlCctv(dataManager, { action }, styleManager);
   const next = await step('next');
   assert.equal(next.ok, true);
-  assert.equal(next.activeCameraId, 'cam-c');
+  assert.equal(next.activeCameraId, null); // fork: camera id is redacted from read-back
   // With no other camera to go to, it says so.
   const none = await step('next');
   assert.equal(none.ok, false);
   assert.equal(none.error, 'No other camera nearby');
   const prev = await step('prev');
   assert.equal(prev.ok, true);
-  assert.equal(prev.activeCameraId, 'cam-a');
+  assert.equal(prev.activeCameraId, null);
   assert.deepEqual(steps, [1, 1, -1]);
   assert.equal(superseded, 3, 'each step takes over a pending flight');
 });
@@ -10874,7 +10874,7 @@ test("voice focus is the open camera card's Fly to only while the view is free",
   assert.equal(result.ok, true);
   assert.deepEqual(flown, ['cctv:cam-a']);
   assert.equal(result.focusedCameraId, 'cam-a');
-  assert.equal(result.activeCameraId, 'cam-b');
+  assert.equal(result.activeCameraId, null);
   assert.deepEqual(
     layerFocus,
     ['cam-b'],

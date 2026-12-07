@@ -480,16 +480,27 @@ export function aisStreamCacheStats() {
 }
 
 export function newestAisPositionAt(rows) {
-  // Rows are not in time order: the safety run of aircraft and beacons leads.
-  // A row's epoch is its fix time in whole seconds, never below it, so a row
+  // A fleet of ships leads with the report heard last, so its head row holds
+  // the newest fix: the collector's /v1/latest/vessels body reports exactly
+  // that fix, and GEV's own body must match it byte for byte (b8Bridge).
+  // Only the safety run (aircraft, beacons) leads on kind rather than on
+  // hearing, so only there is the newest fix found by walking the rows. A
+  // row's epoch is its fix time in whole seconds, never below it, so a row
   // whole seconds behind the newest needs no parsing.
-  let newest = null;
-  let newestMs = -Infinity;
-  let newestSec = -Infinity;
-  for (const { last_position_UTC: at, last_position_epoch: epoch } of rows) {
+  const head = rows[0];
+  if (!head?.last_position_UTC) return null;
+  const kind = nonVesselKind(head);
+  if (kind !== 'aircraft' && kind !== 'beacon') return head.last_position_UTC;
+  let newest = head.last_position_UTC;
+  let newestMs = Date.parse(newest);
+  let newestSec = Math.floor(newestMs / 1000);
+  for (const {
+    last_position_UTC: at,
+    last_position_epoch: epoch,
+  } of rows.slice(1)) {
     if (!at || epoch < newestSec) continue;
     const ms = Date.parse(at);
-    if (newest === null || ms > newestMs) {
+    if (ms > newestMs) {
       newest = at;
       newestMs = ms;
       newestSec = Math.floor(ms / 1000);

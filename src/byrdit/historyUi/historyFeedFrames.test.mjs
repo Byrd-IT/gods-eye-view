@@ -313,10 +313,10 @@ function transitHarness(t, { slice, live }) {
     ...stack,
     layer,
     viewer,
-    state: () => layer._transitStateForTest(),
-    parts: () => layer._transitPartsForTest(),
+    state: () => layer.testing._transitStateForTest(),
+    parts: () => layer.testing._transitPartsForTest(),
     fleet: () =>
-      [...layer._transitStateForTest()._vehicles.values()]
+      [...layer.testing._transitStateForTest()._vehicles.values()]
         .map((e) => [e.record.id, e.to?.lat ?? null])
         .sort(),
   };
