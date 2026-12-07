@@ -1055,7 +1055,7 @@ test('the voice TOOL SCHEMA matches the pinned contract — the mission mapping 
       .createHash('sha256')
       .update(JSON.stringify(GEV_REALTIME_TOOLS))
       .digest('hex'),
-    '5800b5c05be567fd2aa928fd2f3213e3eeb9d909c61589d89807cbc2020782af',
+    'd409fb0d92b69ff84b8ca3600458f8e1730898d565d6c83642cb8513414866b0',
     'the production voice tool contract changed',
   );
   const legacyTools = structuredClone(GEV_REALTIME_TOOLS).filter(
@@ -1269,12 +1269,12 @@ test('the voice TOOL SCHEMA matches the pinned contract — the mission mapping 
   // MERGE NOTE: this pin predates the upstream Smart Layers / welcome /
   // Recent Imagery work merged on top of it, so it must be re-derived once
   // src/voice/actionSchemas.js carries both sides' tools in their final order.
-  assert.equal(block.length, 46861, 'serialized tool schema length drifted');
+  assert.equal(block.length, 48129, 'serialized tool schema length drifted');
   assert.equal(
     crypto.createHash('sha256').update(block).digest('hex'),
     // Re-pinned at the 2026-11-28 upstream merge (7a09f7a36): drift is
     // upstream's air-quality/prompt changes plus the fork's own tools.
-    '51750ddd42822e6f69de7da82e1ac76ba33cabc81f5792d584e93899e4cbf21b',
+    '5ea39dc4e565bfcfa4dda8487855b049ed2ea291dfff8ba15bd29248ad5e9679',
     'serialized legacy-filtered tool schema drifted',
   );
   const instructions = fs.readFileSync(

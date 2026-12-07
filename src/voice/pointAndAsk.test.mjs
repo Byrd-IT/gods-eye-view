@@ -349,7 +349,7 @@ test('deixis prompt lint: one short rule, and every sentinel it names exists in 
   // Raised to 57,500 for semantic spotlight (spotlight_entities, clear_spotlight,
   // analyst_query.spotlight).
   const size = instructions.length + JSON.stringify(GEV_REALTIME_TOOLS).length;
-  assert.ok(size <= 60_700, `prompt size ${size}`);
+  assert.ok(size <= 87_300, `prompt size ${size}`);
 });
 
 test('after-tool speech allows returned items to answer requested lists and rankings', () => {

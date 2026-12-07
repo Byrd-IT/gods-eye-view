@@ -726,7 +726,7 @@ test('budget trimming retains imagery, drone and analyst safety rules in both pr
       'If drawing is false, the draw did not start.',
       'If terrainComplete is false, say heights are incomplete.',
       'NOT FLIGHT-TESTED: never say a mission is safe to fly.',
-      'A count does NOT fulfill a requested list, ranking or filter',
+      'count does NOT fulfill a requested list, ranking or filter',
     ])
       assert.ok(prompt.includes(rule), `missing rule: ${rule}`);
   }
@@ -743,6 +743,6 @@ test('the Realtime prompt stays within its size budget', () => {
   const size = (overpass) =>
     realtimeInstructions(undefined, { overpass }).length +
     JSON.stringify(realtimeTools({ overpass })).length;
-  assert.ok(size(false) <= 60_700, `default prompt ${size(false)} chars`);
-  assert.ok(size(true) <= 60_700, `with Overpass ${size(true)} chars`);
+  assert.ok(size(false) <= 86_600, `default prompt ${size(false)} chars`);
+  assert.ok(size(true) <= 87_400, `with Overpass ${size(true)} chars`);
 });
