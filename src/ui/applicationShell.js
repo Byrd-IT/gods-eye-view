@@ -1488,7 +1488,7 @@ export class StyleManager extends ShellFacade {
     this._cleanViewEye?.sync(shouldEnable);
     // The rails are hidden, not removed: keep their layout as it is so the
     // toggle does not re-measure or resize them (no ResizeObserver churn).
-    this._panelChrome.holdPanelLayout(shouldEnable);
+    this._panelChrome?.holdPanelLayout(shouldEnable);
   }
 
   /**

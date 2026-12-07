@@ -101,7 +101,9 @@ function harness() {
     },
     rendering: parts.rendering,
     tracking: {
-      _militaryLayerSuppresses: () => false,
+      _floorBatch: (points) => ({ warm: points, mesh: points }),
+      _refloorTrail() {},
+      _floorBatch: (points) => ({ warm: points, mesh: points }),
       _appendTrailFix() {},
       _startTrail() {},
       _clearTracking() {},
