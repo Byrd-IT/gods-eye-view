@@ -5706,7 +5706,6 @@
   "Runways": "מסלולי המראה",
   "SAR AIRCRAFT": "כלי טיס חיפוש והצלה",
   "SDR receiver mode": "מצב המקלט SDR",
-  "STARLINK ⚠": "STARLINK ⚠",
   "Sample window": "חלון דגימה",
   "Sampled GNSS area": "אזור GNSS שנדגם",
   "Sampled around views you visited": "נדגם סביב תצוגות שביקרת בהן",
@@ -5734,7 +5733,6 @@
   "Sparse": "דליל",
   "Spotlight matching entities": "הדגשת ישויות תואמות",
   "Spotlight {target}": "הדגשת {target}",
-  "Starlink didn't load: {detail}. Click to try again": "Starlink לא נטען: {detail}. לחץ לניסיון חוזר",
   "Stations play straight from their broadcasters, who see your IP address.": "התחנות מושמעות ישירות מהשדרים שלהן, שרואים את כתובת ה-IP שלך.",
   "Stations rated: {rated} of {total}": "תחנות שדורגו: {rated} מתוך {total}",
   "Step between satellites": "ניווט בין לוויינים",
@@ -5904,5 +5902,7 @@
   "Undock panel": "נתק חלונית",
   "No longer in feed": "כבר לא בפיד",
   "result row|Could not open": "לא ניתן לפתוח",
-  "Fires {target}": "שריפות · {target}"
+  "Fires {target}": "שריפות · {target}",
+  "STARLINK ✕": "STARLINK ✕",
+  "Starlink {detail} — click to retry": "Starlink {detail} — לחצו לניסיון חוזר"
 }

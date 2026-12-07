@@ -6051,7 +6051,6 @@
   "Runways": "المدارج",
   "SAR AIRCRAFT": "طائرة بحث وإنقاذ",
   "SDR receiver mode": "وضع جهاز استقبال SDR",
-  "STARLINK ⚠": "STARLINK ⚠",
   "Sample window": "نافذة الرصد",
   "Sampled GNSS area": "منطقة GNSS مرصودة",
   "Sampled around views you visited": "عُيّنت حول المشاهد التي زرتها",
@@ -6079,7 +6078,6 @@
   "Sparse": "متفرّق",
   "Spotlight matching entities": "إبراز العناصر المطابقة",
   "Spotlight {target}": "إبراز {target}",
-  "Starlink didn't load: {detail}. Click to try again": "تعذّر تحميل Starlink: {detail}. انقر لإعادة المحاولة",
   "Stations play straight from their broadcasters, who see your IP address.": "تُبث المحطات مباشرة من مذيعيها، الذين يرون عنوان IP الخاص بك.",
   "Stations rated: {rated} of {total}": "المحطات التي جرى تقييمها: {rated} من {total}",
   "Step between satellites": "التنقل بين الأقمار الصناعية",
@@ -6270,5 +6268,7 @@
   "Undock panel": "فصل اللوحة",
   "No longer in feed": "لم يعد في البث",
   "result row|Could not open": "تعذّر الفتح",
-  "Fires {target}": "حرائق · {target}"
+  "Fires {target}": "حرائق · {target}",
+  "STARLINK ✕": "STARLINK ✕",
+  "Starlink {detail} — click to retry": "ستارلينك {detail} — انقر لإعادة المحاولة"
 }

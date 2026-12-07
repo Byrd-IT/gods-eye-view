@@ -5706,7 +5706,6 @@
   "Runways": "Pistes",
   "SAR AIRCRAFT": "AÉRONEF SAR",
   "SDR receiver mode": "Mode du récepteur SDR",
-  "STARLINK ⚠": "STARLINK ⚠",
   "Sample window": "Fenêtre d’échantillonnage",
   "Sampled GNSS area": "Zone GNSS échantillonnée",
   "Sampled around views you visited": "Échantillonné autour des vues visitées",
@@ -5734,7 +5733,6 @@
   "Sparse": "Épars",
   "Spotlight matching entities": "Mettre en évidence les entités correspondantes",
   "Spotlight {target}": "Mettre en évidence {target}",
-  "Starlink didn't load: {detail}. Click to try again": "Starlink n’a pas pu être chargé : {detail}. Cliquer pour réessayer",
   "Stations play straight from their broadcasters, who see your IP address.": "Les stations sont lues directement depuis leurs diffuseurs, qui voient votre adresse IP.",
   "Stations rated: {rated} of {total}": "Stations évaluées : {rated} sur {total}",
   "Step between satellites": "Navigation entre satellites",
@@ -5904,5 +5902,7 @@
   "Undock panel": "Détacher le panneau",
   "No longer in feed": "N’est plus dans le flux",
   "result row|Could not open": "Impossible d'ouvrir",
-  "Fires {target}": "Incendies · {target}"
+  "Fires {target}": "Incendies · {target}",
+  "STARLINK ✕": "STARLINK ✕",
+  "Starlink {detail} — click to retry": "Starlink {detail} — cliquez pour réessayer"
 }

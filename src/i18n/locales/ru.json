@@ -5821,7 +5821,6 @@
   "Runways": "ВПП",
   "SAR AIRCRAFT": "ПОИСКОВО-СПАСАТЕЛЬНОЕ ВС",
   "SDR receiver mode": "Режим приёмника SDR",
-  "STARLINK ⚠": "STARLINK ⚠",
   "Sample window": "Окно выборки",
   "Sampled GNSS area": "Район GNSS из выборки",
   "Sampled around views you visited": "Выборка вокруг просмотренных областей",
@@ -5849,7 +5848,6 @@
   "Sparse": "Редко",
   "Spotlight matching entities": "Выделить подходящие объекты",
   "Spotlight {target}": "Выделить {target}",
-  "Starlink didn't load: {detail}. Click to try again": "Starlink не загрузился: {detail}. Нажмите, чтобы повторить",
   "Stations play straight from their broadcasters, who see your IP address.": "Станции играют напрямую от вещателей, которые видят ваш IP-адрес.",
   "Stations rated: {rated} of {total}": "Оценено станций: {rated} из {total}",
   "Step between satellites": "Переход между спутниками",
@@ -6026,5 +6024,7 @@
   "Undock panel": "Открепить панель",
   "No longer in feed": "Больше нет в ленте",
   "result row|Could not open": "Не удалось открыть",
-  "Fires {target}": "Пожары · {target}"
+  "Fires {target}": "Пожары · {target}",
+  "STARLINK ✕": "STARLINK ✕",
+  "Starlink {detail} — click to retry": "Starlink {detail} — нажмите, чтобы повторить"
 }

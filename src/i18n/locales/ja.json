@@ -5476,7 +5476,6 @@
   "Runways": "滑走路",
   "SAR AIRCRAFT": "捜索救助機",
   "SDR receiver mode": "SDRの受信モード",
-  "STARLINK ⚠": "STARLINK ⚠",
   "Sample window": "サンプル期間",
   "Sampled GNSS area": "サンプルのGNSSエリア",
   "Sampled around views you visited": "表示した範囲の周辺のみで取得",
@@ -5504,7 +5503,6 @@
   "Sparse": "低密度",
   "Spotlight matching entities": "一致する対象を強調表示",
   "Spotlight {target}": "{target}を強調表示",
-  "Starlink didn't load: {detail}. Click to try again": "Starlink を読み込めませんでした：{detail}。クリックで再試行",
   "Stations play straight from their broadcasters, who see your IP address.": "局は放送局から直接再生され、放送局にはあなたの IP アドレスが見えます。",
   "Stations rated: {rated} of {total}": "評価済みの観測所：全{total}地点中{rated}地点",
   "Step between satellites": "衛星の切り替え",
@@ -5660,5 +5658,7 @@
   "Undock panel": "パネルを切り離す",
   "No longer in feed": "フィードにありません",
   "result row|Could not open": "開けませんでした",
-  "Fires {target}": "火災 · {target}"
+  "Fires {target}": "火災 · {target}",
+  "STARLINK ✕": "STARLINK ✕",
+  "Starlink {detail} — click to retry": "Starlink {detail} — クリックで再試行"
 }

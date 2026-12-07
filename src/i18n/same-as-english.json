@@ -48,7 +48,6 @@
     "SRC {value}",
     "STARLINK",
     "STARLINK ···",
-    "STARLINK ⚠",
     "Sentinel-2",
     "Sentinel-2 L2A",
     "TLE",
@@ -70,7 +69,8 @@
     "{source} HTTP {status}",
     "{speed} {direction}",
     "{utc} UTC",
-    "▲ {frp} MW"
+    "▲ {frp} MW",
+    "STARLINK ✕"
   ],
   "de": [
     "1 min/s",
@@ -234,7 +234,6 @@
     "STANDARD",
     "STARLINK",
     "STARLINK ···",
-    "STARLINK ⚠",
     "START",
     "STATION",
     "STATUS",
@@ -345,7 +344,8 @@
     "ΔN",
     "Ⅱ PAUSE",
     "≥ {value} MW",
-    "▲ {frp} MW"
+    "▲ {frp} MW",
+    "STARLINK ✕"
   ],
   "es": [
     "1 min/s",
@@ -482,7 +482,6 @@
     "SSE",
     "STARLINK",
     "STARLINK ···",
-    "STARLINK ⚠",
     "STD",
     "Sahel",
     "San Francisco",
@@ -579,7 +578,8 @@
     "ΔE",
     "ΔN",
     "≥ {value} MW",
-    "▲ {frp} MW"
+    "▲ {frp} MW",
+    "STARLINK ✕"
   ],
   "fr": [
     "1 min/s",
@@ -760,7 +760,6 @@
     "STANDARD",
     "STARLINK",
     "STARLINK ···",
-    "STARLINK ⚠",
     "STATION",
     "STATIONS",
     "STD",
@@ -881,7 +880,8 @@
     "ΔN",
     "Ⅱ PAUSE",
     "≥ {value} MW",
-    "▲ {frp} MW"
+    "▲ {frp} MW",
+    "STARLINK ✕"
   ],
   "it": [
     "1 min/s",
@@ -1030,7 +1030,6 @@
     "STANDARD",
     "STARLINK",
     "STARLINK ···",
-    "STARLINK ⚠",
     "STD",
     "STOP",
     "SYNC",
@@ -1151,7 +1150,8 @@
     "ΔE",
     "ΔN",
     "≥ {value} MW",
-    "▲ {frp} MW"
+    "▲ {frp} MW",
+    "STARLINK ✕"
   ],
   "ja": [
     "1090 MHz",
@@ -1209,7 +1209,6 @@
     "SRC {value}",
     "STARLINK",
     "STARLINK ···",
-    "STARLINK ⚠",
     "Sentinel-2",
     "Sentinel-2 L2A",
     "TLE",
@@ -1256,7 +1255,8 @@
     "ΔE",
     "ΔN",
     "≥ {value} MW",
-    "▲ {frp} MW"
+    "▲ {frp} MW",
+    "STARLINK ✕"
   ],
   "pt": [
     "1 min/s",
@@ -1395,7 +1395,6 @@
     "SSE",
     "STARLINK",
     "STARLINK ···",
-    "STARLINK ⚠",
     "STATUS",
     "Sahel",
     "Sensor",
@@ -1490,7 +1489,8 @@
     "{value} km²",
     "ΔN",
     "≥ {value} MW",
-    "▲ {frp} MW"
+    "▲ {frp} MW",
+    "STARLINK ✕"
   ],
   "ru": [
     "1900–1945",
@@ -1532,7 +1532,6 @@
     "SQK {code}",
     "STARLINK",
     "STARLINK ···",
-    "STARLINK ⚠",
     "Sentinel-2 L2A",
     "TLE",
     "UTC",
@@ -1552,7 +1551,8 @@
     "{n}%",
     "{n}°",
     "{region}, {country}",
-    "{utc} UTC"
+    "{utc} UTC",
+    "STARLINK ✕"
   ],
   "sv": [
     "1 min/s",
@@ -1679,7 +1679,6 @@
     "STANDARD",
     "STARLINK",
     "STARLINK ···",
-    "STARLINK ⚠",
     "STATION",
     "STATUS",
     "STD",
@@ -1771,7 +1770,8 @@
     "{value} km²",
     "ΔN",
     "≥ {value} MW",
-    "▲ {frp} MW"
+    "▲ {frp} MW",
+    "STARLINK ✕"
   ],
   "uk": [
     "1900–1945",
@@ -1809,7 +1809,6 @@
     "SQK {code}",
     "STARLINK",
     "STARLINK ···",
-    "STARLINK ⚠",
     "Sentinel-2 L2A",
     "TLE",
     "UTC",
@@ -1826,7 +1825,8 @@
     "{n}%",
     "{n}°",
     "{region}, {country}",
-    "{utc} UTC"
+    "{utc} UTC",
+    "STARLINK ✕"
   ],
   "zh-CN": [
     "1090 MHz",
@@ -1878,7 +1878,6 @@
     "SRC {value}",
     "STARLINK",
     "STARLINK ···",
-    "STARLINK ⚠",
     "Sentinel-2",
     "Sentinel-2 L2A",
     "TLE",
@@ -1926,7 +1925,8 @@
     "ΔE",
     "ΔN",
     "≥ {value} MW",
-    "▲ {frp} MW"
+    "▲ {frp} MW",
+    "STARLINK ✕"
   ],
   "zh-Hant": [
     "1090 MHz",
@@ -1978,7 +1978,6 @@
     "SRC {value}",
     "STARLINK",
     "STARLINK ···",
-    "STARLINK ⚠",
     "Sentinel-2",
     "Sentinel-2 L2A",
     "TLE",
@@ -2026,7 +2025,8 @@
     "ΔE",
     "ΔN",
     "≥ {value} MW",
-    "▲ {frp} MW"
+    "▲ {frp} MW",
+    "STARLINK ✕"
   ],
   "he": [
     "1090 MHz",
@@ -2103,7 +2103,6 @@
     "SSW",
     "STARLINK",
     "STARLINK ···",
-    "STARLINK ⚠",
     "SW",
     "Salish Sea",
     "Sentinel-2",
@@ -2151,6 +2150,7 @@
     "ΔE",
     "ΔN",
     "≥ {value} MW",
-    "▲ {frp} MW"
+    "▲ {frp} MW",
+    "STARLINK ✕"
   ]
 }

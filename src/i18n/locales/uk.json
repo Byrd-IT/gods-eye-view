@@ -5821,7 +5821,6 @@
   "Runways": "ЗПС",
   "SAR AIRCRAFT": "ПОШУКОВО-РЯТУВАЛЬНЕ ПС",
   "SDR receiver mode": "Режим приймача SDR",
-  "STARLINK ⚠": "STARLINK ⚠",
   "Sample window": "Вікно вибірки",
   "Sampled GNSS area": "Район GNSS з вибірки",
   "Sampled around views you visited": "Вибірка навколо переглянутих областей",
@@ -5849,7 +5848,6 @@
   "Sparse": "Рідко",
   "Spotlight matching entities": "Виділити відповідні обʼєкти",
   "Spotlight {target}": "Виділити {target}",
-  "Starlink didn't load: {detail}. Click to try again": "Starlink не завантажився: {detail}. Клацніть, щоб повторити",
   "Stations play straight from their broadcasters, who see your IP address.": "Станції грають напряму від мовників, які бачать вашу IP-адресу.",
   "Stations rated: {rated} of {total}": "Оцінено станцій: {rated} з {total}",
   "Step between satellites": "Перехід між супутниками",
@@ -6026,5 +6024,7 @@
   "Undock panel": "Відкріпити панель",
   "No longer in feed": "Більше немає у стрічці",
   "result row|Could not open": "Не вдалося відкрити",
-  "Fires {target}": "Пожежі · {target}"
+  "Fires {target}": "Пожежі · {target}",
+  "STARLINK ✕": "STARLINK ✕",
+  "Starlink {detail} — click to retry": "Starlink {detail} — натисніть, щоб повторити"
 }

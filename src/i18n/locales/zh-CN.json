@@ -5476,7 +5476,6 @@
   "Runways": "跑道",
   "SAR AIRCRAFT": "搜救航空器",
   "SDR receiver mode": "SDR 接收模式",
-  "STARLINK ⚠": "STARLINK ⚠",
   "Sample window": "采样时段",
   "Sampled GNSS area": "采样的 GNSS 区域",
   "Sampled around views you visited": "仅在你浏览过的视图周边采样",
@@ -5504,7 +5503,6 @@
   "Sparse": "稀疏",
   "Spotlight matching entities": "高亮显示匹配目标",
   "Spotlight {target}": "高亮显示 {target}",
-  "Starlink didn't load: {detail}. Click to try again": "Starlink 未能加载：{detail}。点击重试",
   "Stations play straight from their broadcasters, who see your IP address.": "电台直接从其广播方播放，广播方可以看到你的 IP 地址。",
   "Stations rated: {rated} of {total}": "已评级站点：{rated} 个，共 {total} 个",
   "Step between satellites": "卫星切换",
@@ -5660,5 +5658,7 @@
   "Undock panel": "取消停靠面板",
   "No longer in feed": "已不在数据流中",
   "result row|Could not open": "无法打开",
-  "Fires {target}": "火情 · {target}"
+  "Fires {target}": "火情 · {target}",
+  "STARLINK ✕": "STARLINK ✕",
+  "Starlink {detail} — click to retry": "Starlink {detail} — 点击重试"
 }
