@@ -990,7 +990,6 @@ export function createTracking({
       groundNow: () => ({
         onGroundNow: flightState.records.data.get(icao24)?.onGround,
         nowMs: _worldNowMs(),
-        nowMs: flightState.now(),
       }),
       publish: (floor) => {
         flightState._trailFloor = floor;

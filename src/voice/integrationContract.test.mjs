@@ -733,8 +733,8 @@ test('budget trimming retains imagery, drone and analyst safety rules in both pr
 });
 
 test('the Realtime prompt stays within its size budget', () => {
-  // Instructions plus tool schemas, in characters, under the same 60,700
-  // ceiling as the deixis prompt lint. Voice geometry adds resolve_area,
+  // Instructions plus tool schemas, in characters, under the measured ceiling (86.6K default, 87.4K with Overpass, the fork
+  // tools included). Voice geometry adds resolve_area,
   // find_imagery and the analyst area scopes (osm_query only with an
   // operator Overpass); show_street_level adds its tool and routing rule;
   // control_time and filter_flights add their tools and routing rules;

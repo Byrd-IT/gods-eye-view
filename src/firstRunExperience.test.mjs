@@ -1266,9 +1266,6 @@ test('the voice TOOL SCHEMA matches the pinned contract — the mission mapping 
   // schema subset and the voice bench both check. Same tools, same ordering.
   // Re-pinned at the 2026-11-28 upstream merge (7a09f7a36): drift is
   // upstream's air-quality/prompt changes plus the fork's own tools.
-  // MERGE NOTE: this pin predates the upstream Smart Layers / welcome /
-  // Recent Imagery work merged on top of it, so it must be re-derived once
-  // src/voice/actionSchemas.js carries both sides' tools in their final order.
   assert.equal(block.length, 48129, 'serialized tool schema length drifted');
   assert.equal(
     crypto.createHash('sha256').update(block).digest('hex'),

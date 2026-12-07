@@ -731,6 +731,7 @@ export function celestrakProxy() {
       // — an error page, a half-written file — is discarded.
       usable: (body) =>
         isGpCsv(body) || isOmmJson(body) || catalogIds(body).length > 0,
+      servable: (body) => isGpCsv(body) || isOmmJson(body),
       invalid: 'no GP CSV rows in response',
       malformed: 'malformed (no GP CSV header)',
       // Disk caches written before the TLE->CSV migration hold TLE text,
@@ -943,6 +944,10 @@ export function celestrakProxy() {
             mem.set(group, fromDisk);
           }
         }
+        // Legacy TLE text (a cache from before the CSV migration) still counts
+        // for the layer counts but reads as zero satellites in the Sky view
+        // worker and History menu: never serve it, so a halt cannot pin it.
+        if (entry && feed.servable && !feed.servable(entry.body)) entry = null;
         if (entry && now - entry.at < feed.ttlMs) {
           await send(200, entry.body, 'HIT', entry);
           return;

@@ -10945,7 +10945,10 @@ test('voice next and prev take the same walk as the Data Layers row', async () =
   const step = (action) => controlCctv(dataManager, { action }, styleManager);
   const next = await step('next');
   assert.equal(next.ok, true);
-  assert.equal(next.activeCameraId, null); // fork: camera id is redacted from read-back
+  // Fork policy (commit 649499e30): the read-back never echoes the active
+  // camera id or name (untrusted device text); the walk is proven by the
+  // steps, the superseded count and focusedCameraId on the action result.
+  assert.equal(next.activeCameraId, null);
   // With no other camera to go to, it says so.
   const none = await step('next');
   assert.equal(none.ok, false);
