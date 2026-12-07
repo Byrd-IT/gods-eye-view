@@ -1128,9 +1128,22 @@ test('CelesTrak: core groups missing after a partial warm-up are warmed again af
   t.mock.method(Date, 'now', () => realNow() + 31 * 60_000);
   clock += 31 * 60_000;
   const seen = fetched.length;
+  // Fork: the refused 503 latched the CelesTrak halt, so waiting out the
+  // cooldown must NOT ask again; only deleting the halt file re-enables it.
   assert.deepEqual((await countBody(handler)).warming, ['satellites']);
   await warmRun;
-  const retried = fetched.slice(seen);
+  assert.deepEqual(
+    fetched.slice(seen),
+    [],
+    'halted: no request after cooldown',
+  );
+  await rm('.gev-cache/celestrak-HALT.json');
+  t.mock.method(Date, 'now', () => realNow() + 62 * 60_000);
+  clock += 31 * 60_000;
+  const seenAfterClear = fetched.length;
+  assert.deepEqual((await countBody(handler)).warming, ['satellites']);
+  await warmRun;
+  const retried = fetched.slice(seenAfterClear);
   for (const group of failed) assert.ok(retried.includes(group), group);
   assert.equal(retried.includes('stations'), false);
   assert.ok((await proxy.api.readLayerCount()).count > 1);
@@ -1173,8 +1186,15 @@ test('CelesTrak: a count request during a cooldown does not use up the warm-up w
   clock += 61_000;
   await countBody(handler); // provider cooldown over
   await warmRun;
+  // Fork: the 429 latched the halt, so the cooldown ending asks nothing.
+  assert.equal(fetches, before, 'halted: the cooldown ending does not re-ask');
+  await rm('.gev-cache/celestrak-HALT.json');
+  clock += 61_000 + 31 * 60_000;
+  t.mock.method(Date, 'now', () => realNow() + 122_000 + 31 * 60_000);
+  await countBody(handler);
+  await warmRun;
   assert.ok(
     fetches - before > 0,
-    'the first request after the provider cooldown starts the warm-up',
+    'once an operator clears the halt, the warm-up starts',
   );
 });

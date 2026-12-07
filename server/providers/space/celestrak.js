@@ -885,6 +885,10 @@ export function celestrakProxy() {
       )
         return;
       if (Date.now() < cooldownUntil()) return;
+      // Fork: the halt latch is the brake for EVERY CelesTrak request, count
+      // warm-ups included. A refused request halts the feed until a human
+      // deletes the halt file; waiting out a cooldown must not re-ask.
+      if (await isHalted()) return;
       await refresh(group);
     }
 

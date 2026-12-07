@@ -6,7 +6,10 @@ import {
 } from './google-key.js';
 import { makeCostRateLimiter, clientKey } from '../common/rate-limit.js';
 import { admitSameSite } from '../common/same-site.js';
-import { readResponseJsonCapped } from '../common/http.js';
+import {
+  readResponseJsonCapped,
+  readResponseTextCapped,
+} from '../common/http.js';
 import {
   projectNearbyPlaces,
   projectTextSearchPlaces,
@@ -170,16 +173,23 @@ async function postPlaces(fetchImpl, route, url, init, secrets = []) {
   const elapsed = () => Math.round(performance.now() - startedAt);
   let status = 0;
   try {
+    const deadline = AbortSignal.timeout(timeoutMs);
     const response = await fetchImpl(url, {
       ...init,
       // Upstream's rule for every Google route here: no redirects followed.
       redirect: 'error',
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: deadline,
     });
     status = response.status;
     let raw = '';
     try {
-      raw = await response.text();
+      // Upstream's cap: an oversized or slow-drip body is unreadable, never
+      // buffered whole (the same bound the geocode routes use).
+      raw = await readResponseTextCapped(
+        response,
+        MAX_RESPONSE_BYTES,
+        deadline,
+      );
     } catch (error) {
       console.warn(
         `[Google Places] ${route} upstream body read failed target="${target}" ` +
