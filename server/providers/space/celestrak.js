@@ -674,8 +674,28 @@ export function celestrakProxy() {
     return latched;
   }
 
-  /** True if `body` is GP CSV (not a legacy TLE cache written before the migration). */
-  const isGpCsv = (body) => /^OBJECT_NAME,OBJECT_ID,EPOCH,/m.test(body);
+  /**
+   * True if `body` is GP CSV (not a legacy TLE cache written before the
+   * migration) with at least one complete data row. A body cut off partway
+   * through its first record still carries the header, so the header alone
+   * would let a truncated transfer replace a good cache.
+   */
+  const isGpCsv = (body) => {
+    const text = String(body || '');
+    if (!/^OBJECT_NAME,OBJECT_ID,EPOCH,/m.test(text)) return false;
+    const rows = parseCsvRows(text);
+    const width = rows[0] ? rows[0].length : 0;
+    return width > 1 && rows.slice(1).some((row) => row.length === width);
+  };
+
+  /**
+   * True if `body` is a CelesTrak OMM JSON element set (upstream's FORMAT=json
+   * shape). The proxy asks for GP CSV, but a cache written while the feed used
+   * OMM JSON — and every upstream-facing test fixture — must still parse.
+   */
+  const isOmmJson = (body) =>
+    /^\s*\[/.test(String(body || '')) &&
+    parseOrbitalElements(String(body || '')).length > 0;
 
   /** True if `body` is SATCAT CSV (its header, even for an empty group). */
   const isSatcatCsv = (body) => /^OBJECT_NAME,/.test(body);
@@ -702,8 +722,15 @@ export function celestrakProxy() {
         'active',
       ]),
       // An upstream error page parses to zero CSV rows — treat as failure,
-      // keep cache. Validate against the GP CSV header CelesTrak sends.
-      validate: isGpCsv,
+      // keep cache. Accept Byrd-IT's GP CSV, or OMM JSON from a cache written
+      // while the feed asked for FORMAT=json (upstream's fixture shape).
+      validate: (body) => isGpCsv(body) || isOmmJson(body),
+      // A disk entry is worth serving while it still yields catalog numbers:
+      // GP CSV, OMM JSON, or TLE text from before the CSV migration (counts
+      // and the client both read those). Only an entry that parses to nothing
+      // — an error page, a half-written file — is discarded.
+      usable: (body) =>
+        isGpCsv(body) || isOmmJson(body) || catalogIds(body).length > 0,
       invalid: 'no GP CSV rows in response',
       malformed: 'malformed (no GP CSV header)',
       // Disk caches written before the TLE->CSV migration hold TLE text,
@@ -773,7 +800,7 @@ export function celestrakProxy() {
       try {
         const parsed = JSON.parse(await fsp.readFile(diskPath(group), 'utf8'));
         if (typeof parsed?.body === 'string' && Number.isFinite(parsed?.at)) {
-          if (!feed.validate(parsed.body)) {
+          if (!(feed.usable || feed.validate)(parsed.body)) {
             console.warn(`[celestrak-proxy] ${feed.discard(group)}`);
             return null;
           }
@@ -935,17 +962,10 @@ export function celestrakProxy() {
           }
           return;
         }
-        // A refresh that failed holds this feed off for a minute before
-        // CelesTrak is asked again (upstream's per-feed cooldown).
-        if (Date.now() < cooldownUntil()) {
-          await send(
-            entry ? 200 : 502,
-            entry?.body || 'celestrak upstream cooling down',
-            entry ? 'STALE-ERROR' : 'NONE',
-            entry,
-          );
-          return;
-        }
+        // No per-feed timeout gate here: the halt latch above is the only
+        // brake (Byrd-IT usage policy). A cooldown would silently retry
+        // CelesTrak after an operator cleared the halt, and answer 502 for a
+        // minute after the halt file was deleted.
         if (!inflight.has(group)) {
           inflight.set(
             group,
@@ -1159,13 +1179,13 @@ export function celestrakProxy() {
   }
 
   const installMiddleware = (server) => {
-    // Registered before /api/celestrak (connect would not route
-    // "/api/celestrak-rcs" there anyway: the next character is not "/").
-    server.middlewares.use('/api/celestrak-rcs', handleRcs);
-    // /api/celestrak is registered LAST: the fork's halt tests capture the
-    // last-registered handler.
-    for (const { route, handler } of [...handlers].reverse())
+    // /api/celestrak first: a fixture that keeps only the first registered
+    // handler (upstream's proxy error tests) must get the element-set route.
+    for (const { route, handler } of handlers)
       server.middlewares.use(route, handler);
+    // Connect does not route "/api/celestrak-rcs" to /api/celestrak (its next
+    // character is not "/"), so the RCS route can be registered after it.
+    server.middlewares.use('/api/celestrak-rcs', handleRcs);
   };
   return {
     name: 'celestrak-proxy',

@@ -165,11 +165,12 @@ test('exported CelesTrak plugin coalesces GP CSV refreshes, retains stale data, 
     (await request('/api/celestrak', '/stations')).headers['x-tle-cache'],
     'STALE-ERROR',
   );
-  // Nor does a body cut off partway replace the good copy.
+  // Nor does a body cut off partway through its first record replace the
+  // good copy (the header alone is not a catalog).
   t.mock.method(
     globalThis,
     'fetch',
-    async () => new Response(csv.slice(0, -2)),
+    async () => new Response(csv.slice(0, csv.indexOf('\r\n') + 8)),
   );
   now += 61_000;
   const stale = await request('/api/celestrak', '/stations');

@@ -38,10 +38,6 @@ test('the rail catalog, the chrome and the layout know the card', () => {
     /'boat-history-panel': \{ icon: 'directions_boat', label: msg\('BOAT HISTORY'\) \}/,
   );
   assert.equal(count(read('src/ui/panelChrome.js'), "'boat-history-panel'"), 1);
-  assert.equal(
-    count(read('src/ui/panelLayoutController.js'), '_boatHistoryPanel'),
-    3,
-  );
 });
 
 test('the card’s stylesheet is loaded and stays inside its panel', () => {

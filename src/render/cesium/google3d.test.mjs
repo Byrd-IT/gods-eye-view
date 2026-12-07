@@ -367,10 +367,11 @@ test('a token still refused with 403s a minute after the first is renewed once',
 test('a failed child under a parent waiting on it is retried after a wait that doubles', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   t.mock.method(console, 'warn', () => {});
+  // Byrd-IT has no Cesium ion route (the no-ion google3d.js): the two Google
+  // routes are the ones that carry the tile retry.
   for (const credentials of [
     { googleApiKey: 'key' },
     { googleTokens: tokens },
-    { cesiumToken: 'ion' },
   ]) {
     let frames = 0;
     const { tileset } = await loadPhotorealisticTileset(
@@ -429,8 +430,8 @@ test('every Google 3D route enables flight preloading and foveated streaming wit
     budget: PHONE,
   });
   tokenTile.destroy();
-  await createGoogleIonTileset(Cesium, 'ion-token', { budget: DESKTOP });
-  assert.equal(Cesium.options.length, 3);
+  // No Cesium ion route in the fork, so two routes are created, not three.
+  assert.equal(Cesium.options.length, 2);
   for (const opts of Cesium.options) {
     assert.equal(opts.preloadFlightDestinations, true);
     assert.equal(opts.foveatedScreenSpaceError, true);
@@ -446,5 +447,4 @@ test('every Google 3D route enables flight preloading and foveated streaming wit
   }
   assert.equal(Cesium.options[0].cacheBytes, PHONE.cacheBytes);
   assert.equal(Cesium.options[1].cacheBytes, PHONE.cacheBytes);
-  assert.equal(Cesium.options[2].cacheBytes, DESKTOP.cacheBytes);
 });

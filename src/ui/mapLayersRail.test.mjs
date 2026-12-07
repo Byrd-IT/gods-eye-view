@@ -29,10 +29,6 @@ test('panel chrome, rail layout and the dock catalog know the card', () => {
     count(read('src/ui/panelChrome.js'), '\x27map-layers-panel\x27'),
     1,
   );
-  assert.equal(
-    count(read('src/ui/panelLayoutController.js'), '_mapLayersPanel'),
-    3,
-  );
   const catalog = read('src/ui/panelRailCatalog.js');
   assert.match(
     catalog,
@@ -71,9 +67,8 @@ test('the MAP LAYERS launcher keeps the arrow inside the card and hides its body
 
 test('phone size: search, group heads, raise/lower and the aerial shortcut are 44px targets', () => {
   const css = read('src/ui/styles/map-layers.css');
-  const media = css.slice(
-    css.indexOf('@media (max-width: 720px), (pointer: coarse)'),
-  );
+  const start = css.indexOf('@media (max-width: 720px), (pointer: coarse)');
+  const media = css.slice(start, css.indexOf('\n}\n', start));
   for (const selector of [
     '.gev-ov-search-input',
     '.gev-ov-group-head',

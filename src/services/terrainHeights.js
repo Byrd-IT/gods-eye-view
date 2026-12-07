@@ -404,13 +404,15 @@ export function createTerrainHeights({
       }
     }
 
-    // Every point is in `resolvedThisCall`: warm, fetched, partial or geoid
-    // fallback. One non-finite height in a 200 response sends the whole chunk
-    // (up to 64 points) to the geoid fallback.
+    // Assemble the output in the original input order from the cache and what
+    // this call produced. A point no chunk reached (the batch broke early on
+    // a 429) or that upstream omitted has NO entry (deliberately uncached so
+    // it retries later): report it unresolved instead of throwing.
     return work.map((item) => {
-      const { ellipsoid, source } =
-        cache.get(item.slot) || resolvedThisCall.get(item.slot);
-      return { ellipsoid, source };
+      const entry = cache.get(item.slot) || resolvedThisCall.get(item.slot);
+      return entry
+        ? { ellipsoid: entry.ellipsoid, source: entry.source }
+        : { ellipsoid: null, source: 'unresolved' };
     });
   }
 

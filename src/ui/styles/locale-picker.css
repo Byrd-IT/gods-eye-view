@@ -246,11 +246,6 @@ body.scene-playback-mode #corner-actions {
   display: none;
 }
 
-/* The cockpit's position readout shares this corner: it steps up to clear
-   the picker row (0.9rem inset + one ~2rem button + a gap). */
-body.cockpit-mode .cockpit-position-readout {
-  bottom: max(clamp(22px, 4vh, 42px), 3.5rem);
-}
 
 /* Wide screens, left-to-right: the map navigation control
    (src/byrdit/navControl/navControl.css: right 36px, bottom 14px, 84px plus

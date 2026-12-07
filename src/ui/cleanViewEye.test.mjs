@@ -118,6 +118,8 @@ function fakeShell(documentRef, timers) {
   const layoutCalls = [];
   const target = {
     _cleanViewBtn: cleanViewBtn,
+    // Upstream's context cover compares against this revision.
+    _cleanViewRevision: 0,
     _cleanViewEye: bindCleanViewEye({
       button: eyeBtn,
       documentRef,
@@ -345,6 +347,7 @@ test('toggling touches only the body class, the buttons and the rail layout hold
   assert.deepEqual([...app.reads].sort(), [
     '_cleanViewBtn',
     '_cleanViewEye',
+    '_cleanViewRevision',
     '_panelChrome',
     'toggleCleanView',
   ]);

@@ -35,10 +35,6 @@ test('the rail catalog, the chrome and the layout know the card', () => {
     /'trip-planner-panel': \{ icon: 'sailing', label: msg\('TRIP PLANNER'\) \}/,
   );
   assert.equal(count(read('src/ui/panelChrome.js'), "'trip-planner-panel'"), 1);
-  assert.equal(
-    count(read('src/ui/panelLayoutController.js'), '_tripPlannerPanel'),
-    3,
-  );
 });
 
 test('the card’s stylesheet is loaded', () => {

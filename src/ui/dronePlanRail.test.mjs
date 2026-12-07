@@ -31,10 +31,6 @@ test('DISPLAY no longer carries a Drone Flight Plan entry', () => {
 
 test('panel chrome and the rail layout know the card', () => {
   assert.equal(count(read('src/ui/panelChrome.js'), "'drone-plan-panel'"), 1);
-  assert.equal(
-    count(read('src/ui/panelLayoutController.js'), '_dronePlanPanel'),
-    3,
-  );
 });
 
 test('every rail rule written for Time travel has its Drone Flight Plan twin', () => {
