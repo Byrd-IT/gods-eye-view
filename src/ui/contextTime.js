@@ -1,18 +1,64 @@
 import { zonedParts } from '../data/railTimeZones.js';
-import { formatDate, formatNumber, t } from '../i18n/index.js';
+import { lowPrecisionSun } from '../geo/lowPrecisionSun.js';
+import { formatDate, formatNumber, msg, t } from '../i18n/index.js';
+
+/** Date and time of a hazard observation in UTC. */
+export function utcStamp(ms) {
+  return formatDate(ms, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'UTC',
+    timeZoneName: 'short',
+  });
+}
+
+/** Fire radiative power in MW, to one decimal below 10 MW. */
+export function frpNumber(frp) {
+  return formatNumber(frp, { maximumFractionDigits: frp < 10 ? 1 : 0 });
+}
+
+function contextAge(ms) {
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  if (seconds < 60) return [seconds, msg('{n} s ago'), msg('{n} s')];
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return [minutes, msg('{n} min ago'), msg('{n} min')];
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return [hours, msg('{n} h ago'), msg('{n} h')];
+  return [Math.round(hours / 24), msg('{n} d ago'), msg('{n} d')];
+}
 
 /** Localized age of an elapsed observation. */
 export function contextAgeText(ms) {
-  const seconds = Math.max(0, Math.round(ms / 1000));
-  if (seconds < 60) return t('{n} s ago', { n: formatNumber(seconds) });
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return t('{n} min ago', { n: formatNumber(minutes) });
-  const hours = Math.round(minutes / 60);
-  if (hours < 48) return t('{n} h ago', { n: formatNumber(hours) });
-  return t('{n} d ago', { n: formatNumber(Math.round(hours / 24)) });
+  const [n, label] = contextAge(ms);
+  return t(label, { n: formatNumber(n) });
+}
+
+/** The observation's age on a count tile. */
+export function contextAgeShort(ms) {
+  const [n, , label] = contextAge(ms);
+  return t(label, { n: formatNumber(n) });
 }
 
 const pad = (n) => String(n).padStart(2, '0');
+
+/**
+ * A length of time as "{h} h {m} min" (or "{n} min" under an hour), rounded
+ * to the minute first, so it never reads "1 h 60 min", and in the page's
+ * own digits.
+ * @param {number} minutes
+ * @returns {string}
+ */
+export function durationText(minutes) {
+  const total = Math.max(0, Math.round(minutes));
+  if (total < 60) return t('{n} min', { n: formatNumber(total) });
+  return t('{h} h {m} min', {
+    h: formatNumber(Math.floor(total / 60)),
+    m: formatNumber(total % 60),
+  });
+}
 
 /** "HH:MM" in UTC. */
 export function utcClock(now = Date.now()) {
@@ -59,16 +105,10 @@ export function clockLine(zone, now = Date.now(), loading = false) {
 const RAD = Math.PI / 180;
 const DAY_MS = 86_400_000;
 const SUNRISE_ALTITUDE_SINE = Math.sin(-0.833 * RAD);
-const daysSince2000 = (now) => (now - Date.UTC(2000, 0, 1, 12)) / DAY_MS;
 
 /** The sun's declination, from the low-precision solar formula. */
 function sunDeclination(now) {
-  const d = daysSince2000(now);
-  const g = (357.529 + 0.98560028 * d) * RAD;
-  const q = 280.459 + 0.98564736 * d;
-  const ecliptic = (q + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * RAD;
-  const tilt = (23.439 - 0.00000036 * d) * RAD;
-  return Math.asin(Math.sin(tilt) * Math.sin(ecliptic));
+  return lowPrecisionSun(now).declinationRad;
 }
 
 /**

@@ -3,8 +3,13 @@ import { fromDegrees, fromRadians } from '../../geo/ellipsoid.js';
 import { horizonFrom } from '../../geo/horizon.js';
 import { densifyRhumb } from '../../geo/rhumb.js';
 import { distance, toRadians } from '../../geo/vector.js';
-import { cssColor } from '../../render/color.js';
-import { cameraOf, canvasOf, drawOf } from '../../render/rendererOf.js';
+import { cssColor, withAlpha } from '../../render/color.js';
+import {
+  cameraOf,
+  canvasOf,
+  drawOf,
+  findFrame,
+} from '../../render/rendererOf.js';
 import {
   clampLabel,
   createCableNameCard,
@@ -16,27 +21,30 @@ import {
 import { featureLabel, featureReference, geometryParts } from './geometry.js';
 import { cablePinImage } from './pin.js';
 import {
+  BASE_CABLE_COLOR,
+  BASE_LANDING_COLOR,
+  CABLE_LANDING_REVEALS_PER_FRAME,
   CABLE_LAYER_ID,
   CABLE_LINE_GRANULARITY_M,
   CABLE_PIN_SIZE_PX,
   CABLE_PIN_SIZES,
 } from './policy.js';
 
+const CABLE_RGBA = cssColor(BASE_CABLE_COLOR);
+const LANDING_RGBA = cssColor(BASE_LANDING_COLOR);
+
 /**
  * The layer's draw sets start with this; each layer has its own
  * (`submarine-cables:1:lines`, …), so several can share a renderer. Picks
  * name them as `Hit.set`.
  */
-export const CABLE_SET_PREFIX = 'submarine-cables';
+const CABLE_SET_PREFIX = 'submarine-cables';
 let layers = 0;
 
 const BLACK_OUTLINE = [0, 0, 0, 0.65];
 
 /** A polygon's edges are placed along rhumb lines a degree apart at most. */
 const POLYGON_GRANULARITY_M = (6378137 * Math.PI) / 180;
-
-/** A renderer colour with its alpha replaced. */
-const withAlpha = (color, alpha) => [color[0], color[1], color[2], alpha];
 
 /** A feature's CSS colour property, or null when absent or unreadable. */
 const propColor = (value) =>
@@ -46,22 +54,14 @@ const propColor = (value) =>
 const given = (value) => value !== undefined && value !== null;
 
 /**
- * A cable is drawn as a pipe: its colour between dark edges, wide enough to
- * click.
+ * A cable is drawn as a thin line in its own colour, as cable maps draw them;
+ * a click finds it within `CABLE_CLICK_WINDOW_PX` (interaction.js).
  */
-const CABLE_WIDTH_PX = 8;
-const CABLE_EDGE_PX = 3;
-const darker = (color) => [
-  color[0] * 0.35,
-  color[1] * 0.35,
-  color[2] * 0.35,
-  0.95,
-];
+const CABLE_WIDTH_PX = 2;
 
 /**
  * How a line draws. A cable with a reference takes the cable's own colour
- * (or the base colour), dark edges and one width, whatever the feature
- * asks; every other
+ * (or the base colour) and one width, whatever the feature asks; every other
  * line keeps the GeoJSON styling it always had: the source's colour,
  * overridable by the feature's simplestyle `stroke`, `stroke-opacity` and
  * `stroke-width`, draped on every surface.
@@ -71,11 +71,7 @@ function lineStyle(props, cable, styled, baseColor) {
     const color = propColor(props.color) ?? baseColor;
     return {
       widthPx: CABLE_WIDTH_PX,
-      style: {
-        kind: 'solid',
-        color: withAlpha(color, 0.92),
-        outline: { color: darker(color), widthPx: CABLE_EDGE_PX },
-      },
+      style: { kind: 'solid', color: withAlpha(color, 0.92) },
     };
   }
   return {
@@ -182,21 +178,14 @@ export function createRendering({ state }) {
   }
 
   /**
-   * Clear the draw sets and forget the built items. Hiding them is NOT
-   * enough: thousands of hidden lines and markers keep costing memory long
-   * after the user toggled the layer off — that is the "everything gets
-   * sluggish after I turn layers off" report. The fetched JSON stays
-   * cached, so the next enable rebuilds without a network round trip or a
-   * re-parse.
-   */
-
-  /**
-   * Forget what was drawn; `clearSets: false` (destroy, where `detach`
-   * disposes the sets next) leaves the sets alone.
+   * Clear the draw sets and forget the built items. Hidden items still cost memory. The
+   * fetched JSON stays cached, so the next enable rebuilds without a fetch or re-parse.
+   * `clearSets: false` leaves the sets for detach to dispose during destroy.
    */
   function releaseDrawing({ clearSets = true } = {}) {
     state._referenceRecords = [];
     state._surfaceItems = [];
+    state._pendingLandingReveals = [];
     state._referenceLabelCount = 0;
     state._publishScratch.length = 0;
     state._loaded = false;
@@ -230,7 +219,7 @@ export function createRendering({ state }) {
    */
   function buildFeatures(features, kind, out) {
     const cable = kind === 'cable';
-    const baseColor = cssColor(cable ? state.cableColor : state.landingColor);
+    const baseColor = cable ? CABLE_RGBA : LANDING_RGBA;
     features.forEach((feature, index) => {
       // A feature with no reference still draws, as the GeoJSON loader drew
       // it: unstyled, not picked and never culled.
@@ -389,6 +378,7 @@ export function createRendering({ state }) {
   /**
    * Draw both sources' features, replacing what was drawn. Items start
    * culled for the camera as it is, so the first sweep has nothing to redo.
+   * Landing pins go in one batch now and the rest over the next frames.
    */
   function drawFeatures(cableFeatures, landingFeatures) {
     // Redrawn features are new records: a card from before puts itself away.
@@ -421,9 +411,39 @@ export function createRendering({ state }) {
     }
     sets.lines.set(out.lines);
     sets.fills.set(out.fills);
-    sets.pins.set(out.pins);
+    state._pendingLandingReveals = inViewFirst(out.pins);
+    sets.pins.set(
+      state._pendingLandingReveals.splice(0, CABLE_LANDING_REVEALS_PER_FRAME),
+    );
     sets.stems.set(out.references.map((record) => record.stem));
     sets.references.set(out.references.map((record) => record.point));
+  }
+
+  /** In view first, judged once from the camera at draw time; later moves do not reorder. */
+  function inViewFirst(pins) {
+    const eye = state._viewer && cameraOf(state._viewer).pose()?.position;
+    if (!eye) return pins;
+    const horizon = horizonFrom(eye);
+    const near = [];
+    const far = [];
+    for (const pin of pins) {
+      const base = fromDegrees(pin.pos.lon, pin.pos.lat, 0);
+      (horizon.isPointVisible(base) ? near : far).push(pin);
+    }
+    return near.concat(far);
+  }
+
+  /**
+   * Add the next few landing pins to their set, once per rendered frame. The
+   * scene renders on demand, so while any are left this asks for the next
+   * frame; otherwise a parked camera would stop the reveal.
+   */
+  function revealLandingMarkers() {
+    const pending = state._pendingLandingReveals;
+    if (!pending.length || !state._sets) return;
+    state._sets.pins.upsert(pending.splice(0, CABLE_LANDING_REVEALS_PER_FRAME));
+    if (pending.length)
+      findFrame(state._viewer)?.requestRender('submarine-cables');
   }
 
   /**
@@ -591,6 +611,7 @@ export function createRendering({ state }) {
     drawFeatures,
     onSurface,
     pickInfo,
+    revealLandingMarkers,
     select,
     updateReferenceVisibility,
   };

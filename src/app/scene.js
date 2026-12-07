@@ -240,12 +240,13 @@ export async function createApplicationScene({
     googleApiKey,
     cesiumToken,
     initialStack: tileset ? 'photoreal' : 'esri-imagery',
+    // Byrd-IT Open base map: its controller options (when GEV_BASEMAP=1).
     ...basemap?.controllerOptions,
-    // Task 5 (height-datum fix): rebroadcast stack changes as a window
-    // CustomEvent so data layers (CCTV per-regime ground resolution) can
-    // react without coupling MapStackController to layer modules. Fires on
-    // 'switching'/'ready'/'error'; listeners derive the surface regime from
-    // live scene state, so intermediate emissions are harmless.
+    // Rebroadcast stack changes as 'gev:map-stack-changed' (subscribeMapStack
+    // in mapStackEvents.js) so layers react without coupling MapStackController
+    // to them. Fires on 'switching'/'ready'/'error'; listeners derive the
+    // surface regime from live scene state, so intermediate emissions are
+    // harmless.
     onChange: (state) => {
       window.dispatchEvent(
         new CustomEvent('gev:map-stack-changed', { detail: state }),

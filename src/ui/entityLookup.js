@@ -8,16 +8,16 @@
 import { isWorldTime } from '../time/worldClock.js';
 
 /** The kinds a lookup may answer with, and the layer each is shown in. */
-export const LOOKUP_LAYERS = Object.freeze({
+const LOOKUP_LAYERS = Object.freeze({
   aircraft: 'flights',
   vessel: 'ais-live-vessels',
   camera: 'cctv',
   satellite: 'satellites',
 });
 /** The most matches the search box lists from one answer. */
-export const MAX_LOOKUP_MATCHES = 8;
+const MAX_LOOKUP_MATCHES = 8;
 /** How long a picked match may take to arrive in its layer, in ms. */
-export const LOOKUP_ARRIVAL_MS = 20_000;
+const LOOKUP_ARRIVAL_MS = 20_000;
 /** How often the layer is asked again while a picked match is on its way, in ms. */
 export const LOOKUP_RECHECK_MS = 500;
 
@@ -113,7 +113,7 @@ export function loadedId(dataManager, match) {
  * or after one of its loads (or a recheck), within `timeoutMs`. Null when it never arrives,
  * the layer goes off, or `signal` aborts.
  */
-export function waitForLoaded(
+function waitForLoaded(
   dataManager,
   match,
   { signal = null, timeoutMs = LOOKUP_ARRIVAL_MS } = {},
@@ -165,7 +165,7 @@ export function waitForLoaded(
  * @param {{kind: string, id: string, name: ?string, detail?: ?string, lat: ?number, lon: ?number, layerId: string, mmsi?: ?string, placed?: boolean}} options.match
  * @param {object} options.dataManager The layers.
  * @param {(id: string, enabled: boolean) => Promise<boolean>|boolean} options.setLayer
- * @param {(lat: number, lon: number) => unknown} options.centre
+ * @param {(lat: number, lon: number, options?: {onCancel: Function}) => unknown} options.centre Calls onCancel when its flight is stopped.
  * @param {(ms: number) => unknown} [options.seek] Moves the world clock.
  * @param {AbortSignal} [options.signal]
  * @param {number} [options.timeoutMs]
@@ -213,9 +213,21 @@ export async function findMatch({
   const now = moved ? null : loadedId(dataManager, match);
   if (now) return { ok: true, identity: identity(now), picked: false };
   // Once, at the position the lookup gave: the layer loads around the view.
-  centre(match.lat, match.lon);
-  const id = await waitForLoaded(dataManager, match, { signal, timeoutMs });
-  if (signal?.aborted) return { ok: false, reason: 'cancelled' };
+  const stopped = new AbortController();
+  const onCancel = () => stopped.abort();
+  signal?.addEventListener('abort', onCancel, { once: true });
+  let id;
+  try {
+    centre(match.lat, match.lon, { onCancel });
+    id = await waitForLoaded(dataManager, match, {
+      signal: stopped.signal,
+      timeoutMs,
+    });
+  } finally {
+    signal?.removeEventListener('abort', onCancel);
+  }
+  if (stopped.signal.aborted || signal?.aborted)
+    return { ok: false, reason: 'cancelled' };
   if (!id) return { ok: false, reason: 'not-loaded' };
   let picked = false;
   try {

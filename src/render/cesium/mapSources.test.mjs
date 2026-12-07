@@ -310,6 +310,7 @@ test('credentialed source factories reject an omitted token instead of consuming
 
 test('Google 3D keeps tiles drawing while draped imagery loads, and has no ion route', async () => {
   const googleModule = await import('./google3d.js');
+  const { PHOTOREAL_STREAMING_OPTIONS } = googleModule;
   const calls = [];
   const sdk = {
     createGooglePhotorealistic3DTileset: async (...args) => {
@@ -324,10 +325,12 @@ test('Google 3D keeps tiles drawing while draped imagery loads, and has no ion r
   assert.deepEqual(calls[0], [
     { key: 'key', onlyUsingWithGoogleGeocoder: true },
     {
+      ...PHOTOREAL_STREAMING_OPTIONS,
       cacheBytes: 1536 * 1024 * 1024,
       maximumCacheOverflowBytes: 1024 * 1024 * 1024,
       asynchronouslyLoadImagery: true,
       enableCollision: true,
+      showCreditsOnScreen: true,
     },
   ]);
   assert.equal('createGoogleIonTileset' in googleModule, false);

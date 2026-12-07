@@ -112,6 +112,10 @@ export class MapSourceController {
       `${stack?.label || 'This map stack'} is unavailable`
     );
   }
+  /** The registry's `cardImagery` for hazard close-ups: undefined for Esri, null for none. */
+  getCardImagery() {
+    return this._registry.cardImagery;
+  }
   /** Return the shown supplied or controller-owned tileset, if any. */
   getImageryHostTileset() {
     if (this._destroyed) return null;

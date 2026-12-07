@@ -10,6 +10,7 @@ import {
   keylessHudSummaryResponse,
 } from '../../../src/hudSummaryResponse.js';
 import { enforceRateLimit, openAiRateLimiter } from './rate-limit.js';
+import { readCappedResponseText } from '../common/http.js';
 import { readRequestBody } from '../common/request.js';
 import { OPENAI_HUD_SUMMARY_MODEL_DEFAULT } from './constants.js';
 
@@ -207,6 +208,8 @@ function failureClass(error) {
   if (rawCode) return 'error code=OTHER';
   return ERROR_NAMES.has(name) ? name : 'error';
 }
+// Upstream's hard ceiling on a reply body, enforced while reading it.
+const HUD_SUMMARY_MAX_RESPONSE_BYTES = 256 * 1024;
 
 function extractOpenAiResponseText(data) {
   if (typeof data?.output_text === 'string' && data.output_text.trim()) {
@@ -324,8 +327,11 @@ async function handleHudSummary(req, res) {
     const context = JSON.parse(body || '{}');
     stage = 'upstream';
     startedAt = performance.now();
+    const deadline = AbortSignal.timeout(timeoutMs);
     const response = await fetch(OPENAI_RESPONSES_URL, {
       method: 'POST',
+      redirect: 'error',
+      signal: deadline,
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
@@ -340,7 +346,6 @@ async function handleHudSummary(req, res) {
         reasoning: { effort: 'minimal' },
         max_output_tokens: 200,
       }),
-      signal: AbortSignal.timeout(timeoutMs),
     });
     upstreamStatus = response.status;
     // Body phase: a read or parse failure keeps the old reply (an empty
@@ -348,7 +353,22 @@ async function handleHudSummary(req, res) {
     let raw = '';
     let bodyRead = true;
     try {
-      raw = await response.text();
+      const cappedBody = await readCappedResponseText(
+        response,
+        HUD_SUMMARY_MAX_RESPONSE_BYTES,
+      );
+      // Upstream's cap: an oversized body is never parsed and never logged.
+      if (cappedBody.tooLarge) {
+        bodyRead = false;
+        console.warn(
+          `[hud-summary] upstream body too large class=too_large ${target} ` +
+            `status=${response.status} elapsed_ms=${elapsed()} ` +
+            `max_bytes=${HUD_SUMMARY_MAX_RESPONSE_BYTES}` +
+            requestIdFact(response),
+        );
+      } else {
+        raw = cappedBody.text;
+      }
     } catch (error) {
       bodyRead = false;
       console.warn(

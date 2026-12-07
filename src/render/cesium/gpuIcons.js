@@ -58,11 +58,14 @@ import {
   ICON_CULL_LIFT,
   ICON_GROUND_CLAMP,
   ICON_GROUND_NONE,
+  ICON_GROUND_PLANE,
   ICON_GROUND_RELATIVE,
   ICON_RECEDES,
   ICON_ROTATES,
+  ICON_TINT_TO_MODEL,
   ICON_VIEWS,
 } from '../../data/iconSet.js';
+import { wallClockSeconds } from '../../data/iconTrueSize.js';
 import {
   writeArcSegment,
   writeCourseGlide,
@@ -88,14 +91,15 @@ const GPU_ICON_CAPABILITIES = Object.freeze([
 ]);
 
 /**
- * GPU icon sets also offer `viewSheets` except on WebGL 1, where a set
- * drawing views could not read its rows' display range, fade and offset.
+ * GPU icon sets also offer `viewSheets` and `iconTrueSize` except on WebGL 1,
+ * where a set drawing views or true-size sprites could not read its rows'
+ * display range, fade and offset.
  * @param {object} [scene] A Cesium scene; none (a test's) is taken as WebGL 2.
  */
 export function gpuIconCapabilities(scene) {
   return scene?.context?.webgl2 === false
     ? [...GPU_ICON_CAPABILITIES]
-    : [...GPU_ICON_CAPABILITIES, 'viewSheets'];
+    : [...GPU_ICON_CAPABILITIES, 'viewSheets', 'iconTrueSize'];
 }
 
 /** Whether a subject's block of frames, from its first cell, is in `layout`. */
@@ -120,11 +124,11 @@ const GROUND_MODES = {
 };
 
 /** Segment ends sampled for their ground after a frame, across the sets. */
-export const GROUND_SAMPLES_PER_FRAME = 256;
+const GROUND_SAMPLES_PER_FRAME = 256;
 /** Of those, how many also sample the drawn surface (each draws a view). */
-export const SURFACE_SAMPLES_PER_FRAME = 8;
+const SURFACE_SAMPLES_PER_FRAME = 8;
 /** How often rows clamped to more than terrain are sampled again, ms. */
-export const GROUND_REFRESH_MS = 5000;
+const GROUND_REFRESH_MS = 5000;
 
 /**
  * An image's atlas key: a URL itself, SVG as a data URL, a blob as its
@@ -150,18 +154,137 @@ function motionOf(item) {
   };
 }
 
-/** Whether two plain records hold the same values, nested ones included. */
-function sameFields(a, b) {
+/** Whether two `motionOf`s write the same segment. */
+const sameMotion = (a, b) => Boolean(a) && sameValue(a, b);
+
+/** Whether a value is an array or a typed array, read by value. */
+const listLike = (value) =>
+  Array.isArray(value) ||
+  (ArrayBuffer.isView(value) && !(value instanceof DataView));
+
+/** Whether a value is a plain object (not an array, a blob, a canvas). */
+function plainObject(value) {
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+/**
+ * Whether two values are the same: arrays and plain objects by value,
+ * anything else (a blob, a canvas) as the one object. Allocates nothing.
+ */
+function sameValue(a, b) {
   if (a === b) return true;
-  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
-  const keys = Object.keys(a);
-  if (keys.length !== Object.keys(b).length) return false;
-  for (const key of keys) if (!sameFields(a[key], b[key])) return false;
+  if (
+    a === null ||
+    b === null ||
+    typeof a !== 'object' ||
+    typeof b !== 'object'
+  )
+    return false;
+  if (listLike(a)) {
+    if (!listLike(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!sameValue(a[i], b[i])) return false;
+    return true;
+  }
+  if (listLike(b) || !plainObject(a) || !plainObject(b)) return false;
+  let keys = 0;
+  for (const key in a) {
+    if (!Object.hasOwn(b, key) || !sameValue(a[key], b[key])) return false;
+    keys++;
+  }
+  for (const key in b) if (Object.hasOwn(b, key)) keys--;
+  return keys === 0;
+}
+
+/**
+ * A value as it is now: arrays and plain objects copied (kept as they are
+ * when frozen through, as a layer's shared constants are, so they compare
+ * as the one object), anything else as itself.
+ */
+function copyValue(value) {
+  if (value === null || typeof value !== 'object') return value;
+  if (ArrayBuffer.isView(value) && !(value instanceof DataView))
+    return value.slice();
+  const array = Array.isArray(value);
+  if (!array && !plainObject(value)) return value;
+  if (frozenThrough(value)) return value;
+  if (array) return value.map(copyValue);
+  const out = {};
+  for (const key of Object.keys(value)) out[key] = copyValue(value[key]);
+  return out;
+}
+
+/** Whether a value and every array and plain object in it are frozen. */
+function frozenThrough(value) {
+  if (value === null || typeof value !== 'object') return true;
+  if (!Array.isArray(value) && !plainObject(value)) return true;
+  if (!Object.isFrozen(value)) return false;
+  for (const key of Object.keys(value))
+    if (!frozenThrough(value[key])) return false;
   return true;
 }
 
-/** Whether two `motionOf`s write the same segment. */
-const sameMotion = (a, b) => Boolean(a) && sameFields(a, b);
+/**
+ * What a row's look is written from: every field of an item a write reads
+ * but where it is and how it moves (`pos`, `course`, `motion`,
+ * `courseGlide`), whether it shows (`show`) and its focus, which every write
+ * writes. Copies, so an item changed in place is seen as changed.
+ */
+function lookOf(item) {
+  return {
+    image: copyValue(item.image),
+    imageLod: copyValue(item.imageLod),
+    size: copyValue(item.size),
+    scale: item.scale,
+    alpha: item.alpha,
+    color: copyValue(item.color),
+    scaleByDistance: copyValue(item.scaleByDistance),
+    rotationMode: item.rotationMode,
+    rotation: item.rotation,
+    alignedAxis: copyValue(item.alignedAxis),
+    pickProxy: copyValue(item.pickProxy),
+    disableDepthTest: item.disableDepthTest,
+    trueSizeM: item.trueSizeM,
+    dissolve: copyValue(item.dissolve),
+    tintToModel: item.tintToModel,
+    alignGroundPlane: item.alignGroundPlane,
+    pixelOffset: copyValue(item.pixelOffset),
+    offsetScalesByDistance: item.offsetScalesByDistance,
+    anchor: item.anchor,
+    fadeByDistance: copyValue(item.fadeByDistance),
+    displayRange: copyValue(item.displayRange),
+    height: item.height,
+  };
+}
+
+/** Whether an item would write the look a row was written with (`lookOf`). */
+function sameLook(look, item) {
+  return (
+    look !== undefined &&
+    look.scale === item.scale &&
+    look.alpha === item.alpha &&
+    look.rotationMode === item.rotationMode &&
+    look.rotation === item.rotation &&
+    look.disableDepthTest === item.disableDepthTest &&
+    look.trueSizeM === item.trueSizeM &&
+    look.tintToModel === item.tintToModel &&
+    look.alignGroundPlane === item.alignGroundPlane &&
+    look.anchor === item.anchor &&
+    look.offsetScalesByDistance === item.offsetScalesByDistance &&
+    look.height === item.height &&
+    sameValue(look.image, item.image) &&
+    sameValue(look.imageLod, item.imageLod) &&
+    sameValue(look.size, item.size) &&
+    sameValue(look.color, item.color) &&
+    sameValue(look.scaleByDistance, item.scaleByDistance) &&
+    sameValue(look.alignedAxis, item.alignedAxis) &&
+    sameValue(look.pickProxy, item.pickProxy) &&
+    sameValue(look.dissolve, item.dissolve) &&
+    sameValue(look.pixelOffset, item.pixelOffset) &&
+    sameValue(look.fadeByDistance, item.fadeByDistance) &&
+    sameValue(look.displayRange, item.displayRange)
+  );
+}
 
 /** SVG URLs' own raster sizes (px; null: none given), as parsed. */
 const svgSizes = new Map();
@@ -170,7 +293,7 @@ const SVG_SIZES_KEPT = 128;
  * The largest an SVG is rasterised at its own size (px): past it, at this,
  * so an icon exported at 1024 px still packs.
  */
-export const MAX_OWN_RASTER_PX = 256;
+const MAX_OWN_RASTER_PX = 256;
 
 /**
  * An SVG data URL's own raster size: the larger of its root's `width` and
@@ -252,6 +375,11 @@ export function createGpuIcons({
     return (
       (item.motion && can('motionSegments')) ||
       (item.courseGlide && can('courseGlide')) ||
+      ((item.trueSizeM > 0 ||
+        item.dissolve ||
+        item.tintToModel ||
+        item.alignGroundPlane) &&
+        can('iconTrueSize')) ||
       item.pickProxy ||
       item.imageLod ||
       isViewRef(image)
@@ -266,6 +394,8 @@ export function createGpuIcons({
     // of these items'.
     let sheet = record?.views ?? null;
     for (const item of items) {
+      // A row's look as written was checked when it was written.
+      if (record?.gpu?.drawsLook(item)) continue;
       const refuse = (what) => {
         throw new Error(`the Cesium renderer's GPU icons have no ${what}`);
       };
@@ -367,8 +497,11 @@ export function createGpuIcons({
         clockTime(frameState, new Cesium.JulianDate()),
       requestRender: () => requestRender(`icons:${spec.id}`),
       cull: () => spec.horizonCull === true,
+      positionBoundsPaddingPx: () => spec.positionBoundsPaddingPx,
       recede: () => spec.recede,
       translucent: () => spec.blend === 'translucent',
+      blend: () => spec.blend,
+      drawOrder: () => spec.drawOrder ?? 0,
       views: () => (record.views ? (viewsOf(record.views) ?? null) : null),
       // Picked as the draw port's other items are: `{set, id, meta}` as
       // the item now is, hidden row by row for drill picks.
@@ -391,6 +524,11 @@ export function createGpuIcons({
     let clustered = new Set();
     // What each row's segment was last written from, by id.
     const written = new Map();
+    // What each row's look was last written from, by id.
+    const looks = new Map();
+    // The items `check` just found drawing their row's look, by id, until the
+    // write that follows it: that write need not compare them again.
+    const confirmed = new Map();
     // The ids of the last columns, while no other write came after them.
     let columnIds = null;
     // Written in full on the first write.
@@ -460,9 +598,24 @@ export function createGpuIcons({
      * (a column change of neither position nor course) its segment and
      * course easing are kept as they are.
      */
-    function writeRow(item, { motion = true } = {}) {
+    function writeRow(item, { motion = true, look = false } = {}) {
       let row = set.row(item.id);
       const added = row < 0;
+      // A row whose look is as written (a seek replanning every vessel, a
+      // fleet moving on) writes only where it is, how it moves, whether it
+      // shows and its focus; `look` writes it all.
+      const same =
+        !added &&
+        !look &&
+        (confirmed.get(item.id) === item || sameLook(looks.get(item.id), item));
+      if (same) {
+        set.setFocus(row, item.focus ?? 1);
+        writeShown(row, item);
+        writeSegment(row, item, false, motion);
+        writeGround(row, item);
+        return;
+      }
+      looks.set(item.id, lookOf(item));
       if (added) row = set.add(item.id);
       const [width = 0, height = 0] = item.size ?? [];
       const view = isViewRef(item.image);
@@ -504,16 +657,35 @@ export function createGpuIcons({
         item.pickProxy?.size?.[1] ?? 0,
       );
       set.setDepthTestDistance(row, item.disableDepthTest ?? 0);
-      // An empty range shows it nowhere.
+      if (can('iconTrueSize')) {
+        set.setTrueSize(row, item.trueSizeM > 0 ? item.trueSizeM : 0);
+        const d = item.dissolve;
+        if (d && d.durationMs > 0 && Number.isFinite(d.startedAtMs)) {
+          const rate = (d.direction === 'out' ? -1 : 1) / (d.durationMs / 1000);
+          set.setDissolve(row, wallClockSeconds(d.startedAtMs), rate);
+        } else {
+          set.setDissolve(row, 0, 0);
+        }
+        set.setTrueSizeFlags(
+          row,
+          (item.tintToModel ? ICON_TINT_TO_MODEL : 0) |
+            (item.alignGroundPlane ? ICON_GROUND_PLANE : 0),
+        );
+      }
+      writeShown(row, item);
+      writeExtras(row, item);
+      writeSegment(row, item, added, motion);
+      writeGround(row, item);
+    }
+
+    /** Whether a row shows: an empty range shows it nowhere. */
+    function writeShown(row, item) {
       set.setShown(
         row,
         item.show !== false &&
           displayable(item.displayRange) &&
           !clustered.has(item.id),
       );
-      writeExtras(row, item);
-      writeSegment(row, item, added, motion);
-      writeGround(row, item);
     }
 
     /** A row's offset, anchor, rotation, fade and display range. */
@@ -710,15 +882,18 @@ export function createGpuIcons({
     /** Bring the rows in line with every item. */
     function sync() {
       fresh = false;
+      confirmed.clear();
       columnIds = null;
       // Every row is written anew.
       movingUntil = -Infinity;
       written.clear();
+      looks.clear();
       for (let row = set.count - 1; row >= 0; row--) {
         const id = set.idAt(row);
         if (!record.items.has(id)) {
           set.remove(id);
           written.delete(id);
+          looks.delete(id);
         }
       }
       for (const item of record.items.values()) writeRow(item);
@@ -728,11 +903,24 @@ export function createGpuIcons({
       host,
       set,
       sync,
+      /** Whether an item would write the look its row was written with. */
+      drawsLook(item) {
+        if (sameLook(looks.get(item.id), item)) {
+          confirmed.set(item.id, item);
+          return true;
+        }
+        confirmed.delete(item.id);
+        return false;
+      },
       /** Rows for these items, already in the record's. */
       write(items) {
-        if (fresh) return sync();
-        columnIds = null;
-        for (const item of items) writeRow(record.items.get(item.id) ?? item);
+        try {
+          if (fresh) return sync();
+          columnIds = null;
+          for (const item of items) writeRow(record.items.get(item.id) ?? item);
+        } finally {
+          confirmed.clear();
+        }
       },
       /** Rows of items gone from the record's. */
       drop(ids) {
@@ -741,6 +929,7 @@ export function createGpuIcons({
         for (const id of ids) {
           set.remove(id);
           written.delete(id);
+          looks.delete(id);
         }
         if (record.items.size === 0) movingUntil = -Infinity;
       },
@@ -750,6 +939,7 @@ export function createGpuIcons({
        * not in `ids` removed.
        */
       columns(columns) {
+        confirmed.clear();
         if (fresh) sync();
         const ids = columns.ids.map(String);
         const n = ids.length;
@@ -764,6 +954,7 @@ export function createGpuIcons({
               record.items.delete(id);
               set.remove(id);
               written.delete(id);
+              looks.delete(id);
             }
         }
         const runs =
@@ -821,7 +1012,7 @@ export function createGpuIcons({
           )
             drawing.push(item);
         if (fresh) return sync();
-        for (const item of drawing) writeRow(item);
+        for (const item of drawing) writeRow(item, { look: true });
       },
       /**
        * After a frame: sample the ground under clamped rows' segment ends,
@@ -980,11 +1171,63 @@ export function createGpuIcons({
     };
   }
 
+  /**
+   * Ensure every atlas image needed by `items` has a slot in `iconAtlas` and
+   * report whether all slots are `'ready'`, `'loading'`, or `'failed'`. Used
+   * before promoting a populated BillboardCollection so unrelated badges never
+   * blank while cold SVG data URLs decode or vanish if an atlas load fails.
+   * @returns {'ready'|'loading'|'failed'}
+   */
+  function warmImages(record, items) {
+    if (
+      typeof Image === 'undefined' ||
+      (typeof document === 'undefined' &&
+        typeof OffscreenCanvas === 'undefined')
+    )
+      return 'ready';
+    let loading = false;
+    const warmOne = (image, item) => {
+      const resolved = imageOf(record, image);
+      if (resolved === undefined) return 'ready';
+      const url = imageUrl(resolved);
+      if (url === null) return 'ready';
+      const slot = iconAtlas.slot(url, rasterPxOf(url, item), resolved?.canvas);
+      if (iconAtlas.failed(slot)) return 'failed';
+      return iconAtlas.ready(slot) ? 'ready' : 'loading';
+    };
+    for (const item of items) {
+      if (isViewRef(item.image)) {
+        if (item.image.fallback !== undefined) {
+          const state = warmOne(item.image.fallback, item);
+          if (state === 'failed') return 'failed';
+          if (state === 'loading') loading = true;
+        }
+        continue;
+      }
+      const s0 = warmOne(item.image, item);
+      if (s0 === 'failed') return 'failed';
+      if (s0 === 'loading') loading = true;
+      if (item.imageLod) {
+        const s1 = warmOne(item.imageLod.near, item);
+        if (s1 === 'failed') return 'failed';
+        if (s1 === 'loading') loading = true;
+      }
+    }
+    return loading ? 'loading' : 'ready';
+  }
+
   /** A frame's ground samples, shared by the port's GPU icon sets. */
   const groundBudget = () => ({
     ends: GROUND_SAMPLES_PER_FRAME,
     surface: SURFACE_SAMPLES_PER_FRAME,
   });
 
-  return { wants, check, attach, groundBudget };
+  return {
+    wants,
+    check,
+    warmImages,
+    onAtlasChange: (listener) => iconAtlas.onChange(listener),
+    attach,
+    groundBudget,
+  };
 }

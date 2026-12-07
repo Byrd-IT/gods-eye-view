@@ -5,6 +5,10 @@ import {
   SATELLITE_COVERAGE_MS,
 } from './policy.js';
 import { worldClock } from '../../time/worldClock.js';
+import {
+  clearSpotlightLayerCount,
+  subscribeSpotlight,
+} from '../../data/spotlight.js';
 
 export function createLifecycle({
   state: layerState,
@@ -49,6 +53,7 @@ export function createLifecycle({
       clearFocusTarget('satellites');
       for (const model of parts.stationModels ?? [])
         model._destroyStationModel();
+      parts.viewSprites?._destroy?.();
       layerState._viewer = viewer;
       layerState._catalog = new Map();
       layerState._points = new Map();
@@ -119,8 +124,9 @@ export function createLifecycle({
       parts.labels._syncIssOverlay();
       // Re-attach input handlers and preRender propagation
       parts.interaction._installClickHandler(viewer);
-      // Pick-ownership (H2): satellite dot ids are numeric NORAD catalog numbers;
-      // the registry hands predicates String()-coerced ids, so match via Number().
+      // Pick-ownership: satellite dot ids are numeric NORAD catalog numbers;
+      // the registry hands predicates String()-coerced ids, so match via
+      // Number().
       registerPickOwner('satellites', (pickedId) => {
         const norad = Number(pickedId);
         return Number.isFinite(norad) && layerState._points.has(norad);
@@ -128,6 +134,14 @@ export function createLifecycle({
       if (!layerState._preRenderListener && viewer) {
         layerState._preRenderListener = onEachFrame(frameOf(viewer));
       }
+      if (!layerState._spotlightUnsub) {
+        layerState._spotlightUnsub = subscribeSpotlight(() => {
+          layerState._lastFocusUpdate = 0;
+          parts.rendering._syncSpotlight?.();
+          services.render?.governorRequestRender?.('satellites-spotlight');
+        });
+      }
+      parts.rendering._syncSpotlight?.();
       parts.tracking._applyPendingTrackingRestore();
       layerState.coverageChanged();
     },
@@ -142,7 +156,7 @@ export function createLifecycle({
       for (const model of parts.stationModels ?? [])
         model._updateStationModel(); // off: releases the model
       parts.tracking._clearTracking();
-      parts.stationPanel?._syncStationPanel(); // off: takes the panel down
+      parts.stationPanel._syncStationPanel(); // off: takes the panel down
       parts.labels._syncIssOverlay();
       // Remove click handler + keydown listener + preRender propagation while disabled
       layerState._clickSubscription?.();
@@ -157,6 +171,11 @@ export function createLifecycle({
         layerState._preRenderListener();
         layerState._preRenderListener = null;
       }
+      if (layerState._spotlightUnsub) {
+        layerState._spotlightUnsub();
+        layerState._spotlightUnsub = null;
+      }
+      clearSpotlightLayerCount('satellites');
       layerState.coverageChanged();
     },
 
@@ -164,7 +183,7 @@ export function createLifecycle({
       parts.catalog._abortActiveUpdates();
       uncover?.();
       uncover = null;
-      parts.rendering._stopPace(); // direct-destroy path (perf wave 2 fix)
+      parts.rendering._stopPace();
       layerState._enabled = false;
       parts.tracking._clearTracking();
       parts.tracking._cancelPendingTrackingRestore();
@@ -180,11 +199,17 @@ export function createLifecycle({
         layerState._preRenderListener();
         layerState._preRenderListener = null;
       }
+      if (layerState._spotlightUnsub) {
+        layerState._spotlightUnsub();
+        layerState._spotlightUnsub = null;
+      }
+      clearSpotlightLayerCount('satellites');
       layerState._overlayHost.clearSource(ISS_OVERLAY_SOURCE_ID);
       layerState._overlayHost.setVisible(ISS_OVERLAY_SOURCE_ID, false);
       for (const model of parts.stationModels ?? [])
         model._destroyStationModel();
-      parts.stationPanel?._destroyStationPanel();
+      parts.viewSprites?._destroy?.();
+      parts.stationPanel._destroyStationPanel();
       // The dots', tracked dot's and rings' sets are disposed of
       parts.rendering._detach(viewer);
       layerState._points.clear();

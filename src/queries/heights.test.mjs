@@ -275,7 +275,6 @@ test('height queries go through the service', () => {
   // added.
   const KNOWN = new Set([
     'src/layers/alpr/overlay.js',
-    'src/layers/alpr/presentation.js',
     'src/layers/streetLevel/cameraFraming.js',
     'src/layers/streetLevel/view.js',
     // Byrd-IT fork debt, pinned: fork modules that sample heights on the
@@ -312,7 +311,7 @@ test('height queries go through the service', () => {
       });
   const offenders = walk('src').filter((file) => {
     const posix = file.split(path.sep).join('/');
-    if (file === SERVICE || CONTRACT.test(posix) || KNOWN.has(posix))
+    if (posix === SERVICE || CONTRACT.test(posix) || KNOWN.has(posix))
       return false;
     return direct.test(codeOf(file));
   });

@@ -4,13 +4,20 @@ import {
   celestrakSatcatUrl,
   celestrakTleUrl,
 } from '../../../src/data/spaceProviderRequests.js';
+// Byrd-IT: the proxy serves GP CSV, so the shared CSV parser reads it back.
 import { parseGP } from '../../../src/byrdit/gpCsv.js';
+import {
+  elementsCatalogNumber,
+  parseOrbitalElements,
+} from '../../../src/sources/orbitalElements.js';
+import { providerCooldownMs } from './cooldown.js';
 import { admitSameSiteKeyless } from '../common/same-site.js';
 import {
   coalesceProxyRequest,
   writeJsonAtomic,
   readResponseTextCapped,
 } from '../common/http.js';
+import { encodedBody, gzipBody } from '../common/compress.js';
 
 /** SATCAT RCS cache lifetime (SKYVIEW.md 4.4: one polite fetch per week). */
 export const RCS_TTL_MS = 7 * 24 * 3600_000;
@@ -84,17 +91,20 @@ export function parseSatcatRcs(text) {
 }
 
 /**
- * Vite plugin: CelesTrak TLE proxy.
+ * Vite plugin: CelesTrak GP proxy.
  *
  * CelesTrak does not send CORS headers, so this middleware fetches
- * satellite TLE data server-side and forwards it to the browser.
+ * satellite OMM JSON server-side and forwards it to the browser.
  * Upstream URL: https://celestrak.org/NORAD/elements/gp.php
  *
  * @returns {import('vite').Plugin}
  */
 /**
- * CelesTrak GP/TLE proxy with a memory + disk cache.
- * Upstream: https://celestrak.org/NORAD/elements/gp.php?GROUP=<group>&FORMAT=tle
+ * CelesTrak GP proxy with a memory + disk cache.
+ * Upstream: https://celestrak.org/NORAD/elements/gp.php?GROUP=<group>&FORMAT=json
+ * OMM JSON, because CelesTrak serves no catalog number above 99999 as TLE.
+ * Caches written as TLE text before the switch still parse in the browser.
+ * Bodies are gzipped for clients that accept it: OMM JSON is ~2.3x the TLE.
  * CelesTrak asks clients not to re-fetch GP data more than ~every 2 h and
  * throttles offenders; every dev reload used to refetch every group. Cache TTL
  * 6 h; on upstream failure the freshest stale copy is served (a stale TLE
@@ -291,6 +301,11 @@ export function celestrakProxy() {
       });
     }
     if (!res.ok) {
+      // CelesTrak throttling (403/429) is per client: hold every feed off, not
+      // just the one that was refused.
+      const until = Date.now() + providerCooldownMs(res);
+      if (res.status === 403 || res.status === 429)
+        hostCooldownUntil = Math.max(hostCooldownUntil, until);
       const err = Object.assign(new Error(`HTTP ${res.status}`), {
         latched: true,
         evidence: { url, status: res.status, elapsed_ms: elapsed() },
@@ -676,6 +691,8 @@ export function celestrakProxy() {
       cacheHeader: 'x-tle-cache',
       cachedAtHeader: 'X-TLE-Cached-At',
       diskName: (group) => `celestrak-${group}.json`,
+      // Byrd-IT keeps FORMAT=csv (celestrakTleUrl): the Sky view satellite
+      // worker and the History menu both parse this route's bodies as GP CSV.
       upstreamUrl: celestrakTleUrl,
       haltLabel: (group) => group,
       groups: new Set([
@@ -714,11 +731,43 @@ export function celestrakProxy() {
         `${group} SATCAT disk cache is not SATCAT CSV — discarding`,
     },
   ];
+  // CelesTrak throttling (403/429) is per client, so it holds every feed
+  // off; any other failure holds off only the feed that failed, so a bad
+  // SATCAT answer never blocks the element sets the layer cannot do without.
+  let hostCooldownUntil = 0;
+
+  /**
+   * Records in a cached group body: Byrd-IT's GP CSV first, else OMM JSON or
+   * TLE text from a cache written before the switch.
+   */
+  function catalogIds(body) {
+    const text = String(body || '');
+    const rows = parseGP(text);
+    if (rows.length)
+      return rows
+        .map((row) => String(row.gp?.NORAD_CAT_ID ?? '').trim())
+        .filter(Boolean);
+    return parseOrbitalElements(text).map((record) =>
+      String(elementsCatalogNumber(record)),
+    );
+  }
 
   function createFeedHandler(feed) {
+    let feedCooldownUntil = 0;
+    const cooldownUntil = () => Math.max(hostCooldownUntil, feedCooldownUntil);
     const mem = new Map(); // group -> { at: epochMs, body: string }
     const inflight = new Map(); // group -> Promise<{at, body}|null>
     const diskPath = (group) => path.join(CACHE_DIR, feed.diskName(group));
+    // One gzip per cached body, shared by every request that serves it.
+    const gzipped = new WeakMap(); // entry -> Promise<Buffer|null>
+    const gzipEntry = (entry) => {
+      if (!gzipped.has(entry))
+        gzipped.set(
+          entry,
+          gzipBody(entry.body).catch(() => null),
+        );
+      return gzipped.get(entry);
+    };
 
     async function readDisk(group) {
       try {
@@ -773,6 +822,44 @@ export function celestrakProxy() {
       return { at: Date.now(), body };
     }
 
+    /** Refresh one group from upstream, single-flight; null on failure. */
+    function refresh(group) {
+      if (!inflight.has(group)) {
+        inflight.set(
+          group,
+          fetchUpstream(group)
+            .then(async (fresh) => {
+              mem.set(group, fresh);
+              await writeDisk(group, fresh);
+              return fresh;
+            })
+            .catch((err) => {
+              if (Date.now() >= feedCooldownUntil)
+                feedCooldownUntil = Date.now() + 60000;
+              console.warn(
+                '[celestrak-proxy] refresh failed — serving cache if any',
+              );
+              return null;
+            })
+            .finally(() => inflight.delete(group)),
+        );
+      }
+      return inflight.get(group);
+    }
+
+    /** Fill one group's cache unless it is fresh or the feed is cooling down. */
+    async function warm(group) {
+      const entry = mem.get(group) ?? (await restoreFromDisk(group));
+      if (
+        entry &&
+        Date.now() - entry.at < feed.ttlMs &&
+        catalogIds(entry.body).length
+      )
+        return;
+      if (Date.now() < cooldownUntil()) return;
+      await refresh(group);
+    }
+
     const handler = async (req, res) => {
       const group = String(req.url || '')
         .replace(/^\//, '')
@@ -790,20 +877,26 @@ export function celestrakProxy() {
         res.end('invalid group');
         return;
       }
-      const send = (status, body, cacheStatus, entry) => {
+      const send = async (status, body, cacheStatus, entry) => {
         // Guard against a double-send (e.g. a throw AFTER a response already
         // went out routing into the catch's send): writeHead after headersSent
         // throws "Cannot set headers after they are sent".
         if (res.headersSent) return;
+        const encoded =
+          entry && body === entry.body
+            ? encodedBody(req, body, await gzipEntry(entry))
+            : { body, headers: {} };
+        if (res.headersSent) return;
         res.writeHead(status, {
           'Content-Type': 'text/plain',
+          ...encoded.headers,
           [feed.cacheHeader]: cacheStatus,
           'Cache-Control': 'no-store',
           ...(entry
             ? { [feed.cachedAtHeader]: new Date(entry.at).toISOString() }
             : {}),
         });
-        res.end(body);
+        res.end(encoded.body);
       };
       try {
         const now = Date.now();
@@ -824,7 +917,7 @@ export function celestrakProxy() {
           }
         }
         if (entry && now - entry.at < feed.ttlMs) {
-          send(200, entry.body, 'HIT', entry);
+          await send(200, entry.body, 'HIT', entry);
           return;
         }
         // Stale or missing → refresh, single-flight per group.
@@ -842,6 +935,17 @@ export function celestrakProxy() {
           }
           return;
         }
+        // A refresh that failed holds this feed off for a minute before
+        // CelesTrak is asked again (upstream's per-feed cooldown).
+        if (Date.now() < cooldownUntil()) {
+          await send(
+            entry ? 200 : 502,
+            entry?.body || 'celestrak upstream cooling down',
+            entry ? 'STALE-ERROR' : 'NONE',
+            entry,
+          );
+          return;
+        }
         if (!inflight.has(group)) {
           inflight.set(
             group,
@@ -855,6 +959,8 @@ export function celestrakProxy() {
                 // A refusal latched at its headers inside celestrakGet already.
                 if (!err?.latched)
                   await haltOnFailure(feed.haltLabel(group), err);
+                if (Date.now() >= feedCooldownUntil)
+                  feedCooldownUntil = Date.now() + 60000;
                 return null;
               })
               .finally(() => inflight.delete(group)),
@@ -862,18 +968,22 @@ export function celestrakProxy() {
         }
         const fresh = await inflight.get(group);
         if (fresh) {
-          send(200, fresh.body, 'MISS', fresh);
+          await send(200, fresh.body, 'MISS', fresh);
         } else if (entry) {
-          send(200, entry.body, 'STALE-ERROR', entry); // upstream down — stale beats empty
+          await send(200, entry.body, 'STALE-ERROR', entry); // upstream down — stale beats empty
         } else {
-          send(502, 'celestrak fetch failed and no cache available', 'NONE');
+          await send(
+            502,
+            'celestrak fetch failed and no cache available',
+            'NONE',
+          );
         }
       } catch (err) {
         console.error('[celestrak-proxy] request failed');
-        send(500, 'celestrak proxy error', 'ERROR');
+        await send(500, 'celestrak proxy error', 'ERROR');
       }
     };
-    return { route: feed.route, handler, mem, readDisk };
+    return { route: feed.route, handler, mem, readDisk, warm, cooldownUntil };
   }
 
   const handlers = feeds.map(createFeedHandler);
@@ -890,22 +1000,28 @@ export function celestrakProxy() {
     );
     const ids = new Set();
     let at = Infinity;
+    let missing = 0;
     for (const [index, group] of coreGroups.entries()) {
       // Counts don't warm the route cache. Prefer any refresh that landed
       // in memory while the count was reading the disk.
       const entry = tle.mem.get(group) ?? saved[index];
-      if (!entry) continue;
-      // Byrd-IT: our cache holds GP CSV (FORMAT=csv), never TLE text — a TLE
-      // parse here would read every group as zero satellites.
-      const records = parseGP(entry.body);
-      if (!records.length) continue;
-      at = Math.min(at, entry.at);
-      for (const { gp } of records) {
-        const id = String(gp?.NORAD_CAT_ID ?? '').trim();
-        if (id) ids.add(id);
+      // Byrd-IT's GP CSV, or OMM JSON / TLE text from an older cache: a TLE
+      // parse here would read a CSV group as zero satellites.
+      const records = entry ? catalogIds(entry.body) : [];
+      if (!records.length) {
+        missing++;
+        continue;
       }
+      at = Math.min(at, entry.at);
+      for (const id of records) ids.add(id);
     }
-    return ids.size ? { count: ids.size, at } : null;
+    return ids.size ? { count: ids.size, at, complete: missing === 0 } : null;
+  }
+
+  /** Fetch the core TLE groups into the feed cache, unless the feed is cooling down. */
+  function warmLayerCount() {
+    if (Date.now() < tle.cooldownUntil()) return null;
+    return Promise.all(coreGroups.map((group) => tle.warm(group)));
   }
 
   // --- SATCAT radar cross-sections (Byrd-IT, Sky view P2b) ----------------
@@ -1053,7 +1169,7 @@ export function celestrakProxy() {
   };
   return {
     name: 'celestrak-proxy',
-    api: { readLayerCount },
+    api: { readLayerCount, warmLayerCount },
     configureServer: installMiddleware,
     configurePreviewServer: installMiddleware,
   };

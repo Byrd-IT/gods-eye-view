@@ -172,6 +172,8 @@ async function postPlaces(fetchImpl, route, url, init, secrets = []) {
   try {
     const response = await fetchImpl(url, {
       ...init,
+      // Upstream's rule for every Google route here: no redirects followed.
+      redirect: 'error',
       signal: AbortSignal.timeout(timeoutMs),
     });
     status = response.status;
@@ -260,14 +262,28 @@ export function validatePlacesCoordinates(searchParams) {
 const GEOCODE_MAX_QUERY = 200;
 
 /**
- * Upstream deadline and body ceiling for the geocode routes. The deadline stays
- * armed through body consumption, so a stalled upstream cannot hold a handler
- * open, and the cap bounds a chunked or length-omitted reply. A geocode answer
- * is a handful of results; 256 KiB is far above any honest one.
+ * The deadline covers fetch and body consumption on every Google route here.
+ * The byte cap also applies to chunked replies without a Content-Length.
  */
-const GEOCODE_UPSTREAM_TIMEOUT_MS = 10_000;
+const UPSTREAM_TIMEOUT_MS = 10_000;
 
-const GEOCODE_MAX_RESPONSE_BYTES = 256 * 1024;
+const MAX_RESPONSE_BYTES = 256 * 1024;
+
+/** Ask Google within the deadline and without redirects; the body read capped, null when unreadable. */
+async function fetchJsonBounded(fetchImpl, url, init = {}) {
+  const deadline = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS);
+  const response = await fetchImpl(url, {
+    ...init,
+    redirect: 'error',
+    signal: deadline,
+  });
+  const data = await readResponseJsonCapped(
+    response,
+    MAX_RESPONSE_BYTES,
+    deadline,
+  ).catch(() => null);
+  return { response, data };
+}
 
 const GEOCODE_ANSWER_STATUSES = new Set(['OK', 'ZERO_RESULTS']);
 
@@ -372,7 +388,6 @@ export function googlePlacesContextProxy({
             'https://places.googleapis.com/v1/places:searchNearby',
           {
             method: 'POST',
-            redirect: 'error',
             headers: {
               'Content-Type': 'application/json',
               'X-Goog-Api-Key': apiKey,
@@ -498,7 +513,6 @@ export function googlePlacesContextProxy({
             'https://places.googleapis.com/v1/places:searchText',
           {
             method: 'POST',
-            redirect: 'error',
             headers: {
               'Content-Type': 'application/json',
               'X-Goog-Api-Key': apiKey,
@@ -627,18 +641,12 @@ export function googlePlacesContextProxy({
           for (const [name, value] of Object.entries(query.params))
             upstream.searchParams.set(name, value);
           upstream.searchParams.set('key', apiKey);
-          const deadline = AbortSignal.timeout(GEOCODE_UPSTREAM_TIMEOUT_MS);
-          const response = await fetchImpl(upstream.toString(), {
-            redirect: 'error',
-            signal: deadline,
-          });
           // An unreadable, oversized or timed-out body is not an answer: it
           // falls through to the same shaped failure as a refusal below.
-          const data = await readResponseJsonCapped(
-            response,
-            GEOCODE_MAX_RESPONSE_BYTES,
-            deadline,
-          ).catch(() => null);
+          const { response, data } = await fetchJsonBounded(
+            fetchImpl,
+            upstream.toString(),
+          );
 
           // A body we could not read is an upstream failure, not an answer with
           // a status of its own, so it does not borrow the upstream's code.

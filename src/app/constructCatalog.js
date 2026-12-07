@@ -3,11 +3,12 @@ import { createWeatherClock } from '../layers/weather/clock.js';
 import { worldClock } from '../time/worldClock.js';
 import { NEWS_LAYER_ID } from '../layers/news/model.js';
 import { createWeatherLayer } from '../layers/weather/index.js';
-import { createApplicationCyclones } from './layers/cyclones.js';
+import { createCyclonesLayer } from '../layers/cyclones/index.js';
 import { createWindLayer } from '../layers/wind/index.js';
 import { createLayerCatalog } from './catalog.js';
 import { layerPlacement } from '../data/placementProvider.js';
 import { LAYER_STATE_REGISTRY } from '../data/layerState.js';
+import { LOCAL_ONLY_LAYER_METADATA } from '../data/localOnlyLayers.js';
 import { createMilitaryRegistry } from '../layers/aircraft/classification.js';
 import { createApplicationFlights } from './layers/flights.js';
 import { createApplicationMilitary } from './layers/militaryFlights.js';
@@ -18,7 +19,7 @@ import { createApplicationTraffic } from './layers/traffic.js';
 import { createApplicationBikeshare } from './layers/bikeshare.js';
 import { createApplicationDirections } from './layers/directions.js';
 import { createApplicationRecentImagery } from './layers/recentImagery.js';
-import { createApplicationOsmPlaces } from './layers/osmPlaces.js';
+import { createOsmPlacesLayer } from '../layers/osmPlaces/index.js';
 import { createApplicationTransit } from './layers/transit.js';
 import { createApplicationRail } from './layers/rail.js';
 import { createApplicationInstallations } from './layers/militaryInstallations.js';
@@ -31,11 +32,15 @@ import { createApplicationFirms } from './layers/firms.js';
 import { createApplicationEarthquakes } from './layers/earthquakes.js';
 import { createApplicationAirQuality } from './layers/airQuality.js';
 import { createApplicationFirePerimeters } from './layers/perimeters.js';
-import { createApplicationGnssIntegrity } from './layers/gnss.js';
+import { createGnssIntegrityLayer } from '../layers/gnss/index.js';
 import { createApplicationGhostMaps } from './layers/ghostMaps.js';
 import { createApplicationShipwrecks } from './layers/shipwrecks.js';
 import { createApplicationDroneAirspace } from './layers/droneAirspace.js';
-import { createApplicationNews } from './layers/news.js';
+import { createNewsLayer } from '../layers/news/index.js';
+import { CONTEXT_SHOW_VIEW_EVENT } from '../ui/contextEvents.js';
+import { useHazardSources } from '../ui/hazardSources.js';
+import * as context from '../data/contextStore.js';
+import { overlayHost } from './layers/overlayHost.js';
 import { createApplicationWildlifeSightings } from './layers/wildlifeSightings.js';
 import { createApplicationCables } from './layers/submarineCables.js';
 import { createOsmOverlayLayers } from '../data/osmOverlays.js';
@@ -44,16 +49,6 @@ import { createInfrastructureLayers } from '../data/infrastructure.js';
 import { localGeoJsonServices } from './localGeojsonServices.js';
 import { createBhoteKoshiEventLayer } from '../data/bhoteKoshiEvent.js';
 import { createBhoteKoshiLocatorLayer } from '../data/bhoteKoshiLocator.js';
-
-/**
- * Hardware-local layers are registered like any other but never enter share
- * links or stored layer state: another browser cannot have this receiver.
- */
-export const LOCAL_ONLY_LAYER_METADATA = Object.freeze([
-  Object.freeze({ id: 'local-adsb', disposition: 'local-only' }),
-  // Voice search results belong to this session, like a receiver to this machine.
-  Object.freeze({ id: 'osm-places', disposition: 'local-only' }),
-]);
 
 /** Serialization metadata for every layer the application catalog constructs. */
 export const APPLICATION_LAYER_METADATA = Object.freeze([
@@ -76,7 +71,6 @@ export function createApplicationCatalog({
   surface,
   sources,
   signal,
-  metadata = APPLICATION_LAYER_METADATA,
   vesselOptions,
   newsOptions,
   perimeterOptions,
@@ -96,8 +90,16 @@ export function createApplicationCatalog({
   sources = sourceComposition.sources;
   const militaryRegistry = createMilitaryRegistry();
   const weatherClock = createWeatherClock({ world: worldClock });
+  // Context's hazards near a spot read the feeds these layers draw.
+  const stopHazardSources = useHazardSources({
+    earthquakes: sources.earthquakes,
+    cyclones: sources.cyclones,
+    perimeters: sources['fire-perimeters'],
+    fires: sources.firms,
+  });
   const dispose = () => {
     signal.removeEventListener('abort', dispose);
+    stopHazardSources();
     militaryRegistry.dispose();
     weatherClock.destroy();
   };
@@ -120,6 +122,7 @@ export function createApplicationCatalog({
       resolveAsset,
     });
     const vessels = createApplicationVessels({
+      surface,
       source: sources.vessels,
       placement: layerPlacement(placement, 'vessels'),
       options: vesselOptions,
@@ -154,12 +157,15 @@ export function createApplicationCatalog({
           source: sources['air-quality'],
           // Optional: a host's model field (src/layers/airQuality/field.js).
           fieldSource: sources['air-quality-field'] ?? null,
+          // Optional: the model's value where no station is near (spotModel.js).
+          modelSource: sources['air-quality-model'] ?? null,
         }),
         createApplicationFirePerimeters({
           ...perimeterOptions,
           source: sources['fire-perimeters'],
         }),
-        createApplicationGnssIntegrity({
+        createGnssIntegrityLayer({
+          worldNow: worldClock.timeFor('gnss-integrity'),
           source: sources['gnss-integrity'],
           windowMs: sources['gnss-integrity'].windowMs,
         }),
@@ -170,7 +176,14 @@ export function createApplicationCatalog({
         }),
         // Ages, the window and the counts read the world clock: a host that
         // follows it for the layer shows the news at the time on the timeline.
-        createApplicationNews({
+        createNewsLayer({
+          overlayHost,
+          showReportList: () =>
+            globalThis.dispatchEvent?.(
+              new CustomEvent(CONTEXT_SHOW_VIEW_EVENT, {
+                detail: { list: 'news' },
+              }),
+            ),
           now: worldClock.timeFor(NEWS_LAYER_ID),
           ...newsOptions,
           source: sources.news,
@@ -186,7 +199,11 @@ export function createApplicationCatalog({
           providers: streetLevelProviders,
         }),
         satellites,
-        createApplicationLaunches({ source: sources.launches, satellites }),
+        createApplicationLaunches({
+          source: sources.launches,
+          satellites,
+          groundFloor: surface.groundFloor,
+        }),
         createApplicationTraffic({ source: sources.traffic, surface }),
         createApplicationCctv({ surface, source: sources.cctv }),
         createApplicationRadio({ surface, source: sources.radio }),
@@ -197,10 +214,10 @@ export function createApplicationCatalog({
           displayParams: () => flights.getParams(),
           ...(resolveAsset ? { resolveAsset } : {}),
         }),
-        createApplicationBikeshare({ source: sources.bikeshare }),
+        createApplicationBikeshare({ surface, source: sources.bikeshare }),
         createApplicationDirections({ source: sources.directions }),
         createApplicationRecentImagery({ source: sources['recent-imagery'] }),
-        createApplicationOsmPlaces(),
+        createOsmPlacesLayer({ overlayHost }),
         vessels,
         installations,
         createApplicationAwareness({
@@ -225,7 +242,10 @@ export function createApplicationCatalog({
           id: 'weather-lightning',
           clock: weatherClock,
         }),
-        createApplicationCyclones({ feed: sources.cyclones }),
+        createCyclonesLayer({
+          context: typeof window !== 'undefined' ? context : null,
+          feed: sources.cyclones,
+        }),
         ...createOsmOverlayLayers(),
         ...createInfrastructureLayers(localGeoJsonServices),
         createApplicationCables({ source: sources.cables }),
@@ -245,7 +265,7 @@ export function createApplicationCatalog({
           feed: sources.firms,
         }),
       ],
-      metadata,
+      APPLICATION_LAYER_METADATA,
     );
     return Object.freeze({
       ...catalog,

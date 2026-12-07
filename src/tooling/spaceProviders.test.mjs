@@ -4,15 +4,18 @@ import { promises as fsp } from 'node:fs';
 import {
   celestrakProxy,
   rocketLaunchesProxy,
-  launchLibraryRequestHeaders,
-  LL2_CACHE_TTL_MS,
 } from 'gods-eye-view/server/providers/space';
+import { gunzipSync } from 'node:zlib';
 import {
+  celestrakOmmUrl,
   celestrakTleUrl,
   launchLibraryRecentUrl,
 } from 'gods-eye-view/sources/space';
-import * as compatibility from '../../server/providers/local.js';
 import { createLaunchSource } from 'gods-eye-view/layers/launches/source';
+
+/** A CelesTrak OMM JSON body, the shape the proxy now fetches. */
+const OMM =
+  '[{"OBJECT_NAME":"ISS (ZARYA)","NORAD_CAT_ID":25544,"EPOCH":"2026-10-16T18:57:11.728512"}]';
 
 function install(plugin, preview = false) {
   const routes = new Map();
@@ -97,6 +100,11 @@ test('portable requests keep fixed origins, encode group data and preserve the 3
   assert.equal(tle.pathname, '/NORAD/elements/gp.php');
   assert.equal(tle.searchParams.get('GROUP'), 'stations&FORMAT=json');
   assert.equal(tle.searchParams.get('FORMAT'), 'csv');
+  const omm = celestrakOmmUrl('stations&FORMAT=tle');
+  assert.equal(omm.origin, 'https://celestrak.org');
+  assert.equal(omm.pathname, '/NORAD/elements/gp.php');
+  assert.equal(omm.searchParams.get('GROUP'), 'stations&FORMAT=tle');
+  assert.equal(omm.searchParams.get('FORMAT'), 'json');
   const end = new Date('2026-03-01T12:34:56.000Z');
   const url = launchLibraryRecentUrl(end);
   assert.equal(url.origin, 'https://ll.thespacedevs.com');
@@ -108,14 +116,6 @@ test('portable requests keep fixed origins, encode group data and preserve the 3
     mode: 'detailed',
   });
   assert.equal(end.toISOString(), '2026-03-01T12:34:56.000Z');
-});
-
-test('compatibility exports retain the same LL2 header helper and TTL', () => {
-  assert.equal(
-    compatibility.launchLibraryRequestHeaders,
-    launchLibraryRequestHeaders,
-  );
-  assert.equal(compatibility.LL2_CACHE_TTL_MS, LL2_CACHE_TTL_MS);
 });
 
 test('exported CelesTrak plugin coalesces GP CSV refreshes, retains stale data, and reads disk in a new instance', async (t) => {
@@ -133,6 +133,7 @@ test('exported CelesTrak plugin coalesces GP CSV refreshes, retains stale data, 
   t.mock.method(globalThis, 'fetch', async (url) => {
     calls++;
     assert.equal(new URL(url).searchParams.get('GROUP'), 'stations');
+    assert.equal(new URL(url).searchParams.get('FORMAT'), 'csv');
     await gate;
     return new Response(csv);
   });
@@ -151,6 +152,26 @@ test('exported CelesTrak plugin coalesces GP CSV refreshes, retains stale data, 
   );
   now += 6 * 3600_000;
   t.mock.method(globalThis, 'fetch', async () => new Response('not a TLE'));
+  assert.equal(
+    (await request('/api/celestrak', '/stations')).headers['x-tle-cache'],
+    'STALE-ERROR',
+  );
+  // CelesTrak answers JSON errors too: no records means no refresh.
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ error: 'throttled' }),
+  );
+  now += 61_000;
+  assert.equal(
+    (await request('/api/celestrak', '/stations')).headers['x-tle-cache'],
+    'STALE-ERROR',
+  );
+  // Nor does a body cut off partway replace the good copy.
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async () => new Response(csv.slice(0, -2)),
+  );
+  now += 61_000;
   const stale = await request('/api/celestrak', '/stations');
   assert.equal(stale.body, csv);
   assert.equal(stale.headers['x-tle-cache'], 'STALE-ERROR');
@@ -182,9 +203,7 @@ test('CelesTrak answers 502 to an oversized body without caching it, then halts'
   t.mock.method(console, 'error', () => {});
   const bodies = [];
   t.mock.method(globalThis, 'fetch', async () => {
-    const oversized = oversizedResponse(
-      'ISS\n1 25544U fixture\n2 25544 fixture\n',
-    );
+    const oversized = oversizedResponse(OMM);
     bodies.push(oversized.state);
     return oversized.response;
   });
@@ -317,11 +336,7 @@ test('launch proxy honors Retry-After, preserves stale dates and recovers', asyn
               headers: { 'Retry-After': retryAfter },
             },
           );
-        return new Response(
-          kind === 'tle'
-            ? 'ISS\n1 25544U fixture\n2 25544 fixture\n'
-            : '{"results":[]}',
-        );
+        return new Response(kind === 'tle' ? OMM : '{"results":[]}');
       });
       const request = install(
         kind === 'tle' ? celestrakProxy() : rocketLaunchesProxy(),
@@ -607,4 +622,39 @@ test('CelesTrak concurrent refusals latch one halt; later groups are refused wit
   assert.equal(halted.status, 503);
   assert.equal(halted.headers['x-tle-cache'], 'HALTED');
   assert.equal(calls, 2, 'halted: CelesTrak is not asked again');
+});
+
+test('CelesTrak gzips element sets for clients that accept it and caches the gzip per body', async (t) => {
+  isolateDisk(t);
+  // The feed is GP CSV (FORMAT=csv), so the body is a CSV catalog.
+  const header =
+    'OBJECT_NAME,OBJECT_ID,EPOCH,MEAN_MOTION,ECCENTRICITY,INCLINATION,RA_OF_ASC_NODE,ARG_OF_PERICENTER,MEAN_ANOMALY,EPHEMERIS_TYPE,CLASSIFICATION_TYPE,NORAD_CAT_ID,ELEMENT_SET_NO,REV_AT_EPOCH,BSTAR,MEAN_MOTION_DOT,MEAN_MOTION_DDOT';
+  const body = [
+    header,
+    ...Array.from(
+      { length: 50 },
+      (_, index) =>
+        `SAT ${index},2026-001A,2026-12-01T00:00:00.000000,15.5,.0001,51.6,100.0,90.0,0.0,0,U,${100000 + index},999,1,0,0,0`,
+    ),
+  ].join('\r\n');
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    calls++;
+    return new Response(body);
+  });
+  const request = install(celestrakProxy());
+  const gzip = { 'accept-encoding': 'gzip, br' };
+  const first = await request('/api/celestrak', '/stations', 'GET', gzip);
+  assert.equal(first.status, 200);
+  assert.equal(first.headers['Content-Encoding'], 'gzip');
+  assert.equal(first.headers.Vary, 'Accept-Encoding');
+  assert.ok(first.body.byteLength < body.length);
+  assert.equal(gunzipSync(first.body).toString(), body);
+  const again = await request('/api/celestrak', '/stations', 'GET', gzip);
+  assert.equal(again.headers['x-tle-cache'], 'HIT');
+  assert.equal(again.body, first.body, 'one gzip per cached body');
+  const plain = await request('/api/celestrak', '/stations');
+  assert.equal(plain.headers['Content-Encoding'], undefined);
+  assert.equal(plain.body, body);
+  assert.equal(calls, 1);
 });

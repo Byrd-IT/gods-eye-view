@@ -1,6 +1,6 @@
 import { createStandaloneApplication } from './standalone/application.js';
 import { startPageLocale } from './i18n/page.js';
-import { describeError } from './standalone/errors.js';
+import { describeError } from './app/errors.js';
 import { fetchGoogleKey, fetchIonCredential } from './byrdit/serverKeys.js';
 import { t } from './i18n/index.js';
 import { installEsLiveFetch } from './byrdit/esLive/clientRedirect.js';

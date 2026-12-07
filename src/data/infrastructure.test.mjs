@@ -299,6 +299,7 @@ test('consumer build includes only infrastructure code and resolves assets under
   // renderer bound draws once the caller has loaded
   // `./render/cesium/unbound`.
   assert.deepEqual(sources.map((id) => id.split('/').at(-1)).sort(), [
+    'analystRecordLimit.js',
     // Byrd-IT fork: USGS water reads its camera through the viewer behind
     // the scene object (byrdit/cesiumViewer.js -> render/cesium/viewers.js,
     // neither of which imports Cesium).
@@ -326,6 +327,8 @@ test('consumer build includes only infrastructure code and resolves assets under
     'rhumb.js',
     'scenePick.js',
     'sensorPick.js',
+    // The sensor styles' lens and aperture, which a pick maps a click through.
+    'sensorWarp.js',
     'sphere.js',
     'styleStages.js',
     // Byrd-IT fork: USGS water layers ship with the infrastructure package.

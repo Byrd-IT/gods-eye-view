@@ -1,5 +1,10 @@
-import { gstime, json2satrec } from 'satellite.js';
+import { gstime } from 'satellite.js';
 import { noradIdFromSatnum } from '../../sources/tle.js';
+import {
+  elementsCosparId,
+  elementsLaunchYear,
+  satrecFromElements,
+} from '../../sources/orbitalElements.js';
 import { reckonEarthFixed, sampleOrbit } from './motion.js';
 import {
   DENSE_REFRESH_FRAMES,
@@ -62,7 +67,7 @@ export function createCatalog({ state: layerState, services, parts, source }) {
 
   /**
    * Load the dense catalog extras (Starlink) as points-only satellites.
-   * Chunked so ~10K json2satrec builds + initial propagations never block a
+   * Chunked so ~10K satrec builds + initial propagations never block a
    * frame; a token guards against mode flips / catalog rebuilds mid-load.
    */
 
@@ -103,7 +108,7 @@ export function createCatalog({ state: layerState, services, parts, source }) {
         return { status: 'superseded', reason: 'dense-load-superseded' };
       }
 
-      const entries = parts.orbits.parseGP(text);
+      const entries = parts.orbits.parseTLE(text);
       const style = POINT_STYLES.dense;
       const nowMs = layerState._historyMs ?? layerState.now();
       const gmst = gstime(new Date(nowMs));
@@ -121,7 +126,7 @@ export function createCatalog({ state: layerState, services, parts, source }) {
         const end = Math.min(start + DENSE_CREATE_CHUNK, entries.length);
         for (let i = start; i < end; i++) {
           const entry = entries[i];
-          const satrec = json2satrec(entry.gp);
+          const satrec = satrecFromElements(entry);
           if (!satrec || satrec.error !== 0) continue;
           const noradId = noradIdFromSatnum(satrec.satnum);
           if (layerState._catalog.has(noradId)) continue; // core catalog keeps priority
@@ -133,10 +138,10 @@ export function createCatalog({ state: layerState, services, parts, source }) {
             name: entry.name,
             satrec,
             group: 'dense',
-            launchYear: parts.orbits.gpLaunchYear(entry.gp),
-            // Byrd-IT: GP CSV carries no TLE lines, so line1/line2 stay unset
-            // and the international designator is kept as-is for the COSPAR id.
-            cosparId: entry.gp?.OBJECT_ID || null,
+            launchYear: elementsLaunchYear(entry),
+            line1: entry.line1,
+            cosparId: elementsCosparId(entry),
+            line2: entry.line2,
             // The dense feed is CelesTrak's Starlink group.
             satelliteClass: 'starlink',
             ucs: null,
@@ -175,6 +180,7 @@ export function createCatalog({ state: layerState, services, parts, source }) {
 
       layerState._count = layerState._points.size;
       layerState._catalogRevision++;
+      parts.rendering?._syncSpotlight?.();
       layerState.coverageChanged();
       layerState._denseStatus = 'ready';
       console.log(
@@ -183,6 +189,9 @@ export function createCatalog({ state: layerState, services, parts, source }) {
       // The panel would otherwise keep the pre-load count and legend until the
       // next natural refresh — up to the 5-minute catalog interval.
       parts.controls._notifyRowControls();
+      // After a core rebuild a tracked Starlink is added again here, its dot
+      // shown and its ring gone: its dot is hidden again and its ring drawn.
+      parts.tracking._reconcileTrackedMarks();
       parts.tracking._applyPendingTrackingRestore();
       return { status: 'ready', added };
     } catch (e) {
@@ -221,7 +230,7 @@ export function createCatalog({ state: layerState, services, parts, source }) {
         ...layerState._params.classes,
         starlink: false,
       };
-    parts.controls._applyClassVisibility?.();
+    parts.controls._applyClassVisibility();
     layerState._denseStatus = 'failed';
     layerState._denseError = reason;
     parts.controls._notifyRowControls();
@@ -248,6 +257,7 @@ export function createCatalog({ state: layerState, services, parts, source }) {
     layerState._denseCursor = 0;
     layerState._count = layerState._points.size;
     layerState._catalogRevision++;
+    parts.rendering?._syncSpotlight?.();
     layerState.coverageChanged();
   }
   return {

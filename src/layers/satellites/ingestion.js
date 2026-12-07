@@ -1,7 +1,12 @@
-import { json2satrec } from 'satellite.js';
 import { msg } from '../../i18n/index.js';
 import { fromDegrees } from '../../geo/ellipsoid.js';
 import { noradIdFromSatnum } from '../../sources/tle.js';
+import {
+  elementsCatalogNumber,
+  elementsCosparId,
+  elementsLaunchYear,
+  satrecFromElements,
+} from '../../sources/orbitalElements.js';
 import { CATALOG_GROUPS, ISS_NORAD } from './policy.js';
 import { classifySatellite, parseSatcatCsv } from './classes.js';
 import { matchImagingSensor } from './sensors.js';
@@ -194,7 +199,7 @@ export function createIngestion({
       try {
         updateSignal.throwIfAborted();
         // Load all core groups in parallel; a failed/empty group degrades
-        // gracefully (parseGP of an upstream error body yields []).
+        // gracefully (parseTLE of an upstream error body yields []).
         const localEvidence = _readLocalEvidence();
         const satcat = _readSatcat(updateSignal);
         // An abort can reject this before the groups settle and it is awaited.
@@ -206,7 +211,7 @@ export function createIngestion({
                 signal: updateSignal,
               });
               if (!res.ok) return { ...groupDef, entries: [], ok: false };
-              const entries = parts.orbits.parseGP(res.text);
+              const entries = parts.orbits.parseTLE(res.text);
               updateSignal.throwIfAborted();
               return {
                 ...groupDef,
@@ -249,10 +254,11 @@ export function createIngestion({
           `[Data:Satellites] Loaded ${results.map((r) => `${r.tag}:${r.entries.length}`).join(' ')}`,
         );
 
-        // CelesTrak outage guard (H3): if EVERY group failed, bail BEFORE clearing.
-        // Wiping the collection + catalog here would blank every satellite while
-        // the chip still read "just now". Keep the existing (stale) catalog on
-        // screen and surface the outage instead — do NOT stamp _lastUpdate.
+        // CelesTrak outage guard: if EVERY group failed, bail BEFORE clearing.
+        // Wiping the collection + catalog here would blank every satellite
+        // while the chip still read "just now". Keep the existing (stale)
+        // catalog on screen and surface the outage instead — do NOT stamp
+        // _lastUpdate.
         if (results.every((r) => !r.ok)) {
           // English data (stats reach the voice tools); the panel translates it.
           layerState._lastError = msg('CelesTrak unreachable');
@@ -290,19 +296,19 @@ export function createIngestion({
 
         const now = new Date(layerState.now());
 
-        // Process all TLE entries in CATALOG_GROUPS order
+        // Process all element sets in CATALOG_GROUPS order
         const allEntries = [];
         for (const r of results) {
           for (const e of r.entries)
             allEntries.push({ ...e, group: r.tag, stale: r.stale });
         }
 
-        // Every group each element set came in, keyed by its NORAD number
-        // (Byrd-IT: GP CSV NORAD_CAT_ID, not the TLE line-1 column): the shown
+        // Every group each element set came in, keyed by its catalog number
+        // (the OMM/GP CSV NORAD_CAT_ID, not the TLE line-1 column): the shown
         // tag is the first, but classification reads them all.
         const groupsByNumber = new Map();
         for (const entry of allEntries) {
-          const number = Number.parseInt(entry.gp?.NORAD_CAT_ID, 10);
+          const number = elementsCatalogNumber(entry);
           const groups = groupsByNumber.get(number);
           if (!groups) groupsByNumber.set(number, [entry.group]);
           else if (!groups.includes(entry.group)) groups.push(entry.group);
@@ -313,7 +319,7 @@ export function createIngestion({
         let coreStale = false;
 
         for (const entry of allEntries) {
-          const satrec = json2satrec(entry.gp);
+          const satrec = satrecFromElements(entry);
           if (!satrec || satrec.error !== 0) continue;
 
           const noradId = noradIdFromSatnum(satrec.satnum);
@@ -321,10 +327,12 @@ export function createIngestion({
           seen.add(noradId);
 
           // Store in catalog
-          const launchYear = parts.orbits.gpLaunchYear(entry.gp);
+          const launchYear = elementsLaunchYear(entry);
           const ucs = layerState._ucs?.get(noradId) || null;
           const satcat = layerState._satcat.get(noradId) || null;
-          const groups = groupsByNumber.get(noradId) || [entry.group];
+          const groups = groupsByNumber.get(elementsCatalogNumber(entry)) || [
+            entry.group,
+          ];
           layerState._catalog.set(noradId, {
             name: entry.name,
             satrec,
@@ -332,9 +340,11 @@ export function createIngestion({
             groups,
             // satellite.js does not keep the designator the year match reads.
             launchYear,
-            // Byrd-IT: GP CSV carries no TLE lines, so line1/line2 stay unset
-            // and the international designator is kept as-is for the COSPAR id.
-            cosparId: entry.gp?.OBJECT_ID || null,
+            // TLE lines only for a cache written before the switch to OMM; the
+            // COSPAR id comes from the element set's OBJECT_ID either way.
+            line1: entry.line1,
+            line2: entry.line2,
+            cosparId: elementsCosparId(entry),
             satelliteClass: classifySatellite({
               noradId,
               name: entry.name,
@@ -369,6 +379,10 @@ export function createIngestion({
         }
 
         if (layerState._catalog.has(ISS_NORAD)) parts.labels._syncIssOverlay();
+        // Tracking carries on over the new catalog: the tracked satellite's
+        // dot stays hidden, its ring is drawn again, and whether it is docked
+        // is judged from the new elements.
+        parts.tracking._reconcileTrackedMarks();
 
         layerState._coreStale = coreStale;
         layerState._count = layerState._points.size;
@@ -398,6 +412,7 @@ export function createIngestion({
         // the rebuild must not block on that.
         void parts.tracking._reconcileTrackedSubjectContext();
         parts.tracking._applyPendingTrackingRestore();
+        parts.rendering?._syncSpotlight?.();
         layerState.coverageChanged();
       } catch (e) {
         if (updateSignal.aborted || e?.name === 'AbortError') {

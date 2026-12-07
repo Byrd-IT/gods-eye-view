@@ -10,6 +10,13 @@ export function celestrakTleUrl(group) {
   return url;
 }
 
+/** CelesTrak OMM JSON, the only GP format that carries six-digit catalog numbers. */
+export function celestrakOmmUrl(group) {
+  const url = celestrakTleUrl(group);
+  url.searchParams.set('FORMAT', 'json');
+  return url;
+}
+
 /**
  * CelesTrak SATCAT records (object type, status, owner) for a GP group, as
  * CSV (documented query form, https://celestrak.org/satcat/satcat-format.php).

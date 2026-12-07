@@ -131,8 +131,10 @@ takes its pointer events from the renderer's input port and its picks from
 its query port, so a viewer with no renderer bound needs the Cesium adapter's
 factories loaded (`gods-eye-view/render/cesium/unbound`), or `inputFor` throws.
 
-`onPointer(type, fn, { lease })` subscribes to `down`, `move`, `up`, `click`
-or `dblclick`; with a lease it runs only while that lease is current. A tool
+`onPointer(type, fn, { lease, modified })` subscribes to `down`, `move`, `up`,
+`click` or `dblclick`; with a lease it runs only while that lease is current.
+Only unmodified presses and moves arrive; a `move` subscriber with `modified`
+also hears moves made with Shift, Ctrl or Alt held. A tool
 takes its lease with `claimPointer(ownerId, { onLost })` from the same export
 (and gives it back with `releasePointer(lease)`), which also keeps every
 ambient subscriber off its clicks; `isPointerFree()` and `pointerOwner()`
@@ -190,10 +192,10 @@ renderer answers no `surface` or `tiles` height; `now` still answers
 
 The app reaches private Cesium fields only through
 `src/render/cesium/internals.js`, one named helper per field (the main and
-offscreen pick views, a billboard's collection, a cluster's point collection,
-the widget's render-loop latch, the WebGL context and whether a camera flight
-is under way). `internals.test.mjs` fails when the installed Cesium stops
-declaring one of them, and when a private field is reached anywhere else.
+offscreen pick views, the widget's render-loop latch, the WebGL context and
+whether a camera flight is under way). `internals.test.mjs` fails when the
+installed Cesium stops declaring one of them, and when a private field is
+reached anywhere else.
 Imagery that rations its tile requests states the policy as a hook with
 `withTileRequestHook(provider, { requestImage, credit })` from
 `src/render/cesium/tileRequests.js`, which leaves the provider untouched.
@@ -359,6 +361,22 @@ The Weather layers use the separate frame and snapshot sources above.
 `createApplicationControls` accepts an Inspector override in
 `services.fetchSpotWeather` with the same contract.
 
+`createApplicationTools` accepts `smartLayers`: omit it for Core defaults, pass `false` to disable Smart Layers completely (hiding the Data Layers switch and `AUTO` chips), or pass a host configuration object:
+
+```ts
+smartLayers?: false | {
+  eligible?(layerId: string): boolean;              // false blocks silently
+  available?(layerId: string): boolean | undefined; // true vouches for a server-keyed source
+  timeCapable?(layerId: string): boolean;           // default: layerId === 'satellites'
+  coverage?: Record<string, GeoRect[]>;             // replaces built-in extent rects
+  paused?(): boolean;                               // extra pause predicates (e.g. Stories)
+  onEvent?(event: SmartLayersEvent): void;          // analytics sink
+  session?: SmartLayersSession | null;              // from tools.smartLayers.exportSession()
+}
+```
+
+`createApplicationTools` returns `smartLayers` (the controller handle, or `null` when `smartLayers: false`) so hosts can call `exportSession()` across a renderer switch, and exposes `window.__godsEyeView.smartLayers.getState()`.
+
 `application/services` accepts boundary, terrain, regional-context, weather,
 summary and layer count services. The standalone Inspector uses the page-scoped
 weather service. The `ui/composition` StyleManager uses `services.fetchSpotWeather`
@@ -372,6 +390,10 @@ configurable endpoints and a scoped transport. Changing an endpoint works only
 for a compatible protocol; another protocol supplies a service adapter.
 Cancellation discards late response bodies, and replacing a source invalidates
 its pending results. Source disposal does not silently reinstate a default.
+`createApplicationOperations` also takes `requests.outlines`, an outline
+client with `lookup()` (`createNominatimOutlineClient` from
+`sources/nominatim-outlines`, built with the application's own fetch); without
+it outlines ask with the page's plain fetch.
 Inspector worldwide counts use the page-scoped
 `configureApplicationServices({ layerCounts })` adapter. To use another host
 with the same count protocol, build that adapter with
@@ -426,7 +448,9 @@ their `this`; one that throws or returns a promise is treated as having
 failed. What a method returns may carry getters: one that throws when read
 makes a candidate none, a frame malformed (the view ends) and a HUD view keep
 the last; a worded member (labels, entry face, look) that throws keeps its
-last good words. An entry face's `icon` is a Material Symbols name whose glyph
+last good words. The entry face is what the subject's card in Context shows
+on its lead button while entry would ride that item (`src/ui/rideFace.js`).
+An entry face's `icon` is a Material Symbols name whose glyph
 the application's page must load (GEV's own `index.html` loads a subset, its
 `icon_names`); a glyph the page does not load renders as its name.
 

@@ -349,7 +349,7 @@ async function p16RegionalLog(key, describe) {
  * redirect cannot steer the proxy at a destination this code never named.
  *
  * @param {string} url
- * @param {{headers?: object, timeoutMs?: number, maxBytes?: number, redirect?: 'follow'|'error'|'manual'}} [options]
+ * @param {{headers?: object, timeoutMs?: number, maxBytes?: number, redirect?: 'follow'|'error'|'manual', fetchImpl?: typeof fetch}} [options]
  */
 async function fetchRegional(url, read, options = {}) {
   const {
@@ -357,6 +357,7 @@ async function fetchRegional(url, read, options = {}) {
     timeoutMs = 9000,
     maxBytes = REGIONAL_MAX_RESPONSE_BYTES,
     redirect = 'follow',
+    fetchImpl = globalThis.fetch,
   } = options;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
@@ -371,7 +372,7 @@ async function fetchRegional(url, read, options = {}) {
   try {
     let response;
     try {
-      response = await fetch(url, {
+      response = await fetchImpl(url, {
         signal: controller.signal,
         headers,
         redirect,
@@ -386,6 +387,10 @@ async function fetchRegional(url, read, options = {}) {
         async () =>
           `upstream HTTP ${response.status} ${await p16HttpFailure({ url, response, startedAt })}`,
       );
+      // The log helper cancels the body after its bounded peek; cancel again
+      // so an unchanged body is never left open when the gate suppressed the
+      // line (upstream: a failing body is cancelled, not leaked).
+      void response.body?.cancel().catch(() => {});
       throw new Error(`Upstream returned ${response.status}`);
     }
     try {

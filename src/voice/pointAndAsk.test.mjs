@@ -346,31 +346,10 @@ test('deixis prompt lint: one short rule, and every sentinel it names exists in 
   // Budget: the whole Realtime prompt (instructions + every tool, osm_query
   // included), in characters. Every session pays for it in latency and cost,
   // so a new tool or rule has to fit under this ceiling or earn a raise.
+  // Raised to 57,500 for semantic spotlight (spotlight_entities, clear_spotlight,
+  // analyst_query.spotlight).
   const size = instructions.length + JSON.stringify(GEV_REALTIME_TOOLS).length;
-  // Byrd-IT fork: upstream (aa95c2c2) 56,500 ceiling plus the fork's additions (USGS
-  // water layers, byrdit-open/basemap-auto stacks, the control_history,
-  // control_sky, control_imagery and control_droneplan tools with their routing
-  // and speaking rules: 11,358 characters, as pinned before the 73c14ac7 merge).
-  // Drone Flight Plan's control_droneplan (55 arguments) was compacted to
-  // concise descriptions with every property and feature kept, then the ceiling
-  // was raised to the measured size, pinned exactly: 77,498 characters with
-  // every tool present. The owner approved sizes above 55,500 only as needed.
-  // The drone plan bound repair (ring maxItems and index maximum dropped, ring
-  // description reworded) brings the measured size to 77,485. The photoSpacingM
-  // schema repair (exclusiveMinimum: 0 -> minimum: 0) brings it to 77,476.
-  // The live slider's raised-gaze limit changes 79 to 179 (+1 character), and
-  // the control_nav tilt descriptions follow the slider (0 to 179, +2).
-  // 2026-11-28 upstream merge: the same +355 as the other budget test — +252 in
-  // upstream's rewritten ANALYTICAL and WORLD QUERIES rules, +103 in the tool
-  // schema (analyst_query's new air-quality/fire fields, less set_panel_open's
-  // two dropped panels). No duplicated sentence to trim, so the ceiling is the
-  // measured size: 77,479 + 355 = 77,834.
-  // 2026-11-28 BOAT HISTORY voice tool: +2,112 characters, exactly the one new
-  // tool (+1,944 schema, +168 one routing instruction), the same growth as the
-  // Realtime budget test: 77,834 + 2,112 = 79,946.
-  // +434 for the control_boats argument descriptions (review r7).
-  // +522 for the Byrd-IT dock shrink tool set_search_bar (one boolean).
-  assert.ok(size <= 80_902, `prompt size ${size}`);
+  assert.ok(size <= 60_700, `prompt size ${size}`);
 });
 
 test('after-tool speech allows returned items to answer requested lists and rankings', () => {

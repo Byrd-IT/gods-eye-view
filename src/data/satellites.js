@@ -11,8 +11,6 @@ export const configureSatelliteSource = sourceSlot.configure;
 const layer = createApplicationSatellites({
   source: sourceSlot.source,
 });
-export const satelliteVisualsVisible = layer.satelliteVisualsVisible;
-export const satelliteCatalogModeChanged = layer.satelliteCatalogModeChanged;
 export const createIssOverlayEntry = layer.createIssOverlayEntry;
 export const orbitFrameModelMatrix = layer.orbitFrameModelMatrix;
 export const _setTrackedSatelliteRefreshStateForTest =
@@ -45,11 +43,11 @@ export const getNextSatellitePass = layer.getNextSatellitePass;
 export const scoreSatelliteNameMatch = layer.scoreSatelliteNameMatch;
 export const findSatelliteOrbitTrackInGpCatalog =
   layer.findSatelliteOrbitTrackInGpCatalog;
+// Upstream's name for the same reader, kept for its callers.
+export const findSatelliteOrbitTrackInTle = layer.findSatelliteOrbitTrackInTle;
 export const getSatelliteOrbitTrack = layer.getSatelliteOrbitTrack;
 export {
   ISS_OVERLAY_SOURCE_ID,
   ISS_OVERLAY_SOURCE_OPTIONS,
 } from '../layers/satellites/index.js';
 export default layer;
-
-export { mapAnalystRecord } from '../layers/satellites/records.js';

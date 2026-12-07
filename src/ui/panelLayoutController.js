@@ -1,6 +1,5 @@
 /** Own rail measurement and layout scheduling. */
 import { layoutLeftPanelRail, layoutRightPanelRail } from './panelRails.js';
-import { syncRadioPanelPlacement } from './radioPanelPlacement.js';
 import { isPanelRailMutation } from './panelRailCatalog.js';
 import {
   flushAllPanelContent,
@@ -13,6 +12,31 @@ const COCKPIT_LAYOUT_SETTLE_MS = 240;
 const LAYOUT_RELEASE_SETTLE_MS = 450;
 const LAYOUT_RELEASE_RETRY_MS = 150;
 const LAYOUT_RELEASE_MAX_MS = 2000;
+/** The fixed UI regions either accordion's lane can meet. */
+const SHARED_STACK_OBSTACLES = [
+  '#cockpit-hud .cockpit-topline',
+  '#cockpit-hud .cockpit-topline > div',
+  '#title-bar',
+  '#style-indicator',
+  '#top-center-actions',
+  '#traffic-sync-chip',
+  '#cctv-sync-chip',
+  '#intel-hud .hud-top-left',
+  '#intel-hud .hud-top-right',
+  '#intel-hud .hud-bottom-left',
+  '#intel-hud .hud-bottom-right',
+  '#intel-hud .hud-bottom-bar',
+  '#intel-hud .hud-left-edge',
+  '#intel-hud .hud-right-edge',
+  '#cockpit-context',
+  '#cockpit-orbital-readout',
+  '.cockpit-radar-console',
+  '#cesium-credits .cesium-credit-logoContainer',
+  '#cesium-credits .cesium-credit-textContainer',
+  '#gev-credits',
+  '#gev-voice-control',
+  '#world-timeline',
+];
 /**
  * Fixed UI regions that can occupy the left accordion's vertical lane.
  * Rectangles are filtered at runtime for visibility and horizontal overlap,
@@ -20,28 +44,9 @@ const LAYOUT_RELEASE_MAX_MS = 2000;
  * intersect it at the current viewport size.
  */
 const LEFT_STACK_OBSTACLE_SELECTOR = [
-  '#cockpit-hud .cockpit-topline',
-  '#cockpit-hud .cockpit-topline > div',
-  '#title-bar',
-  '#style-indicator',
-  '#top-center-actions',
-  '#traffic-sync-chip',
-  '#cctv-sync-chip',
-  '#intel-hud .hud-top-left',
-  '#intel-hud .hud-top-right',
-  '#intel-hud .hud-bottom-left',
-  '#intel-hud .hud-bottom-right',
-  '#intel-hud .hud-bottom-bar',
-  '#intel-hud .hud-left-edge',
-  '#intel-hud .hud-right-edge',
-  '#cockpit-context',
-  '#cesium-credits .cesium-credit-logoContainer',
-  '#cesium-credits .cesium-credit-textContainer',
-  '#gev-credits',
-  '#gev-voice-control',
+  ...SHARED_STACK_OBSTACLES,
   '#pp-toggles',
   '#param-slider-panel',
-  '#world-timeline',
 ].join(', ');
 /**
  * Fixed UI regions that can occupy the right control lane. Runtime rectangle
@@ -49,42 +54,26 @@ const LEFT_STACK_OBSTACLE_SELECTOR = [
  * visible without tying the layout to one screen height.
  */
 const RIGHT_STACK_OBSTACLE_SELECTOR = [
-  '#cockpit-hud .cockpit-topline',
-  '#cockpit-hud .cockpit-topline > div',
-  '#title-bar',
-  '#style-indicator',
-  '#top-center-actions',
-  '#traffic-sync-chip',
-  '#cctv-sync-chip',
-  '#intel-hud .hud-top-left',
-  '#intel-hud .hud-top-right',
-  '#intel-hud .hud-bottom-left',
-  '#intel-hud .hud-bottom-right',
-  '#intel-hud .hud-bottom-bar',
-  '#intel-hud .hud-left-edge',
-  '#intel-hud .hud-right-edge',
-  '#cockpit-context',
+  // The docked view and the radio mini player while they sit in the corner
+  // (in the column under Context they are room the column keeps instead,
+  // data-corner-reserve), and the corner buttons (Power up, the language
+  // picker): the rail stops above them.
+  '.context-corner:not(.context-corner--column)',
+  '#corner-actions',
+  '#gev-stories .gs-entry',
+  ...SHARED_STACK_OBSTACLES,
   '#cockpit-signal-stream',
-  // The "NEW: GEV Stories" card under the Stories button: panels start below
-  // it while it is up, so its buttons never sit over a panel's controls.
-  '#hPop',
-  '#cesium-credits .cesium-credit-logoContainer',
-  '#cesium-credits .cesium-credit-textContainer',
-  '#gev-credits',
   '#command-dock',
-  '#gev-voice-control',
+  // Byrd-IT fixed controls: the nav control, the dock's fold/restore buttons
+  // and the assistant's fold/restore buttons sit over the corner (t_bc751834),
+  // so a rail panel stops below them.
   '#gev-nav-control',
-  // Byrd-IT dock shrink (t_bc751834): the fold and restore buttons are fixed
-  // over the dock's corner, so a rail panel stops below them too.
   '#gev-dock-shrink',
   '#gev-search-restore',
   '#gev-assistant-restore',
   '#gev-assistant-shrink',
-  // The language picker row stands on top of the nav control on wide
-  // left-to-right screens (locale-picker.css): panels stop above it too.
-  '#corner-actions',
-  '#world-timeline',
 ].join(', ');
+
 /** Is a CSS transition (the chrome fading back in) still running? */
 function chromeTransitionRunning() {
   const animations = globalThis.document?.getAnimations?.() ?? [];
@@ -93,29 +82,6 @@ function chromeTransitionRunning() {
       animation.playState === 'running' &&
       typeof animation.transitionProperty === 'string',
   );
-}
-
-/** The body class the welcome sets while BROWSE STORIES loads. */
-const OPENING_STORIES = 'first-run-opening-stories';
-/**
- * True when a mutation can show or hide the Stories card (`#hPop`): the card
- * itself coming or going, or the welcome that hides it (`#first-run-launcher`,
- * and the body class it sets while BROWSE STORIES loads) ending.
- */
-export function movesStoriesCard(record) {
-  if (record.type === 'attributes')
-    return (
-      (record.oldValue || '').split(/\s+/).includes(OPENING_STORIES) !==
-      record.target.classList.contains(OPENING_STORIES)
-    );
-  for (const list of [record.addedNodes, record.removedNodes])
-    for (const node of list)
-      if (
-        ['hPop', 'first-run-launcher'].includes(node.id) ||
-        node.querySelector?.('#hPop, #first-run-launcher')
-      )
-        return true;
-  return false;
 }
 
 export class PanelLayoutController {
@@ -145,9 +111,6 @@ export class PanelLayoutController {
     this._rightStackPreferredPanelId = null;
     this._rightStackReconsiderAutoCollapse = false;
     this._rightStackResizeObserver = null;
-    this._storiesCardObserver = null;
-    this._storiesCardShownHandler = null;
-    this._storiesHost = null;
     this._cockpitLayoutFrame = null;
     this._cockpitLayoutTimer = null;
     this._layoutHeld = false;
@@ -157,20 +120,6 @@ export class PanelLayoutController {
     this._leftPanelStack = document.getElementById('left-panel-stack');
     this._rightPanelStack = document.getElementById('right-context-rail');
     this._ppToggles = document.getElementById('pp-toggles');
-    this._cctvPanel = document.getElementById('cctv-panel');
-    this._weatherPanel = document.getElementById('weather-panel');
-    this._newsPanel = document.getElementById('news-panel');
-    this._recentImageryPanel = document.getElementById('recent-imagery-panel');
-    this._streetLevelPanel = document.getElementById('street-level-panel');
-    this._timeTravelPanel = document.getElementById('time-travel-panel');
-    this._mapLayersPanel = document.getElementById('map-layers-panel');
-    this._ranchMapsPanel = document.getElementById('ranch-maps-panel');
-    this._splatToolsPanel = document.getElementById('splat-tools-panel');
-    this._solunarPanel = document.getElementById('solunar-panel');
-    this._skyViewPanel = document.getElementById('sky-view-panel');
-    this._dronePlanPanel = document.getElementById('drone-plan-panel');
-    this._tripPlannerPanel = document.getElementById('trip-planner-panel');
-    this._boatHistoryPanel = document.getElementById('boat-history-panel');
   }
   /**
    * Holds both rail layouts while clean view hides the rails. Hidden rails
@@ -260,53 +209,15 @@ export class PanelLayoutController {
       this._leftPanelStack.append(this._ppToggles);
     else stack.prepend(this._ppToggles);
     const globalContextPanel = document.getElementById('global-context-panel');
-    for (const panel of [
-      this._cctvPanel,
-      this._weatherPanel,
-      this._newsPanel,
-      this._recentImageryPanel,
-      this._streetLevelPanel,
-      this._timeTravelPanel,
-      this._mapLayersPanel,
-      this._ranchMapsPanel,
-      this._splatToolsPanel,
-      this._solunarPanel,
-      this._skyViewPanel,
-      this._dronePlanPanel,
-      this._tripPlannerPanel,
-      this._boatHistoryPanel,
-    ]) {
-      if (!panel) continue;
-      stack.insertBefore(panel, globalContextPanel);
-    }
     // Context leads the right column: it is the panel for whatever is picked,
-    // and the camera panels follow it.
+    // with list tabs for Weather, News and Recent Imagery. Missions uses Inspect.
     if (globalContextPanel) stack.prepend(globalContextPanel);
     if (typeof ResizeObserver !== 'undefined') {
       this._rightStackResizeObserver = new ResizeObserver(() => {
         this._scheduleRightPanelLayout();
       });
       this._rightStackResizeObserver.observe(stack);
-      for (const panel of [
-        this._ppToggles,
-        this._cctvPanel,
-        this._weatherPanel,
-        this._newsPanel,
-        this._recentImageryPanel,
-        this._streetLevelPanel,
-        this._timeTravelPanel,
-        this._mapLayersPanel,
-        this._ranchMapsPanel,
-        this._splatToolsPanel,
-        this._solunarPanel,
-        this._skyViewPanel,
-        this._dronePlanPanel,
-        this._tripPlannerPanel,
-        this._boatHistoryPanel,
-        globalContextPanel,
-        document.getElementById('space-missions-panel'),
-        document.getElementById('radio-panel'),
-      ]) {
+      for (const panel of [this._ppToggles, globalContextPanel]) {
         if (panel) this._rightStackResizeObserver.observe(panel);
       }
       document
@@ -319,50 +230,27 @@ export class PanelLayoutController {
     if (typeof MutationObserver !== 'undefined') {
       this._rightStackMutationObserver = new MutationObserver((records) => {
         if (records.every(isPanelRailMutation)) return;
-        this._scheduleRightPanelLayout();
+        this._scheduleRightPanelLayout({
+          reconsiderAutoCollapse: records.some(
+            (record) =>
+              record.target === stack &&
+              record.attributeName === 'data-corner-reserve',
+          ),
+        });
       });
       this._rightStackMutationObserver.observe(stack, {
         subtree: true,
         childList: true,
         characterData: true,
         attributes: true,
-        attributeFilter: ['class', 'hidden', 'data-variant'],
+        attributeFilter: [
+          'class',
+          'hidden',
+          'data-variant',
+          'data-corner-reserve',
+          'data-context-moving',
+        ],
       });
-      // The Stories card comes and goes inside the Stories view; only its
-      // arrival or departure moves the rail, not the view's other changes.
-      // It fades in from transparent, which the layout skips, so the end of
-      // that fade (also replayed when the card is shown again after being
-      // hidden) lays the rail out once more.
-      const storiesHost = document.getElementById('gev-stories-host');
-      if (storiesHost) {
-        this._storiesHost = storiesHost;
-        this._storiesCardObserver = new MutationObserver((records) => {
-          if (records.some(movesStoriesCard)) this._scheduleRightPanelLayout();
-        });
-        this._storiesCardObserver.observe(storiesHost, {
-          subtree: true,
-          childList: true,
-        });
-        const welcomeHost = document.querySelector('[data-gev-view="welcome"]');
-        if (welcomeHost)
-          this._storiesCardObserver.observe(welcomeHost, {
-            subtree: true,
-            childList: true,
-          });
-        if (document.body)
-          this._storiesCardObserver.observe(document.body, {
-            attributes: true,
-            attributeFilter: ['class'],
-            attributeOldValue: true,
-          });
-        this._storiesCardShownHandler = (event) => {
-          if (event.target?.id === 'hPop') this._scheduleRightPanelLayout();
-        };
-        storiesHost.addEventListener(
-          'animationend',
-          this._storiesCardShownHandler,
-        );
-      }
       const hud = document.getElementById('intel-hud');
       if (hud) {
         this._rightStackMutationObserver.observe(hud, {
@@ -420,7 +308,6 @@ export class PanelLayoutController {
 
   _syncRightPanelAdaptiveLayout() {
     if (this.destroyed) return;
-    syncRadioPanelPlacement(document);
     layoutRightPanelRail({
       stack: this._rightPanelStack,
       obstacles: document.querySelectorAll(RIGHT_STACK_OBSTACLE_SELECTOR),
@@ -563,6 +450,16 @@ export class PanelLayoutController {
 
   _syncLeftPanelAdaptiveLayout() {
     if (this.destroyed) return;
+    const orbitalReadout = document.getElementById('cockpit-orbital-readout');
+    if (
+      this._leftStackResizeObserver &&
+      this._observedOrbitalReadout !== orbitalReadout
+    ) {
+      if (this._observedOrbitalReadout)
+        this._leftStackResizeObserver.unobserve(this._observedOrbitalReadout);
+      if (orbitalReadout) this._leftStackResizeObserver.observe(orbitalReadout);
+      this._observedOrbitalReadout = orbitalReadout;
+    }
     layoutLeftPanelRail({
       stack: this._leftPanelStack,
       obstacles: document.querySelectorAll(LEFT_STACK_OBSTACLE_SELECTOR),
@@ -596,16 +493,10 @@ export class PanelLayoutController {
       '_leftStackMutationObserver',
       '_rightStackResizeObserver',
       '_rightStackMutationObserver',
-      '_storiesCardObserver',
     ]) {
       this[field]?.disconnect();
       this[field] = null;
     }
-    this._storiesHost?.removeEventListener(
-      'animationend',
-      this._storiesCardShownHandler,
-    );
-    this._storiesHost = this._storiesCardShownHandler = null;
     for (const field of [
       '_leftStackHudTransitionHandler',
       '_rightStackHudTransitionHandler',

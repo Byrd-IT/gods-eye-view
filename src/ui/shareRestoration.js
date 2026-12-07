@@ -1,3 +1,8 @@
+import {
+  applySpotlight,
+  clearSpotlight,
+  getSpotlightState,
+} from '../data/spotlight.js';
 import { LayerStateCoordinator } from '../data/layerStateCoordinator.js';
 import { stampInitialShareGesture } from '../navigationPolicy.js';
 import { canPresentDeferredStatusNotice } from '../loadingFeedback.js';
@@ -18,7 +23,7 @@ function applySharedWorldTime(state) {
 }
 
 /** How long a shared vessel may take to appear in the vessel feed. */
-export const SHARED_VESSEL_WAIT_MS = 120_000;
+const SHARED_VESSEL_WAIT_MS = 120_000;
 const SHARED_VESSEL_POLL_MS = 2_000;
 const DAY_MS = 86_400_000;
 const ENTITY_BY_KIND = new Map(
@@ -285,6 +290,33 @@ export class ShareRestoration {
     );
   }
 
+  // Install the filter before any layer can start drawing. The coordinator
+  // still owns source availability, permission checks and layer activation.
+  _prepareSpotlight(state, { clearMissing = true } = {}) {
+    if (!state?.spotlight) {
+      if (clearMissing && state?.shareView) clearSpotlight();
+      return true;
+    }
+    if (
+      !state.spotlight.layers.every((id) => this._dataManager?.layers.has(id))
+    )
+      return false;
+    this._restoredSpotlightRevision = applySpotlight(state.spotlight).revision;
+    return true;
+  }
+
+  _reportRejectedSpotlight() {
+    this._presentAfterStartupCover(
+      {
+        message: [
+          t("This share link can't be opened"),
+          t('Data source unavailable'),
+        ].join(' · '),
+      },
+      ++this._shareTrackingNoticeGeneration,
+    );
+  }
+
   /**
    * Apply one incoming share: camera, visual, map and panels, then layers and
    * any shared Follow. Only the newest share may finish: a superseded run
@@ -299,11 +331,42 @@ export class ShareRestoration {
     const current = () =>
       !this._disposed && generation === this._shareRestoreGeneration;
     try {
+      let layers;
+      if (state.spotlight) {
+        layers = await layersPromise;
+        if (!current()) return;
+        const available =
+          this._spotlightPrepared &&
+          state.spotlight.layers.every((id) =>
+            layers?.some(
+              (row) =>
+                row.layerId === id &&
+                row.targetEnabled &&
+                row.succeeded &&
+                row.settledEnabled,
+            ),
+          );
+        if (!available) {
+          // Another requested layer may have succeeded. Its filter must remain
+          // in force even though the share as a whole could not be restored.
+          if (
+            this._spotlightPrepared &&
+            this._dataManager &&
+            getSpotlightState().revision === this._restoredSpotlightRevision &&
+            state.spotlight.layers.every(
+              (id) => !this._dataManager.isEnabled(id),
+            )
+          )
+            clearSpotlight();
+          this._reportRejectedSpotlight();
+          throw new Error('Spotlight layer unavailable');
+        }
+      }
       const share = await this.shareLinkManager.applyState(state, {
         applyCamera,
         navigationToken,
       });
-      const layers = await (layersPromise || Promise.resolve([]));
+      layers ??= await (layersPromise || Promise.resolve([]));
       if (!current()) return;
       const tracking =
         share.camera === 'applied'
@@ -354,7 +417,13 @@ export class ShareRestoration {
       this._navigatedShareRestoreActive = false;
       window.dispatchEvent(
         new CustomEvent('gev:share-navigation-restore-settled', {
-          detail: result,
+          detail: {
+            ...result,
+            layerOrigin: state.layerOrigin ?? null,
+            ...(typeof state.dormantShare === 'boolean'
+              ? { dormantShare: state.dormantShare }
+              : {}),
+          },
         }),
       );
     };
@@ -398,12 +467,15 @@ export class ShareRestoration {
       this.navigation._reassertNavigationHandoff(navigationToken, {
         trackingOrigin: 'programmatic',
       });
-    const layersPromise = this._layerStateCoordinator
-      ? this._layerStateCoordinator.applyShareLayerState({
-          shareLayerState: state.layerState || null,
-          shareCreatedAtMs: state.sharedAtMs ?? null,
-        })
-      : null;
+    this._spotlightPrepared = this._prepareSpotlight(state);
+    const layersPromise =
+      this._spotlightPrepared && this._layerStateCoordinator
+        ? this._layerStateCoordinator.applyShareLayerState({
+            shareLayerState: state.layerState || null,
+            shareCreatedAtMs: state.sharedAtMs ?? null,
+            ...(state.layerOrigin ? { origin: state.layerOrigin } : {}),
+          })
+        : null;
     return this._runShareRestore(state, {
       applyCamera,
       navigationToken,
@@ -426,14 +498,27 @@ export class ShareRestoration {
             this._handleShareTrackingRestoreStatus(result),
         },
       );
+      this._spotlightPrepared = this._prepareSpotlight(
+        this._initialShareState,
+        {
+          // A recreated renderer in the same page inherits its active filter.
+          // A fresh document already starts with an empty Spotlight.
+          clearMissing: false,
+        },
+      );
       this._layerStateRestorePromise = this._layerStateCoordinator.start({
-        shareLayerState: this._initialShareState?.layerState || null,
+        shareLayerState: this._spotlightPrepared
+          ? this._initialShareState?.layerState || null
+          : null,
         shareCreatedAtMs: this._initialShareState?.sharedAtMs ?? null,
         // A link restores what it carries; a bare address is a clean start
         // with the default layers. Saved layer choices never come back on
         // their own, so clearing the address always resets the view.
         allowLocalState: false,
         startLayerIds: this._initialShareState ? [] : this._startLayers,
+        ...(this._initialShareState?.layerOrigin
+          ? { origin: this._initialShareState.layerOrigin }
+          : {}),
       });
       if (this._initialShareSelectionSuperseded) {
         this._layerStateCoordinator.cancelPendingShareTracking(
@@ -479,7 +564,7 @@ export class ShareRestoration {
             this._followSharedVessel(vessels, view, layerId)
           )
             return true;
-          if (vessels.selectById(id)) return true;
+          if (vessels.selectById(id, { origin: 'share-restore' })) return true;
         }
         if (Date.now() >= deadline) break;
         await new Promise((resolve) =>
@@ -503,7 +588,7 @@ export class ShareRestoration {
   /** Follow a shared vessel and put the camera at the link's offset. */
   _followSharedVessel(vessels, view, layerId) {
     const { id } = view.entity;
-    if (!vessels.trackById(id)) return false;
+    if (!vessels.trackById(id, { origin: 'share-restore' })) return false;
     const followed = followedOf(this.viewer);
     if (
       String(followed?.key || '').startsWith(`${layerId}:`) &&

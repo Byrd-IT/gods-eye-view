@@ -16,7 +16,7 @@ import {
 import { createNarrationScheduler } from './narration.js';
 import { createVoiceCommands } from './sessionCommands.js';
 import { candidate } from '../layers/recentImagery/testDoubles.mjs';
-import { harness, tick } from './voiceWorkflowHarness.mjs';
+import { harness, tick } from '../testSupport/voiceWorkflowHarness.mjs';
 import { realtimeInstructions } from '../../server/providers/openai/instructions.js';
 import {
   GEV_REALTIME_TOOLS,
@@ -733,64 +733,16 @@ test('budget trimming retains imagery, drone and analyst safety rules in both pr
 });
 
 test('the Realtime prompt stays within its size budget', () => {
-  // The actual request contains both the complete instructions and the JSON
-  // tool definitions. Exercise both configurations, including optional OSM.
-  //
-  // Byrd-IT fork: the control_droneplan tool (55 arguments) no longer fits the
-  // previous 71,500 ceiling. Its descriptions were compacted to concise text
-  // first (every property and feature kept); what remains is schema the model
-  // needs to call the tool. The owner approved prompt sizes above 55,500 only
-  // as far as needed, so the ceiling is the measured size, pinned exactly:
-  // 76,903 chars by default and 77,658 with the optional Overpass tool.
-  // The drone plan bound repair shrank both by 13 (ring maxItems and index
-  // maximum dropped, ring description reworded), so the measured ceilings are
-  // 76,890 by default and 77,645 with Overpass.
-  // The photoSpacingM schema repair (exclusiveMinimum: 0 -> minimum: 0) shrank
-  // both by 9, so the measured ceilings are 76,881 by default and 77,636 with
-  // Overpass.
-  // The live slider's raised-gaze limit changes 79 to 179 (+1 character).
-  // The control_nav tilt descriptions follow the slider (0 to 179, +2), so
-  // the measured ceilings are 76,884 by default and 77,639 with Overpass.
-  //
-  // 2026-11-28 upstream merge: both sizes grew by exactly 355 characters, all
-  // of it upstream's own newer text — no fork bloat, nothing to trim.
-  //   +252 instructions (server/providers/openai/instructions.js:28-29):
-  //        upstream rewrote the ANALYTICAL rule (+142, with worked examples)
-  //        and the WORLD QUERIES rule (+110).
-  //   +103 tool schema: analyst_query's filters description grew +118 for
-  //        upstream's new air-quality fields (units, parameter,
-  //        averagingMinutes, kind, note, pm25..co) and fire-perimeters'
-  //        lastGrowthTime, and set_panel_open shrank -15 (its enum lost
-  //        location-bar and control-panel in the dock rebuild).
-  // There is no verbatim duplicated sentence to cut (0 duplicate sentences in
-  // the 222-sentence instruction text), so the ceiling is raised by exactly the
-  // growth: 76,884 + 355 = 77,239 default, 77,639 + 355 = 77,994 with Overpass.
-  //
-  // 2026-11-28 BOAT HISTORY voice tool (owner request "we want to be able to
-  // use the ai to search for boats by name"): +2,112 characters in both
-  // configurations, exactly the one new tool — +1,944 tool schema
-  // (control_boats: 15 arguments and its description) and +168 instructions
-  // (one routing rule). No other text changed, so the ceilings are raised by
-  // exactly that growth: 77,239 + 2,112 = 79,351 default and
-  // 77,994 + 2,112 = 80,106 with Overpass.
-  // Review r7 of the same tool: +434 in both configurations, all in
-  // control_boats (descriptions for its type, flag, length, limit and speed
-  // arguments, and query capped at 40): 79,351 + 434 = 79,785 default and
-  // 80,106 + 434 = 80,540 with Overpass.
-  // Byrd-IT dock shrink: the fork's set_search_bar tool (one boolean) is the
-  // only further growth (+522 measured before the boat tool): ceilings
-  // re-measured on the combined head.
-  const MAX_REALTIME_PROMPT_CHARS = { default: 80_307, overpass: 81_062 };
+  // Instructions plus tool schemas, in characters, under the same 60,700
+  // ceiling as the deixis prompt lint. Voice geometry adds resolve_area,
+  // find_imagery and the analyst area scopes (osm_query only with an
+  // operator Overpass); show_street_level adds its tool and routing rule;
+  // control_time and filter_flights add their tools and routing rules;
+  // semantic spotlight adds spotlight_entities, clear_spotlight, and
+  // analyst_query.spotlight.
   const size = (overpass) =>
     realtimeInstructions(undefined, { overpass }).length +
     JSON.stringify(realtimeTools({ overpass })).length;
-  for (const overpass of [false, true]) {
-    const actual = size(overpass);
-    const ceiling =
-      MAX_REALTIME_PROMPT_CHARS[overpass ? 'overpass' : 'default'];
-    assert.ok(
-      actual <= ceiling,
-      `${overpass ? 'with Overpass' : 'default'} prompt ${actual} chars exceeds ${ceiling}`,
-    );
-  }
+  assert.ok(size(false) <= 60_700, `default prompt ${size(false)} chars`);
+  assert.ok(size(true) <= 60_700, `with Overpass ${size(true)} chars`);
 });

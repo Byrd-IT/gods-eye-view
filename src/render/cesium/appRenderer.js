@@ -34,8 +34,6 @@ import {
 } from '../../byrdit/historyUi/greyPainter.js';
 import { installFreeLookHeightLimit } from './freeLookLimit.js';
 import { trimStaleSceneCommands } from './sceneCommandRelease.js';
-import { configureCreditKeyboardAccess } from './creditKeyboard.js';
-import { onLocaleChange } from '../../i18n/index.js';
 import { cesiumViewerOf, recordViewer } from './viewers.js';
 import { installRenderFailureNotice } from './renderFailure.js';
 import { cesiumCardPreviews } from './cardPreviews.js';
@@ -105,16 +103,14 @@ export function createCesiumRendererPlugin({
       clock,
     }) {
       signal?.throwIfAborted();
-      // Provider attribution stays visible, including clean-view and recording.
+      // Cesium tracks per-frame and layer credits in an off-DOM display;
+      // the application's single CreditsView (#gev-credits) renders them.
       const creditContainer = document.createElement('div');
-      creditContainer.id = 'cesium-credits';
-      document.body.appendChild(creditContainer);
       let viewer;
       let ports;
       let input;
       let capabilities;
       let releaseFreeLook = () => {};
-      let offLocale = () => {};
       try {
         viewer = createViewer({
           container,
@@ -152,12 +148,7 @@ export function createCesiumRendererPlugin({
             viewer,
             FREE_LOOK_MAX_HEIGHT_METERS,
           );
-        configureCreditKeyboardAccess(document);
-        offLocale = onLocaleChange(() =>
-          configureCreditKeyboardAccess(document),
-        );
       } catch (error) {
-        offLocale();
         releaseFreeLook();
         input?.dispose();
         ports?.dispose();
@@ -196,7 +187,6 @@ export function createCesiumRendererPlugin({
             // Only this renderer's control goes: a renderer made after it
             // (a re-init) keeps the page's control.
             releaseGreyDrawPort(draw);
-            offLocale();
             releaseFreeLook();
             input.dispose();
             ports.dispose();
@@ -220,8 +210,8 @@ export function createCesiumRendererPlugin({
     applicationHooks(renderer) {
       const viewer = cesiumViewerOf(renderer);
       return {
-        // Cesium's credit display (#cesium-credits) shows the credits.
-        ownCreditDisplay: true,
+        // The application's unified CreditsView (#gev-credits) renders credits.
+        ownCreditDisplay: false,
         // Drops the draw commands the scene keeps after it stops drawing
         // them; run after a drawn frame (see sceneCommandRelease.js).
         trimStaleCommands: () => trimStaleSceneCommands(viewer.scene),

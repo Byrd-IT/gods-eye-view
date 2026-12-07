@@ -1,7 +1,10 @@
 import { drawOf, findCamera, findQuery } from '../../render/rendererOf.js';
+import { toLonLatInto } from '../../geo/ellipsoid.js';
 import { distance } from '../../geo/vector.js';
+import { TRAIL_DRAW_ORDER } from '../../data/spriteOrder.js';
 import { gstime } from 'satellite.js';
 import { reckonEarthFixed, sampleOrbit } from './motion.js';
+import { chevronNear } from './orbitChevrons.js';
 import {
   createRenderPace,
   createScreenSpeed,
@@ -9,12 +12,25 @@ import {
 } from '../../renderPace.js';
 import {
   ISS_NORAD,
+  ORBIT_CLOSE_ALPHA_FLOOR,
   ORBIT_REBAKE_MS,
   ORBIT_RECKON_LIMIT_MS,
   ORBIT_SAMPLE_HORIZON_MS,
   POSITION_UPDATE_MS,
   RING_ROTATION_MS,
 } from './policy.js';
+import {
+  SPOTLIGHT_MATCH_RGBA,
+  SPOTLIGHT_MATCH_SCALE_FACTOR,
+  beginSpotlightReconcile,
+  clearSpotlightLayerCount,
+  endSpotlightReconcile,
+  getSpotlightState,
+  isSpotlightHidden,
+  isSpotlightHighlighted,
+  layerMatchesSpotlightTarget,
+  spotlightVisit,
+} from '../../data/spotlight.js';
 
 /**
  * The satellites layer's drawing, through the renderer contract's draw port:
@@ -39,6 +55,17 @@ const POINT_SCALE_BY_DISTANCE = Object.freeze({
 });
 
 /**
+ * Ambient satellite dots dissolve out smoothly across 1,600 km → 800 km as the
+ * camera descends into G3 Regional so they never snap off on retirement.
+ */
+const POINT_FADE_BY_DISTANCE = Object.freeze({
+  near: 800_000,
+  nearValue: 0.0,
+  far: 1_600_000,
+  farValue: 1.0,
+});
+
+/**
  * The tracked satellite's dot: 14 px in the satellite's own colour with a
  * white outline, drawn over everything. Tracking never recolours it.
  */
@@ -57,6 +84,12 @@ const DEFAULT_RING_COLOR = Object.freeze([0, 1, 1, 1]);
  * part behind it (no `depthFail` style).
  */
 const RING_ALPHA = 0.6;
+
+/** Distance (m) within which the tracked satellite's orbit ring rotates every frame. */
+const TRACKED_ORBIT_SMOOTH_M = 2_000_000;
+/** Close-up dim band (m) for non-station tracked orbit rings down to `ORBIT_CLOSE_ALPHA_FLOOR`. */
+const TRACKED_ORBIT_FADE_FAR_M = 35_000;
+const TRACKED_ORBIT_FADE_NEAR_M = 10_000;
 
 /** An RGBA colour with another alpha. */
 const withAlpha = (color, alpha) => [color[0], color[1], color[2], alpha];
@@ -110,6 +143,12 @@ export function createRendering({
   let trackedDrawnThisTick = false;
   /** The frame the tick last ran in: the tracked sample's cache key. */
   let renderedFrame = -1;
+  /**
+   * Frame key last written by `_tickAfterFrame`'s own trailing refresh (not by
+   * a camera consumer). Used so consecutive non-followed free-look ticks do not
+   * mistake the trailing cache fill for a follow-camera read.
+   */
+  let selfSampledFrame = -1;
 
   // The pace: how often the dots are drawn while nothing else draws. A dot
   // in low orbit crosses under half a pixel a second on the whole globe and
@@ -197,9 +236,15 @@ export function createRendering({
     return renderedFrame;
   }
 
+  /** Base solid colour of the tracked dot (restored when hollow sprite ring ends). */
+  let trackedSolidColor = null;
+  /** Whether the tracked dot is currently drawn as a hollow/faded ring around a sprite. */
+  let trackedRingActive = false;
+
   /** Make the sets the dots, the tracked dot and the rings draw in. */
   function _attach(viewer) {
     _attachTo(drawOf(viewer));
+    parts.viewSprites?._attach?.(viewer);
   }
 
   /** Make the layer's sets on `draw`, a draw port. */
@@ -211,7 +256,11 @@ export function createRendering({
       points: draw.points({ id: `${prefix}:points`, show: pointsShown }),
       tracked: draw.points({ id: `${prefix}:tracked` }),
       // Ring clicks fall through to the satellites and the deselect.
-      rings: draw.lines({ id: `${prefix}:rings`, pickable: false }),
+      rings: draw.lines({
+        id: `${prefix}:rings`,
+        pickable: false,
+        drawOrder: TRAIL_DRAW_ORDER,
+      }),
     };
     layerState._sets = sets;
     dirty.clear();
@@ -223,6 +272,9 @@ export function createRendering({
 
   /** Dispose of the sets; the dots and rings go with them. */
   function _detach(viewer) {
+    parts.viewSprites?._detach?.();
+    trackedSolidColor = null;
+    trackedRingActive = false;
     if (!sets) return;
     sets.points.dispose();
     sets.tracked.dispose();
@@ -249,6 +301,7 @@ export function createRendering({
     if (!sets) return;
     pointsShown = show;
     sets.points.show = show;
+    parts.viewSprites?._setShown?.(show);
   }
 
   /** Show or hide every ring. */
@@ -256,7 +309,7 @@ export function createRendering({
     const changed = [];
     for (const path of layerState._orbitPaths.values()) {
       path.item.show = show;
-      changed.push(path.item);
+      changed.push(path.item, ..._chevronLooks(path));
     }
     if (sets && changed.length) sets.rings.upsert(changed);
   }
@@ -265,29 +318,30 @@ export function createRendering({
     const path = layerState._orbitPaths.get(noradId);
     if (!path || path.item.show === show) return;
     path.item.show = show;
-    sets?.rings.upsert([path.item]);
-  }
-
-  /** Whether a ring is shown; false when there is none. */
-  function _orbitPathShown(noradId) {
-    return layerState._orbitPaths.get(noradId)?.item.show === true;
+    sets?.rings.upsert([path.item, ..._chevronLooks(path)]);
   }
 
   /**
-   * Draw a ring at `factor` times the alpha it was built with; 1 restores
-   * it exactly.
+   * Draw a ring at `factor` times the alpha it was built with for `source`
+   * (`'cockpit'` dim or `'station'` close-up fade); both channels compose
+   * multiplicatively so neither overwrites the other.
    * @returns {boolean} True when the ring now carries `factor`.
    */
-  function _setOrbitPathAlpha(noradId, factor) {
+  function _setOrbitPathAlpha(noradId, factor, source = 'cockpit') {
     const path = layerState._orbitPaths.get(noradId);
     if (!path) return false;
-    if (path.alphaFactor === factor) return true;
-    path.alphaFactor = factor;
+    const clamped = Math.max(0, Math.min(1, factor));
+    const key = source === 'station' ? 'stationAlpha' : 'cockpitAlpha';
+    if (path[key] === clamped) return true;
+    path[key] = clamped;
+    const effective = (path.cockpitAlpha ?? 1) * (path.stationAlpha ?? 1);
+    if (path.alphaFactor === effective) return true;
+    path.alphaFactor = effective;
     path.item.style = {
       kind: 'solid',
-      color: withAlpha(path.color, RING_ALPHA * factor),
+      color: withAlpha(path.color, RING_ALPHA * effective),
     };
-    sets?.rings.upsert([path.item]);
+    sets?.rings.upsert([path.item, ..._chevronLooks(path)]);
     return true;
   }
 
@@ -299,9 +353,139 @@ export function createRendering({
     _markDirty(noradId);
   }
 
-  /** Whether a satellite's dot is shown; false when it has none. */
-  function _pointShown(noradId) {
-    return layerState._points.get(noradId)?.show === true;
+  /** Compose a dot's style colour with spotlight highlight, focus, station, and sprite-fade factors. */
+  function _applyPointAlpha(noradId, point) {
+    const highlighted = Boolean(point._spotlightHighlighted);
+    const base = highlighted
+      ? SPOTLIGHT_MATCH_RGBA
+      : (point._baseColor ?? point.color);
+    const baseOutline = point._baseOutline ?? point.outlineColor;
+    const basePx = point._basePixelSize ?? point.pixelSize;
+    if (basePx > 0) {
+      point.pixelSize = highlighted
+        ? basePx * SPOTLIGHT_MATCH_SCALE_FACTOR
+        : basePx;
+    }
+    const focusFactor = point._focusAlpha ?? 1;
+    const stationFactor = point._stationAlphaFactor ?? 1;
+    const spriteFactor = point._spriteAlphaFactor ?? 1;
+    const fadeFactor = stationFactor * spriteFactor;
+    const fillFactor = focusFactor * fadeFactor;
+    if (base)
+      point.color =
+        fillFactor === 1 ? base : withAlpha(base, (base[3] ?? 1) * fillFactor);
+    if (baseOutline)
+      point.outlineColor =
+        fadeFactor === 1
+          ? baseOutline
+          : withAlpha(baseOutline, (baseOutline[3] ?? 1) * fadeFactor);
+    _markDirty(noradId);
+  }
+
+  /**
+   * Modulate one satellite dot's alpha factor during a view-sheet sprite
+   * crossfade (`1` restores its normal style/focus alpha).
+   */
+  function _setPointAlpha(noradId, factor) {
+    const point = layerState._points.get(noradId);
+    if (!point) return;
+    const clamped = factor <= 0 ? 0 : factor >= 1 ? 1 : factor;
+    const prev = point._spriteAlphaFactor ?? 1;
+    if (
+      Math.abs(prev - clamped) < 0.005 &&
+      (clamped === 0 || clamped === 1 ? prev === clamped : true)
+    )
+      return;
+    point._spriteAlphaFactor = clamped;
+    _applyPointAlpha(noradId, point);
+  }
+
+  /** Current view-sheet sprite alpha factor on one dot (`1` when unmodulated). */
+  function _pointSpriteAlpha(noradId) {
+    return layerState._points.get(noradId)?._spriteAlphaFactor ?? 1;
+  }
+
+  /** Current focus-deemphasis factor on one dot (`1` when not dimmed). */
+  function _pointFocusAlpha(noradId) {
+    return layerState._points.get(noradId)?._focusAlpha ?? 1;
+  }
+
+  /** Compose tracked dot fill, outline, and size from independent ring and station-fade factors. */
+  function _applyTrackedDotStyle() {
+    if (!trackedDot) return;
+    const stationAlpha = trackedDot.alphaFactor ?? 1;
+    const ring = trackedDot.ring;
+    const ringFill = ring ? ring.fillAlpha : 1;
+    const ringOutline = ring ? ring.outlineAlpha : 1;
+    const fillFactor = ringFill * stationAlpha;
+    const outlineFactor = ringOutline * stationAlpha;
+    const nextPx = ring ? ring.pixelSize : TRACKED_DOT.pixelSize;
+    const base =
+      trackedDot.baseColor ?? trackedSolidColor ?? trackedDot.item.color;
+    const baseOutline = trackedDot.baseOutline ?? TRACKED_DOT.outlineColor;
+    const nextColorAlpha = (base?.[3] ?? 1) * fillFactor;
+    const nextOutlineAlpha = (baseOutline?.[3] ?? 1) * outlineFactor;
+    if (
+      trackedDot.item.pixelSize === nextPx &&
+      Math.abs((trackedDot.item.color?.[3] ?? 1) - nextColorAlpha) < 0.005 &&
+      Math.abs((trackedDot.item.outlineColor?.[3] ?? 1) - nextOutlineAlpha) <
+        0.005
+    ) {
+      return;
+    }
+    trackedDot.item.pixelSize = nextPx;
+    trackedDot.item.color = base
+      ? fillFactor >= 0.995
+        ? base
+        : withAlpha(base, nextColorAlpha)
+      : [1, 1, 1, fillFactor];
+    trackedDot.item.outlineColor = baseOutline
+      ? outlineFactor >= 0.995
+        ? baseOutline
+        : withAlpha(baseOutline, nextOutlineAlpha)
+      : TRACKED_DOT.outlineColor;
+    trackedDot.item.outlineWidth = TRACKED_DOT.outlineWidth;
+    if (trackedDot.drawn) sets?.tracked.upsert([trackedDot.item]);
+  }
+
+  /**
+   * Crossfade the tracked satellite's dot between a hollow white ring around
+   * its view sprite (`{pixelSize, fillAlpha, outlineAlpha}`) and its normal solid dot (`null`).
+   */
+  function _setTrackedDotRing(ring) {
+    if (!trackedDot) {
+      trackedRingActive = false;
+      return;
+    }
+    if (ring) {
+      const fillAlpha =
+        ring.fillAlpha <= 0
+          ? 0
+          : ring.fillAlpha >= 1
+            ? 1
+            : (ring.fillAlpha ?? 0);
+      const outlineAlpha =
+        ring.outlineAlpha === undefined
+          ? 1
+          : ring.outlineAlpha <= 0
+            ? 0
+            : ring.outlineAlpha >= 1
+              ? 1
+              : ring.outlineAlpha;
+      trackedDot.ring = { pixelSize: ring.pixelSize, fillAlpha, outlineAlpha };
+      trackedRingActive = true;
+    } else {
+      if (!trackedRingActive && !trackedDot.ring) return;
+      trackedRingActive = false;
+      trackedDot.ring = null;
+    }
+    _applyTrackedDotStyle();
+  }
+
+  /** Position and epoch of the tracked dot as drawn this frame, or null. */
+  function _trackedDotState() {
+    if (!trackedDot?.drawn) return null;
+    return { pos: trackedDot.item.pos, atMs: trackedDot.atMs };
   }
 
   /** Show or hide the tracked satellite's dot (the Cockpit rides it). */
@@ -351,11 +535,59 @@ export function createRendering({
     return trackedDot?.item.displayRange ?? null;
   }
 
+  /**
+   * Scale a satellite dot's opacity by `factor` in `[0, 1]` relative to its
+   * base style colour (for smooth dot↔3D station cross-fades); 1 restores it.
+   */
+  function _setPointAlphaFactor(noradId, factor) {
+    const point = layerState._points.get(noradId);
+    if (!point) return false;
+    const clamped = Math.max(0, Math.min(1, factor));
+    const current = point._stationAlphaFactor ?? 1;
+    if (
+      Math.abs(current - clamped) < 1e-3 &&
+      (clamped === 0 || clamped === 1 ? current === clamped : true)
+    )
+      return true;
+    point._stationAlphaFactor = clamped;
+    _applyPointAlpha(noradId, point);
+    return true;
+  }
+
+  /** Scale the tracked satellite dot's opacity by `factor` in `[0, 1]`. */
+  function _setTrackedDotAlphaFactor(factor) {
+    if (!trackedDot) return;
+    const clamped = Math.max(0, Math.min(1, factor));
+    const current = trackedDot.alphaFactor ?? 1;
+    if (
+      Math.abs(current - clamped) < 1e-3 &&
+      (clamped === 0 || clamped === 1 ? current === clamped : true)
+    )
+      return;
+    trackedDot.alphaFactor = clamped;
+    _applyTrackedDotStyle();
+  }
+
+  /** Drawn ECEF position of the tracked dot this frame, or null before first draw. */
+  function _trackedDrawnPosition(ground) {
+    if (!trackedDot?.drawn) return null;
+    if (ground) {
+      const fix = trackedDot.fix;
+      if (!fix) return null;
+      ground.lat = fix.latitude;
+      ground.lon = fix.longitude;
+      ground.altitudeM = fix.altitude;
+      ground.headingDeg = fix.groundTrackDeg;
+    }
+    return trackedDot.item.pos;
+  }
+
   /** Remove every orbit ring. */
   function _clearOrbitPaths() {
-    const ids = [...layerState._orbitPaths.values()].map(
-      (path) => path.item.id,
-    );
+    const ids = [...layerState._orbitPaths.values()].flatMap((path) => [
+      path.item.id,
+      ..._chevronIds(path),
+    ]);
     layerState._orbitPaths.clear();
     if (sets && ids.length) sets.rings.remove(ids);
   }
@@ -391,6 +623,26 @@ export function createRendering({
     }
   }
 
+  const _spotlightGeo = { lat: 0, lon: 0 };
+  let spotlightPositionsDirty = false;
+  function _spotlightRecord(noradId, pos = null) {
+    if (typeof parts.controls?._spotlightRecord === 'function')
+      return parts.controls._spotlightRecord(noradId, pos);
+    const sat = layerState._catalog?.get(noradId) ?? null;
+    if (!sat || !pos || !getSpotlightState()?.spec?.region) return sat;
+    toLonLatInto(pos, _spotlightGeo);
+    return Number.isFinite(_spotlightGeo.lat) &&
+      Number.isFinite(_spotlightGeo.lon)
+      ? {
+          ...sat,
+          lat: _spotlightGeo.lat,
+          lon: _spotlightGeo.lon,
+          latitude: _spotlightGeo.lat,
+          longitude: _spotlightGeo.lon,
+        }
+      : sat;
+  }
+
   /**
    * Draw one satellite's dot.
    * @param {number} noradId
@@ -398,16 +650,34 @@ export function createRendering({
    * @param {object} style A `POINT_STYLES` entry.
    */
   function _addPoint(noradId, position, style, show = true) {
+    const satRecord = _spotlightRecord(noradId, position);
+    const isTracked = noradId === layerState._trackedNorad;
+    const hidden =
+      !isTracked && isSpotlightHidden('satellites', noradId, satRecord);
+    const highlighted =
+      !hidden &&
+      !isTracked &&
+      isSpotlightHighlighted('satellites', noradId, satRecord);
     layerState._points.set(noradId, {
       id: String(noradId),
       pos: { x: position.x, y: position.y, z: position.z },
-      pixelSize: style.pixelSize,
-      color: style.color,
+      pixelSize: highlighted
+        ? style.pixelSize * SPOTLIGHT_MATCH_SCALE_FACTOR
+        : style.pixelSize,
+      color: highlighted ? SPOTLIGHT_MATCH_RGBA : style.color,
       outlineColor: style.outlineColor,
       outlineWidth: style.outlineWidth,
+      _baseColor: style.color,
+      _baseOutline: style.outlineColor,
+      _basePixelSize: style.pixelSize,
+      _spotlightHighlighted: highlighted,
+      _focusAlpha: 1,
+      _stationAlphaFactor: 1,
+      _spriteAlphaFactor: 1,
       scaleByDistance: POINT_SCALE_BY_DISTANCE,
+      fadeByDistance: POINT_FADE_BY_DISTANCE,
       disableDepthTest: 0,
-      show,
+      show: show && !hidden,
       meta: { noradId },
     });
     _markDirty(noradId);
@@ -420,6 +690,7 @@ export function createRendering({
     point.pos.x = position.x;
     point.pos.y = position.y;
     point.pos.z = position.z;
+    spotlightPositionsDirty = true;
     _markDirty(noradId);
     return true;
   }
@@ -443,6 +714,26 @@ export function createRendering({
     return layerState._points.get(noradId)?.pos || null;
   }
 
+  /**
+   * The apparent outer pixel diameter of a satellite's ambient dot at
+   * `distanceM` (`(pixelSize + 2 * outlineWidth) * scale`, matching Cesium's
+   * `PointPrimitiveCollectionVS`), or null when the satellite has no dot.
+   * @param {number} noradId
+   * @param {number} distanceM
+   * @returns {number|null}
+   */
+  function _pointDrawnSizeAt(noradId, distanceM) {
+    const point = layerState._points.get(noradId);
+    if (!point || !(point.pixelSize > 0)) return null;
+    const outerPx = point.pixelSize + 2 * (point.outlineWidth ?? 0);
+    if (typeof nearFarScalarValueAtDistance !== 'function') return outerPx;
+    const scale = nearFarScalarValueAtDistance(
+      point.scaleByDistance ?? POINT_SCALE_BY_DISTANCE,
+      distanceM,
+    );
+    return outerPx * scale;
+  }
+
   /** Hide a dot while the tracked dot draws it. */
   function _hidePoint(noradId) {
     const point = layerState._points.get(noradId);
@@ -455,24 +746,32 @@ export function createRendering({
   function _setPointStyle(noradId, style) {
     const point = layerState._points.get(noradId);
     if (!point) return;
+    point._basePixelSize = style.pixelSize;
     point.pixelSize = style.pixelSize;
-    point.color = style.color;
-    point.outlineColor = style.outlineColor;
+    point._baseColor = style.color;
+    point._baseOutline = style.outlineColor;
     point.outlineWidth = style.outlineWidth;
-    _markDirty(noradId);
+    _applyPointAlpha(noradId, point);
   }
 
   /** Show a dot again in its group's style (WS-D3), or keep it hidden. */
   function _restorePoint(noradId, style, show = true) {
     const point = layerState._points.get(noradId);
     if (!point) return;
-    point.show = show;
+    const satRecord = _spotlightRecord(noradId, point.pos);
+    const hidden = isSpotlightHidden('satellites', noradId, satRecord);
+    point.show = show && !hidden;
+    point._basePixelSize = style.pixelSize;
     point.pixelSize = style.pixelSize;
-    point.color = style.color;
-    point.outlineColor = style.outlineColor;
+    point._baseColor = style.color;
+    point._baseOutline = style.outlineColor;
+    point._spotlightHighlighted =
+      noradId !== layerState._trackedNorad &&
+      isSpotlightHighlighted('satellites', noradId, satRecord);
+    point._spriteAlphaFactor = 1;
     point.outlineWidth = style.outlineWidth;
     point.disableDepthTest = 0;
-    _markDirty(noradId);
+    _applyPointAlpha(noradId, point);
   }
 
   /**
@@ -487,8 +786,14 @@ export function createRendering({
   function _addTrackedEntity({ position, color }) {
     const noradId = layerState._trackedNorad;
     const carrier = { noradId };
+    trackedSolidColor = color;
+    trackedRingActive = false;
     trackedDot = {
       position,
+      baseColor: color,
+      baseOutline: TRACKED_DOT.outlineColor,
+      alphaFactor: 1,
+      atMs: layerState.now(),
       item: {
         id: String(noradId),
         pos: { x: 0, y: 0, z: 0 },
@@ -505,6 +810,8 @@ export function createRendering({
   function _removeTrackedEntity() {
     if (trackedDot?.drawn) sets?.tracked.clear();
     trackedDot = null;
+    trackedSolidColor = null;
+    trackedRingActive = false;
   }
 
   /** Put the tracked dot where the tracker says it is now. */
@@ -516,6 +823,8 @@ export function createRendering({
     pos.x = at.x;
     pos.y = at.y;
     pos.z = at.z;
+    trackedDot.fix = layerState._trackedFrameGeo;
+    trackedDot.atMs = trackedDot.fix?.atMs ?? layerState.now();
     sets.tracked.upsert([trackedDot.item]);
     trackedDot.drawn = true;
   }
@@ -537,13 +846,10 @@ export function createRendering({
     publishFocusTargetAt({ ...target, viewer: layerState._viewer });
   }
 
-  /** A ring's positions rotated from its bake-time frame to `gmst`'s. */
-  function _ringPositions(path, gmst) {
-    const angle = -(gmst - path.gmstAtBake);
+  /** Baked ECEF points turned about the pole by `angle`, packed into `out`. */
+  function _turned(base, angle, out = new Float64Array(base.length * 3)) {
     const c = Math.cos(angle);
     const s = Math.sin(angle);
-    const base = path.base;
-    const out = new Float64Array(base.length * 3);
     for (let i = 0; i < base.length; i++) {
       const p = base[i];
       out[i * 3] = c * p.x - s * p.y;
@@ -553,11 +859,109 @@ export function createRendering({
     return out;
   }
 
+  /** A ring's positions rotated from its bake-time frame to `gmst`'s. */
+  function _ringPositions(path, gmst) {
+    if (
+      !path.ringBuffers ||
+      path.ringBuffers[0].length !== path.base.length * 3
+    ) {
+      const n = path.base.length * 3;
+      path.ringBuffers = [new Float64Array(n), new Float64Array(n)];
+      path.ringBufIdx = 0;
+    }
+    path.ringBufIdx ^= 1;
+    return _turned(
+      path.base,
+      -(gmst - path.gmstAtBake),
+      path.ringBuffers[path.ringBufIdx],
+    );
+  }
+
+  /**
+   * The ring's direction chevrons (orbitChevrons.js), baked with it in its
+   * frame: one 3D line item each, `${ring id}:chevron:${k}`, in the ring's
+   * colour and width. None where the orbits part cannot make them.
+   */
+  function _bakeChevrons(path, sat, bakeDate) {
+    const chevrons =
+      parts.orbits.computeOrbitChevrons?.(sat.satrec, bakeDate) ?? [];
+    const meanMotion = Number(sat.satrec?.no); // radians per minute
+    path.periodSec = meanMotion > 0 ? (2 * Math.PI * 60) / meanMotion : null;
+    path.chevrons = chevrons.map((chevron, k) => {
+      const n = chevron.points.length * 3;
+      return {
+        atMs: chevron.atMs,
+        base: chevron.points,
+        buffers: [new Float64Array(n), new Float64Array(n)],
+        bufIdx: 0,
+        item: {
+          id: `${path.item.id}:chevron:${k}`,
+          positions: null,
+          widthPx: path.item.widthPx,
+          mode: '3d',
+          style: path.item.style,
+          show: path.item.show,
+        },
+      };
+    });
+    path.chevronItems = path.chevrons.map((chevron) => chevron.item);
+  }
+
+  /**
+   * Turn the chevrons to `gmst`, in the ring's style, each hidden while the
+   * satellite is beside it at `nowMs` or the ring is hidden.
+   * @returns {object[]} Their items, to upsert with the ring's.
+   */
+  function _chevronItems(path, gmst, nowMs) {
+    const chevrons = path.chevrons;
+    if (!chevrons?.length) return [];
+    const angle = -(gmst - path.gmstAtBake);
+    for (let i = 0; i < chevrons.length; i++) {
+      const chevron = chevrons[i];
+      chevron.bufIdx ^= 1;
+      chevron.item.positions = _turned(
+        chevron.base,
+        angle,
+        chevron.buffers[chevron.bufIdx],
+      );
+      chevron.item.style = path.item.style;
+      chevron.item.show =
+        path.item.show !== false &&
+        !(
+          Number.isFinite(nowMs) &&
+          path.periodSec > 0 &&
+          chevronNear(chevron.atMs, nowMs, path.periodSec)
+        );
+    }
+    return path.chevronItems;
+  }
+
+  /** The chevrons' items as they are, restyled and reshown from the ring. */
+  function _chevronLooks(path) {
+    if (!path.chevrons?.length) return [];
+    return path.chevrons.map((chevron) => {
+      chevron.item.style = path.item.style;
+      if (path.item.show === false) chevron.item.show = false;
+      else
+        chevron.item.show = !(
+          path.periodSec > 0 &&
+          chevronNear(chevron.atMs, layerState.now(), path.periodSec)
+        );
+      return chevron.item;
+    });
+  }
+
+  /** The ids of a ring's chevrons. */
+  const _chevronIds = (path) =>
+    (path.chevrons ?? []).map((chevron) => chevron.item.id);
+
   /**
    * Show orbital path for a satellite: the ring over one orbit, baked once
    * in ECEF at the current GMST, drawn where it is in front of the globe and
    * hidden by the Earth behind it, and turned with the Earth each
-   * `RING_ROTATION_MS` (`_updateOrbitPathRotations`).
+   * `RING_ROTATION_MS` (`_updateOrbitPathRotations`). Direction chevrons
+   * ride it at uniform steps of orbital time (`_bakeChevrons`), turned,
+   * dimmed, hidden and rebaked with it; the one beside the satellite hides.
    */
 
   function _showOrbitPath(noradId, color) {
@@ -567,7 +971,9 @@ export function createRendering({
     if (!sat || !layerState._viewer) return;
 
     const bakeDate = new Date(layerState.now());
-    const base = parts.orbits.computeOrbitPath(sat.satrec, bakeDate);
+    const base = parts.orbits.computeOrbitPath(sat.satrec, bakeDate, {
+      centered: true,
+    });
     if (base.length < 2) return;
 
     const pathColor = color || DEFAULT_RING_COLOR;
@@ -579,8 +985,10 @@ export function createRendering({
       // GMST value (gstime is pure), so the ring starts unturned.
       gmstAtBake: gstime(bakeDate),
       item: null,
-      // The alpha multiple the ring is drawn at (1: as built); the Cockpit's
-      // orbit dim (cockpitSubject.js) sets it.
+      // Independent alpha channels for Cockpit orbit dim and station close-up
+      // fade so neither overwrites the other; `alphaFactor` holds their product.
+      cockpitAlpha: 1,
+      stationAlpha: 1,
       alphaFactor: 1,
     };
     path.item = {
@@ -593,8 +1001,12 @@ export function createRendering({
       // No `depthFail` style: the part behind the Earth is hidden by it.
       show: true,
     };
+    _bakeChevrons(path, sat, bakeDate);
     layerState._orbitPaths.set(noradId, path);
-    sets?.rings.upsert([path.item]);
+    sets?.rings.upsert([
+      path.item,
+      ..._chevronItems(path, path.gmstAtBake, path.bakeMs),
+    ]);
   }
 
   /**
@@ -621,22 +1033,58 @@ export function createRendering({
    * @param {Date} nowDate Epoch used for current GMST.
    */
 
-  function _updateOrbitPathRotations(nowDate) {
+  /** Rebake cadence (ms) for station/tracked rings at far range (±220 s fine window). */
+  const ORBIT_LOCAL_REBAKE_MS = 170_000;
+  /** Rebake cadence (ms) when rotating per frame up close (±20 s ultra-fine 0.25 s window). */
+  const ORBIT_CLOSE_REBAKE_MS = 10_000;
+
+  function _updateOrbitPathRotations(nowDate, onlyNorads = null) {
     if (layerState._orbitPaths.size === 0) return;
     const gmst = gstime(nowDate);
+    const nowMs = nowDate.getTime();
     const changed = [];
-    for (const [noradId, path] of [...layerState._orbitPaths]) {
-      // The rotation keeps the ring under the dot for minutes; the plane
-      // itself precesses, so a world time moved far from the bake re-bakes.
-      if (Math.abs(nowDate.getTime() - path.bakeMs) > ORBIT_REBAKE_MS) {
-        _hideOrbitPath(noradId);
-        _showOrbitPath(noradId, path.color);
-        continue;
+    // Chevrons a rebake no longer makes.
+    const gone = [];
+    for (const [noradId, path] of layerState._orbitPaths) {
+      if (onlyNorads && !onlyNorads.has(noradId)) continue;
+      if (onlyNorads && path.item.show === false) continue;
+      const isStationOrTracked =
+        noradId === layerState._trackedNorad ||
+        Boolean(parts.stationModels?.some((m) => m.norad === noradId));
+      const limitMs = onlyNorads
+        ? ORBIT_CLOSE_REBAKE_MS
+        : isStationOrTracked
+          ? ORBIT_LOCAL_REBAKE_MS
+          : ORBIT_REBAKE_MS;
+      // Rebake in place so visibility, cockpit dim and station fade survive.
+      if (Math.abs(nowMs - path.bakeMs) > limitMs) {
+        const sat = layerState._catalog.get(noradId);
+        if (sat?.satrec) {
+          const fresh = parts.orbits.computeOrbitPath(sat.satrec, nowDate, {
+            centered: true,
+          });
+          if (fresh.length >= 2) {
+            const was = _chevronIds(path);
+            path.base = fresh;
+            path.bakeMs = nowMs;
+            path.gmstAtBake = gmst;
+            path.lastRotatedMs = nowMs;
+            path.item.positions = _ringPositions(path, gmst);
+            _bakeChevrons(path, sat, nowDate);
+            const kept = new Set(_chevronIds(path));
+            gone.push(...was.filter((id) => !kept.has(id)));
+            changed.push(path.item, ..._chevronItems(path, gmst, nowMs));
+            continue;
+          }
+        }
       }
+      if (path.lastRotatedMs === nowMs) continue;
+      path.lastRotatedMs = nowMs;
       path.item.positions = _ringPositions(path, gmst);
-      changed.push(path.item);
+      changed.push(path.item, ..._chevronItems(path, gmst, nowMs));
     }
-    sets?.rings.upsert(changed);
+    if (gone.length) sets?.rings.remove(gone);
+    if (changed.length) sets?.rings.upsert(changed);
   }
 
   /**
@@ -647,7 +1095,7 @@ export function createRendering({
     const path = layerState._orbitPaths.get(noradId);
     if (!path) return;
     layerState._orbitPaths.delete(noradId);
-    sets?.rings.remove([path.item.id]);
+    sets?.rings.remove([path.item.id, ..._chevronIds(path)]);
   }
 
   /**
@@ -696,6 +1144,9 @@ export function createRendering({
    * @param {number} nowMs World time, epoch ms.
    */
 
+  let lastRegionalSpotlightMs = Number.NEGATIVE_INFINITY;
+  const REGIONAL_SPOTLIGHT_RECONCILE_MS = 500;
+
   function _reckonPoints(nowMs) {
     const gmst = gstime(new Date(nowMs));
     // The pace's reading, at most every PACE_READ_MS: how far the fastest
@@ -718,8 +1169,20 @@ export function createRendering({
       sinceS < 5 &&
       screenSpeed.begin(view, camera?.viewport?.().height, paceEyeMove);
     const lastWallMs = paceWallMs;
+    const hasRegionalSpotlight = Boolean(
+      layerMatchesSpotlightTarget('satellites') &&
+      getSpotlightState()?.spec?.region,
+    );
+    const checkClassVisible =
+      typeof parts.controls?._classVisible === 'function'
+        ? parts.controls._classVisible
+        : null;
     for (const [noradId, point] of layerState._points) {
-      if (!point.show || noradId === layerState._trackedNorad) continue;
+      if (noradId === layerState._trackedNorad) continue;
+      if (!point.show) {
+        if (!hasRegionalSpotlight) continue;
+        if (checkClassVisible && !checkClassVisible(noradId)) continue;
+      }
       const sat = layerState._catalog.get(noradId);
       if (!sat || sat.reckonedAtMs === nowMs) continue;
       let sample = sat.orbitSample;
@@ -731,9 +1194,9 @@ export function createRendering({
       if (!sample || Math.abs(nowMs - sample[0]) > ORBIT_RECKON_LIMIT_MS)
         continue;
       reckonEarthFixed(sample, nowMs, gmst, point.pos);
-      _markDirty(noradId);
+      if (point.show) _markDirty(noradId);
       sat.reckonedAtMs = nowMs;
-      if (!reading) continue;
+      if (!reading || !point.show) continue;
       // Where the dot was at the last reading, kept on its satellite. One
       // not read then (hidden, or just loaded) is not measured: it jumps.
       const from = (sat.paceFrom ??= { x: 0, y: 0, z: 0, atMs: -1 });
@@ -742,6 +1205,14 @@ export function createRendering({
       from.y = point.pos.y;
       from.z = point.pos.z;
       from.atMs = wallMs;
+    }
+    if (
+      hasRegionalSpotlight &&
+      Math.abs(nowMs - lastRegionalSpotlightMs) >=
+        REGIONAL_SPOTLIGHT_RECONCILE_MS
+    ) {
+      lastRegionalSpotlightMs = nowMs;
+      _syncSpotlight();
     }
     if (!reading) return;
     if (eye) {
@@ -777,14 +1248,19 @@ export function createRendering({
 
   /** The tick's part read before the frame's own sample is taken. */
   function _tick() {
-    // The tracked dot draws at the sample the follow camera framed this frame.
-    // With no camera reading it this frame, it is drawn after the frame's own
-    // sample instead, so the tracked satellite is propagated once a frame.
+    // The tracked dot draws at the sample the follow/Cockpit camera framed this
+    // frame. With no camera reading it this frame (free-look or camera flight),
+    // it is drawn after the frame's own sample instead so consecutive free-look
+    // frames never fall a frame behind.
     trackedDrawnThisTick = false;
+    const framedByCamera =
+      layerState._trackedCameraReadFrame === renderedFrame ||
+      selfSampledFrame !== renderedFrame;
     if (
       layerState._trackedNorad !== null &&
       layerState._trackedFrameGeo !== null &&
-      layerState._trackedFrameNumber === renderedFrame
+      layerState._trackedFrameNumber === renderedFrame &&
+      framedByCamera
     ) {
       _drawTrackedDot();
       trackedDrawnThisTick = true;
@@ -795,9 +1271,17 @@ export function createRendering({
   function _tickAfterFrame() {
     const now = focusNowMs(Date.now());
 
-    // The stations as 3D models up close. First, before the tracked sample
-    // below is refreshed: the follow camera and the tracked dot were placed
-    // this frame from the sample still cached, and a model must sit on it too.
+    // When the follow camera did not already sample this frame (e.g. during a
+    // camera flight or free-look while selected), refresh the tracked sample
+    // before posing station models so the 3D station, tracked dot and card all
+    // share the same frame instead of lagging by one orbital frame (~130 m).
+    if (layerState._trackedNorad !== null && !trackedDrawnThisTick) {
+      parts.tracking._getTrackedFramePosition();
+    }
+
+    // The stations as 3D models up close. Placed from the current frame's
+    // tracked sample (either taken by the follow camera above, or refreshed
+    // here) so the model, tracked dot and card share one orbital instant.
     for (const model of parts.stationModels ?? []) model._updateStationModel();
 
     const interval = layerState._trackedNorad ? 200 : POSITION_UPDATE_MS;
@@ -829,36 +1313,101 @@ export function createRendering({
       pacePxPerSec = 0;
     }
 
-    // Keep the tracked satellite's (hidden) dot on the per-frame epoch shared
-    // with label + camera — runs after _propagateAll so the per-frame sample
-    // wins over the 200ms one.
+    // Keep the tracked satellite's (hidden) dot and focus target welded to the
+    // exact drawn epoch shared with the follow camera and tracked dot — prepare
+    // next frame's SGP4 cache first, draw in free-look if not already drawn,
+    // then sync the hidden dot + focus rectangle to `drawnPos` so detection
+    // brackets and cards never pull 1 frame ahead in Follow mode.
     if (layerState._trackedNorad !== null) {
       const pos = parts.tracking._getTrackedFramePosition();
-      if (pos && layerState._points.has(layerState._trackedNorad))
-        _movePoint(layerState._trackedNorad, layerState._trackedFrameCartesian);
+      if (layerState._trackedFrameNumber === renderedFrame)
+        selfSampledFrame = renderedFrame;
       if (!trackedDrawnThisTick) _drawTrackedDot();
+      const drawnPos = trackedDot?.drawn
+        ? trackedDot.item.pos
+        : layerState._trackedFrameCartesian;
+      if (pos && layerState._points.has(layerState._trackedNorad))
+        _movePoint(layerState._trackedNorad, drawnPos);
+      parts.tracking._publishTrackedFocusAt?.(drawnPos);
     }
 
     // While the Cockpit rides the tracked satellite, keep its marks hidden.
     if (layerState._cockpitSubjectNorad !== null)
-      parts.cockpit?._syncCockpitSubjectVisuals();
+      parts.cockpit._syncCockpitSubjectVisuals();
 
     // NASA's live video beside the card while the ISS is selected.
-    parts.stationPanel?._syncStationPanel();
+    parts.stationPanel._syncStationPanel();
 
     _updatePointFocus(now);
 
+    // Shaded multi-angle view-sheet sprites for tracked, station and nearby
+    // satellites (WebGL 2 `viewSheets` capability; dots stay default elsewhere).
+    // Runs after `_updatePointFocus` so sprites read this frame's focus factor.
+    parts.viewSprites?._updateViewSprites?.(now);
+
     // Hidden standalone orbit rings do not need turning while Space Missions
     // draws the selected mission orbit itself.
-    if (
-      layerState._params.showOrbits &&
-      now - layerState._lastRingRotation >= RING_ROTATION_MS
-    ) {
-      // Byrd-IT history time (History menu) wins; otherwise the world clock.
-      _updateOrbitPathRotations(
-        new Date(layerState._historyMs ?? layerState.now()),
-      );
-      layerState._lastRingRotation = now;
+    if (layerState._params.showOrbits) {
+      if (now - layerState._lastRingRotation >= RING_ROTATION_MS) {
+        // Byrd-IT history time (History menu) wins; otherwise the world clock.
+        _updateOrbitPathRotations(
+          new Date(layerState._historyMs ?? layerState.now()),
+        );
+        layerState._lastRingRotation = now;
+      }
+      // Close to a station or any tracked satellite, 1 Hz Earth-rotation steps
+      // (~494 m/s) jump sideways across close views: rotate those single rings
+      // every frame at the exact drawn epoch (also overriding the 1 Hz pass so
+      // even on 1 Hz ticks the ring stays welded to the drawn instant).
+      let smoothRings = null;
+      for (const model of parts.stationModels ?? []) {
+        const ids = model._smoothOrbitNorads?.();
+        if (!ids?.length) continue;
+        smoothRings ??= new Set();
+        for (const id of ids) smoothRings.add(id);
+      }
+      const trackedNorad = layerState._trackedNorad;
+      const trackedManagedByStation =
+        trackedNorad !== null &&
+        Boolean(
+          parts.stationModels?.some(
+            (m) => m.norad === trackedNorad || m._trackedOnStation?.(),
+          ),
+        );
+      if (
+        trackedNorad !== null &&
+        layerState._orbitPaths.has(trackedNorad) &&
+        !trackedManagedByStation
+      ) {
+        const eye = findCamera(layerState._viewer)?.pose()?.position ?? null;
+        const drawnPos = trackedDot?.drawn
+          ? trackedDot.item.pos
+          : _pointPosition(trackedNorad);
+        const distM = eye && drawnPos ? distance(eye, drawnPos) : Infinity;
+        if (distM <= TRACKED_ORBIT_SMOOTH_M) {
+          smoothRings ??= new Set();
+          smoothRings.add(trackedNorad);
+        }
+        const t =
+          distM <= TRACKED_ORBIT_FADE_NEAR_M
+            ? 0
+            : distM >= TRACKED_ORBIT_FADE_FAR_M
+              ? 1
+              : (distM - TRACKED_ORBIT_FADE_NEAR_M) /
+                (TRACKED_ORBIT_FADE_FAR_M - TRACKED_ORBIT_FADE_NEAR_M);
+        const eased = t * t * (3 - 2 * t);
+        const closeAlpha =
+          ORBIT_CLOSE_ALPHA_FLOOR + (1 - ORBIT_CLOSE_ALPHA_FLOOR) * eased;
+        _setOrbitPathAlpha(trackedNorad, closeAlpha, 'station');
+      }
+      if (smoothRings) {
+        const ringDate = new Date(
+          trackedDot?.drawn && Number.isFinite(trackedDot.atMs)
+            ? trackedDot.atMs
+            : (layerState._historyMs ?? layerState.now()),
+        );
+        _updateOrbitPathRotations(ringDate, smoothRings);
+      }
     }
   }
 
@@ -870,11 +1419,70 @@ export function createRendering({
   let focusScreen = new Float32Array(0);
   const focusOrder = [];
   const focusScreenXY = { x: 0, y: 0 };
+  function _syncSpotlight() {
+    if (layerState._enabled === false) {
+      clearSpotlightLayerCount('satellites');
+      return;
+    }
+    const targeted = layerMatchesSpotlightTarget('satellites');
+    if (targeted) beginSpotlightReconcile('satellites');
+    const trackedId = layerState._trackedNorad;
+    const checkClassVisible =
+      typeof parts.controls?._classVisible === 'function'
+        ? parts.controls._classVisible
+        : null;
+    for (const [noradId, point] of layerState._points) {
+      const isTracked = noradId === trackedId;
+      const cockpitHidden = Boolean(
+        layerState._cockpitHiddenPoints?.has(noradId),
+      );
+      const classVisible =
+        isTracked || !checkClassVisible || checkClassVisible(noradId);
+      if (!classVisible) {
+        if (point._spotlightHighlighted) {
+          point._spotlightHighlighted = false;
+          _applyPointAlpha(noradId, point);
+        }
+        if (!cockpitHidden) _setPointShown(noradId, false);
+        continue;
+      }
+      const satRecord = _spotlightRecord(noradId, point.pos);
+      if (targeted) spotlightVisit('satellites', noradId, satRecord);
+      const hidden =
+        !isTracked && isSpotlightHidden('satellites', noradId, satRecord);
+      if (!isTracked && !cockpitHidden) _setPointShown(noradId, !hidden);
+      const highlighted =
+        !hidden &&
+        !isTracked &&
+        isSpotlightHighlighted('satellites', noradId, satRecord);
+      if (Boolean(point._spotlightHighlighted) !== highlighted) {
+        point._spotlightHighlighted = highlighted;
+        _applyPointAlpha(noradId, point);
+      }
+    }
+    if (targeted) endSpotlightReconcile('satellites');
+    else clearSpotlightLayerCount('satellites');
+    spotlightPositionsDirty = false;
+    parts.labels?._syncIssOverlay?.();
+    _flushPoints();
+  }
+
   function _updatePointFocus(nowMs) {
+    if (spotlightPositionsDirty && layerMatchesSpotlightTarget('satellites')) {
+      _syncSpotlight();
+    }
     const target = getFocusTarget();
+    let hasHighlighted = false;
+    for (const point of layerState._points.values()) {
+      if (point?._spotlightHighlighted) {
+        hasHighlighted = true;
+        break;
+      }
+    }
     if (
       !layerState._params.showPoints ||
-      !focusPassIsNeeded(target, layerState._activeFocusCount)
+      (!focusPassIsNeeded(target, layerState._activeFocusCount, 'satellites') &&
+        !hasHighlighted)
     ) {
       paceFading = false;
       return;
@@ -955,7 +1563,17 @@ export function createRendering({
     baseColorFor,
     params,
   }) {
-    if (!focusPassIsNeeded(target, previousActiveCount)) {
+    let anyPreviouslyHighlighted = false;
+    for (const point of points?.values?.() || []) {
+      if (point?._spotlightHighlighted) {
+        anyPreviouslyHighlighted = true;
+        break;
+      }
+    }
+    if (
+      !focusPassIsNeeded(target, previousActiveCount, 'satellites') &&
+      !anyPreviouslyHighlighted
+    ) {
       return { writes: 0, transitioning: false, activeCount: 0, ran: false };
     }
     let writes = 0;
@@ -963,12 +1581,14 @@ export function createRendering({
     let activeCount = 0;
     for (const [noradId, point] of points || []) {
       if (noradId === trackedId || !point?.pos) continue;
+      const satRecord = _spotlightRecord(noradId, point.pos);
       const cameraDistance = cameraDistanceFor(point.pos);
       const distanceScale = nearFarScalarValueAtDistance(
         point.scaleByDistance,
         cameraDistance,
       );
-      const halfExtentPx = (point.pixelSize || 5) * distanceScale * 0.5;
+      const basePx = point._basePixelSize ?? point.pixelSize ?? 5;
+      const halfExtentPx = basePx * distanceScale * 0.5;
       const focus = advanceSpriteFocus(point, {
         // Hidden points still release toward identity, preventing stale dim
         // alpha if a catalog/presentation toggle later makes them visible.
@@ -980,15 +1600,42 @@ export function createRendering({
         params,
         spriteHalfWidthPx: halfExtentPx,
         spriteHalfHeightPx: halfExtentPx,
+        layerId: 'satellites',
+        entityId: String(noradId),
+        record: satRecord,
       });
       transitioning ||= focus.transitioning;
       if (focus.active) activeCount += 1;
       const base = baseColorFor(noradId);
-      const alpha = base[3] * focus.factor;
-      if (focusAlphaNeedsWrite(point.color?.[3], alpha, params)) {
+      point._baseColor = base;
+      point._basePixelSize = basePx;
+      point._focusAlpha = focus.factor;
+      const highlighted = isSpotlightHighlighted(
+        'satellites',
+        noradId,
+        satRecord,
+      );
+      const highlightFlipped =
+        Boolean(point._spotlightHighlighted) !== highlighted;
+      point._spotlightHighlighted = highlighted;
+      const effectiveBase = highlighted ? SPOTLIGHT_MATCH_RGBA : base;
+      const nextPx = highlighted
+        ? basePx * SPOTLIGHT_MATCH_SCALE_FACTOR
+        : basePx;
+      const alpha =
+        effectiveBase[3] *
+        focus.factor *
+        (point._stationAlphaFactor ?? 1) *
+        (point._spriteAlphaFactor ?? 1);
+      if (
+        highlightFlipped ||
+        point.pixelSize !== nextPx ||
+        focusAlphaNeedsWrite(point.color?.[3], alpha, params)
+      ) {
         // Point stays continuously present at the non-zero emphasis floor; its
         // own alpha yields around the tracked target, independent of draw order.
-        point.color = withAlpha(base, alpha);
+        point.pixelSize = nextPx;
+        point.color = withAlpha(effectiveBase, alpha);
         if (points === layerState._points) _markDirty(noradId);
         writes += 1;
       }
@@ -1007,22 +1654,29 @@ export function createRendering({
     _setPointsShown,
     _setOrbitPathsShown,
     _setOrbitPathShown,
-    _orbitPathShown,
     _setOrbitPathAlpha,
     _setPointShown,
+    _setPointAlpha,
+    _pointSpriteAlpha,
+    _pointFocusAlpha,
     _setPointStyle,
-    _pointShown,
     _setTrackedDotShown,
+    _trackedDrawnPosition,
+    _setTrackedDotRing,
+    _trackedDotState,
     _setPointDisplayRange,
     _pointDisplayRange,
     _setTrackedDotDisplayRange,
     _trackedDotDisplayRange,
+    _setPointAlphaFactor,
+    _setTrackedDotAlphaFactor,
     _clearOrbitPaths,
     _addPoint,
     _movePoint,
     _removePoint,
     _clearPoints,
     _pointPosition,
+    _pointDrawnSizeAt,
     _hidePoint,
     _restorePoint,
     _addTrackedEntity,
@@ -1033,13 +1687,12 @@ export function createRendering({
     _showOrbitPath,
     _updateOrbitPathRotations,
     _hideOrbitPath,
-    _propagateAll,
     _reckonPoints,
     _preRenderTick,
     _startPace,
     _stopPace,
-    _paceForTest: () => ({ ...pace.state(), pxPerSec: pacePxPerSec }),
     _updatePointFocus,
+    _syncSpotlight,
     applySatellitePointFocusDeemphasis,
     _flushPoints,
   };
