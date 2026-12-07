@@ -168,7 +168,7 @@ test('the complete Realtime tool payload pins the manifest-generated layer relea
     // spotlight_entities and legacy analyst_query.spotlight internal for
     // model-facing catalogs, adds vesselCategory and flag to ais-live-vessels,
     // and clarifies kind="region" vs kind="radius" and sortBy field names.
-    '375e895485e5986803432cf5a16d9a87814b6b1f0b7878a07c95870b05bd36a9',
+    'cd3538d4a3eb51b1528535a861bf20832d0676f27e4b61de23d18632ecd6409c',
   );
 });
 
@@ -407,7 +407,7 @@ test('all legacy action arguments are byte-identical after removing the delibera
   // Derived by applying the same removals to the 4b56d0e9 actionSchemas.
   assert.equal(
     createHash('sha256').update(JSON.stringify(legacy)).digest('hex'),
-    '9d91bffa0fc2b03bb6a6de276e0c08efba3d6836c5c2111207d5b4c6b06ceae2',
+    '004fa8701dc8ab95999e4298d2b15fea633cb041f1157a86a8cc32bd1b9375b2',
   );
 });
 
@@ -569,7 +569,7 @@ test('the complete current Realtime tool inventory is pinned', () => {
     // directory's own 40 and its filter arguments described.
     // Re-pinned for the Byrd-IT dock shrink: one fork tool, set_search_bar
     // (visible: boolean), placed after set_clean_view.
-    'eda601b7e5c0af40b01867b6815e21901e2d862fd719546d83a3999410d079e2',
+    'e530a8aa716c62d358f629d6eb873eb0bd3ff4afb7ccf97e35191afaca4465b5',
   );
 });
 

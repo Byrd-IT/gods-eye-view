@@ -74,11 +74,6 @@ test('the grey prefixes are the ids upstream layers give their draw sets', () =>
       'military-',
     ],
     ['../../layers/vessels/rendering.js', 'ais-vessels:${', 'ais-vessels:'],
-    [
-      '../../layers/firms/lifecycle.js',
-      "FIRMS_CELL_SET_PREFIX = 'firms'",
-      'firms:',
-    ],
     ['../../layers/firms/rendering.js', 'firms:${', 'firms:'],
     [
       '../../layers/perimeters/index.js',

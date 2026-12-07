@@ -14,4 +14,10 @@ const aisLiveVesselsLayer = createApplicationVessels({
     maxLabels: import.meta.env?.VITE_AIS_LIVE_LABEL_MAX_ROWS,
   },
 });
+export const _setVesselStateForTest =
+  aisLiveVesselsLayer.testing._setVesselStateForTest;
+export const _getVesselStateForTest =
+  aisLiveVesselsLayer.testing._getVesselStateForTest;
+export const _reconcileVesselsForTest =
+  aisLiveVesselsLayer.testing._reconcileVesselsForTest;
 export default aisLiveVesselsLayer;

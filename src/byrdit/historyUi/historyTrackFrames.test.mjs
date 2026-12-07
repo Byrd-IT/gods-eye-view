@@ -236,17 +236,30 @@ test('flights B12e: the TRACKED aircraft asks its recorded track [t-6h, t] on ea
     // the 4 recorded points are spliced in behind the icon; the trail body
     // draws every one at or before the display time (upstream's trail model:
     // the head segment then runs from the newest point to the icon)
+    // Upstream (fixCurve) joins each pair of fixes along its curve, so the
+    // body holds the 4 recorded points plus the curve's points between them:
+    // the recorded latitudes must appear, in order, from the oldest one.
+    const RECORDED_LAT = [29.0, 29.1, 29.6, 29.9];
+    const latOf = (p) =>
+      Cesium.Math.toDegrees(Cesium.Cartographic.fromCartesian(p).latitude);
+    const holdsRecorded = (p) => {
+      let i = 0;
+      for (const point of p)
+        if (
+          i < RECORDED_LAT.length &&
+          Math.abs(latOf(point) - RECORDED_LAT[i]) < 1e-6
+        )
+          i += 1;
+      return i === RECORDED_LAT.length;
+    };
     assert.ok(
       await until(() =>
-        s.trailPositions('gev-trail:fl-head').some((p) => p.length === 4),
+        s.trailPositions('gev-trail:fl-head').some(holdsRecorded),
       ),
       `trail ${JSON.stringify(s.trailPositions('gev-trail:fl-head').map((p) => p.length))}`,
     );
-    const body = s
-      .trailPositions('gev-trail:fl-head')
-      .find((p) => p.length === 4);
-    const first = Cesium.Cartographic.fromCartesian(body[0]);
-    assert.ok(Math.abs(Cesium.Math.toDegrees(first.latitude) - 29.0) < 1e-6);
+    const body = s.trailPositions('gev-trail:fl-head').find(holdsRecorded);
+    assert.ok(Math.abs(latOf(body[0]) - 29.0) < 1e-6);
     assert.equal(s.router.getState().track.id, 'a00001');
     assert.deepEqual(s.router.getState().track.sources, [
       'adsb.lol',

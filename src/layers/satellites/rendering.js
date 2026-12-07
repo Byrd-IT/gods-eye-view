@@ -1644,6 +1644,7 @@ export function createRendering({
   }
   return {
     orbitFrameModelMatrix,
+    _propagateAll,
     _rendererPositions,
     _drawnFrameNumber,
     _attach,

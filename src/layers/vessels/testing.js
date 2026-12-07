@@ -132,10 +132,16 @@ export function createTesting({ vesselState, parts: components, layer }) {
       vesselCount: state.records.byId.size,
     };
   }
+  /** Apply one snapshot through the production vessel renderer. Test-only seam. */
+
+  function _reconcileVesselsForTest(viewer, rows, options) {
+    components.snapshots.reconcileVessels(viewer, rows, options);
+  }
   return {
     vesselState,
     parts: components,
     _setVesselStateForTest,
+    _reconcileVesselsForTest,
     _followClockForTest,
     _setAisRuntimeForTest,
     _getVesselFeedStateForTest,

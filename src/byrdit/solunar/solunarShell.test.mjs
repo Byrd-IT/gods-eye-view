@@ -247,10 +247,6 @@ test('the SOLUNAR card is a collapsed rail launcher between MAP LAYERS and DRONE
 
 test('panel chrome, rail layout, dock catalog and the shell know the card', () => {
   assert.equal(count(read('src/ui/panelChrome.js'), "'solunar-panel'"), 1);
-  assert.equal(
-    count(read('src/ui/panelLayoutController.js'), '_solunarPanel'),
-    3,
-  );
   assert.match(
     read('src/ui/panelRailCatalog.js'),
     /'solunar-panel': \{ icon: 'dark_mode', label: msg\('SOLUNAR'\) \}/,

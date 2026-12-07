@@ -176,6 +176,9 @@ const baseServices = (sprites) => ({
     registerSpriteCollection: (id, c) => sprites.set(id, c),
     unregisterSpriteCollection: (id) => sprites.delete(id),
     restoreSpriteOrder() {},
+    // The transit layer's icon sets stack at their place in the shared
+    // sprite order (data/spriteOrder), owned by this service.
+    spriteDrawOrder: () => 0,
   },
   picking: { registerPickOwner() {}, unregisterPickOwner() {} },
   overlays: {
@@ -882,13 +885,18 @@ for (const [band, altitude, drawnAt] of [
     await app.layer.enable(app.viewer);
     let d = app.drawn();
     assert.equal(d.count, 4, 'live fires');
-    assert.ok(d.cards > 0, 'live cards');
+    // Orbital altitudes (> 3,000 km, the heat bands) suppress ambient fire
+    // cards so the glow dots read without floating text (policy.js).
+    const ambientCards = band === 'detections';
+    if (ambientCards) assert.ok(d.cards > 0, 'live cards');
+    else assert.equal(d.cards, 0, 'no ambient cards at orbital altitude');
 
     app.driver.onHistory({ active: true, timeMs: T1, playing: false });
     await app.layer.update();
     d = app.drawn();
     assert.equal(d.count, RECORDED_FIRES[T1]);
-    assert.ok(d.cards > 0, 'cards of the recorded fires at t');
+    if (ambientCards)
+      assert.ok(d.cards > 0, 'cards of the recorded fires at t');
     assert.ok(d.context > 0, 'context registrations at t');
     for (const [k, v] of Object.entries(drawnAt(RECORDED_FIRES[T1])))
       assert.equal(d[k], v);
@@ -930,7 +938,7 @@ for (const [band, altitude, drawnAt] of [
     app.driver.onHistory({ active: true, timeMs: T2, playing: false });
     await app.layer.update();
     assert.equal(app.drawn().count, RECORDED_FIRES[T2]);
-    assert.ok(app.drawn().cards > 0);
+    if (ambientCards) assert.ok(app.drawn().cards > 0);
     if (band === 'cells')
       assert.equal(app.heat()[0].show, true, 'the heat map returns with fires');
 
@@ -939,7 +947,7 @@ for (const [band, altitude, drawnAt] of [
     for (let i = 0; i < 50 && app.drawn().count !== 4; i++) await flush();
     d = app.drawn();
     assert.equal(d.count, 4);
-    assert.ok(d.cards > 0);
+    if (ambientCards) assert.ok(d.cards > 0);
     assert.ok(
       app.slices().length > 0 &&
         app.slices().every((p) => /feed=firms/.test(p)),

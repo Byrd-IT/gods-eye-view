@@ -10,4 +10,6 @@ const flightsLayer = createApplicationFlights({
   militaryRegistry,
 });
 export const mapAnalystRecord = flightsLayer.mapAnalystRecord;
+export const _setTrackedFlightRefreshStateForTest =
+  flightsLayer.testing._setTrackedFlightRefreshStateForTest;
 export default flightsLayer;

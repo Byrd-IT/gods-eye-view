@@ -395,7 +395,7 @@ export function createMotion({
    *  _scratchRenderTime). */
 
   function _motionNow(result = flightState._scratchMotionNow) {
-    return julianAt(_motionNowMs(), result);
+    return julianFromEpochMs(_motionNowMs(), result);
   }
 
   /**

@@ -208,7 +208,7 @@ export function createControls({ state: layerState, services, parts, source }) {
     );
     if (loading) title = t('Loading the Starlink shell…');
     else if (failed)
-      title = t("Starlink didn't load: {detail}. Click to try again", {
+      title = t('Starlink {detail} — click to retry', {
         detail: layerState._denseError || t('load failed'),
       });
     else if (active)
@@ -220,12 +220,18 @@ export function createControls({ state: layerState, services, parts, source }) {
       label: loading
         ? t('STARLINK ···')
         : failed
-          ? t('STARLINK ⚠')
+          ? t('STARLINK ✕')
           : t('STARLINK'),
       active,
       busy: loading,
       disabled: loading,
-      state: loading ? 'loading' : active ? 'active' : 'idle',
+      state: loading
+        ? 'loading'
+        : failed
+          ? 'error'
+          : active
+            ? 'active'
+            : 'idle',
       title,
       params: { catalog: active ? 'core' : 'dense' },
     };

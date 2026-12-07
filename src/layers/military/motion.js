@@ -304,7 +304,7 @@ export function createMotion({
   /** `_motionNowMs` as a JulianDate. No allocation per call. */
 
   function _motionNow() {
-    return julianAt(_motionNowMs(), flightState._scratchMotionNow);
+    return julianFromEpochMs(_motionNowMs(), flightState._scratchMotionNow);
   }
 
   /**
