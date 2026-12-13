@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { parseTleText, tleLineLaunchYear } from '../../sources/tle.js';
+import { parseOrbitalElements } from '../../sources/orbitalElements.js';
 import {
   SATCAT_KEEP_MS,
   SATCAT_WAIT_MS,
@@ -25,6 +27,21 @@ function gpRow(name, noradId, objectId = '1998-067A') {
 // upstream SATCAT / class tests that were written against a TLE triplet.
 function gpSet(name, noradId, objectId = '1998-067A') {
   return [HEADER, gpRow(name, noradId, objectId)].join('\r\n');
+}
+
+// The ISS set (1 January 2024) with its catalog field swapped per satellite:
+// the TLE fixtures of the upstream tests written for the TLE proxy.
+const ISS_LINE1 =
+  '1 25544U 98067A   24001.50000000  .00016717  00000-0  30370-3 0  9993';
+const ISS_LINE2 =
+  '2 25544  51.6416 247.4627 0006703 130.5360 325.0288 15.50377579432323';
+
+function tleSet(name, field) {
+  return [
+    name,
+    ISS_LINE1.replace('25544', field),
+    ISS_LINE2.replace('25544', field),
+  ].join('\n');
 }
 
 // Orbit tracks hand their path to the renderer; positions pass through here.

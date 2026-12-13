@@ -855,9 +855,15 @@ test('satellites time of propagation: the layer propagates to the WALL clock, so
     assert.equal(r.ok, true, g);
   }
   assert.equal(env.srv.asked.length, 0, 'no gp slice asked');
+  // The classified group is not a CelesTrak group: it comes from the
+  // amateur-observer route, asked live like the others.
   assert.equal(
     env.live.filter((u) => u.includes('/api/celestrak/')).length,
-    groupPaths.length,
+    groupPaths.filter((path) => path !== 'classified').length,
+  );
+  assert.ok(
+    env.live.some((u) => u.includes('classified')),
+    'the classified group is asked live',
   );
   const [chip] = chipOf(env, 'satellites');
   assert.equal(chip.chip, LIVE_CHIP);

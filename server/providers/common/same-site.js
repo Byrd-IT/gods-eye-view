@@ -1,8 +1,12 @@
 import { BlockList, isIP } from 'node:net';
 import { admitSameSiteRequest } from '../../../src/localRequestGate.mjs';
-// Byrd-IT: GEV_TRUSTED_PROXIES (exact IPs; S4 .env lists the NPM proxies) is
-// still honoured beside upstream's GEV_TRUSTED_PROXY_IPS, so the deployed .env
-// keeps working. Unset = upstream behaviour.
+// Byrd-IT: GEV_TRUSTED_PROXIES (exact IPs; the S4 .env lists the NPM proxies)
+// keeps its own transport rule beside upstream's GEV_TRUSTED_PROXY_IPS. Unset =
+// upstream behaviour.
+import {
+  isTrustedProxyPeer as isByrdItTrustedProxyPeer,
+  sameSiteTransport,
+} from '../../byrdit/trustedProxy.js';
 
 /** The address as an integer; IPv6 goes through URL so an embedded IPv4 folds to hex. */
 function addressValue(address, family) {
@@ -59,12 +63,7 @@ export function parseTrustedProxyIps(envValue) {
 let trustedProxies = { source: undefined, list: undefined };
 
 function configuredTrustedProxies() {
-  const source = [
-    process.env.GEV_TRUSTED_PROXY_IPS,
-    process.env.GEV_TRUSTED_PROXIES,
-  ]
-    .filter(Boolean)
-    .join(',');
+  const source = process.env.GEV_TRUSTED_PROXY_IPS || '';
   if (trustedProxies.source !== source)
     trustedProxies = { source, list: parseTrustedProxyIps(source) };
   return trustedProxies.list;
@@ -87,6 +86,13 @@ export function isTrustedProxyPeer(
  * @param {import('node:http').IncomingMessage} req
  */
 export function sameSiteGateInput(req) {
+  if (isByrdItTrustedProxyPeer(req))
+    return {
+      hostHeader: req.headers?.host,
+      origin: req.headers?.origin,
+      secFetchSite: req.headers?.['sec-fetch-site'],
+      ...sameSiteTransport(req),
+    };
   const isTrustedProxy = isTrustedProxyPeer(req.socket?.remoteAddress);
   return {
     hostHeader: req.headers?.host,

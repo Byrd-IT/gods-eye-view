@@ -35,6 +35,7 @@ function harness() {
     _models: new Map(),
     _trackedModel: null,
     _trackedIcao: null,
+    _simulatedIds: new Set(),
     _displayDelay: {
       noteReport: (...args) => delay.notes.push(args),
       settle: (...args) => delay.settles.push(args),

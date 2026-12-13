@@ -183,6 +183,8 @@ export function createBrowserViteConfig({
         '@jtarrio/signals/demod/modes.js',
         '@jtarrio/webrtlsdr/rtlsdr.js',
         'cesium',
+        // Loaded on demand when a workflow run has a buffer.
+        'clipper2-ts',
         'egm96-universal',
         // Reached first through the Recent Imagery COG worker.
         'geotiff',

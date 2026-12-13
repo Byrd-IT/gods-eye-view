@@ -62,8 +62,9 @@ test('control_droneplan stays before the appended view tools without reordering 
   // release appends land after the clean-view and opacity pair, and the
   // fork's set_search_bar sits between clean view and opacity, so the tail
   // is now twelve tools long.
+  // Upstream's run_workflow is appended after them, so the tail is the same
+  // twelve minus control_history plus run_workflow.
   assert.deepEqual(names.slice(-12), [
-    'control_history',
     'control_sky',
     'control_imagery',
     'control_droneplan',
@@ -75,6 +76,7 @@ test('control_droneplan stays before the appended view tools without reordering 
     'control_overlays',
     'control_ghostmaps',
     'control_boats',
+    'run_workflow',
   ]);
   const tool = GEV_REALTIME_TOOLS.find(
     (item) => item.name === 'control_droneplan',

@@ -66,7 +66,14 @@ function separationDeg(az1, el1, az2, el2) {
 // class for them, and the `active` switch already holds every one of these
 // objects as class 'other'. A new layer group fails this test until someone
 // decides which way it goes in the Sky view.
-const LAYER_ONLY_GROUPS = ['resource', 'weather', 'planet', 'sar', 'science'];
+const LAYER_ONLY_GROUPS = [
+  "resource",
+  "weather",
+  "planet",
+  "sar",
+  "science",
+  "classified",
+];
 
 test('core groups and ISS id mirror the satellites layer (policy.js)', () => {
   const layer = CATALOG_GROUPS.map((g) => ({ ...g }));

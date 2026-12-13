@@ -350,12 +350,12 @@ test('consumer build includes only infrastructure code and resolves assets under
   // `./render/cesium/unbound`.
   assert.deepEqual(sources.map((id) => id.split('/').at(-1)).sort(), [
     'analystRecordLimit.js',
+    // The Atlas tier resolvers `atlasTiers` reads (pure, no imports).
+    'atlasMarkers.js',
     // Byrd-IT fork: USGS water reads its camera through the viewer behind
     // the scene object (byrdit/cesiumViewer.js -> render/cesium/viewers.js,
     // neither of which imports Cesium).
     'cesiumViewer.js',
-    // The Atlas tier resolvers `atlasTiers` reads (pure, no imports).
-    'atlasMarkers.js',
     'color.js',
     'contextGeometry.js',
     // Byrd-IT fork: ocean layers ship with the infrastructure package.

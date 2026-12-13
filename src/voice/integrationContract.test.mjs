@@ -733,7 +733,7 @@ test('budget trimming retains imagery, drone and analyst safety rules in both pr
 });
 
 test('the Realtime prompt stays within its size budget', () => {
-  // Instructions plus tool schemas, in characters, under the measured ceiling (86.6K default, 87.4K with Overpass, the fork
+  // Instructions plus tool schemas, in characters, under the measured ceiling (87.5K default, 88.3K with Overpass, run_workflow added 2026-12-12, the fork
   // tools included). Voice geometry adds resolve_area,
   // find_imagery and the analyst area scopes (osm_query only with an
   // operator Overpass); show_street_level adds its tool and routing rule;
@@ -744,6 +744,6 @@ test('the Realtime prompt stays within its size budget', () => {
   const size = (overpass) =>
     realtimeInstructions(undefined, { overpass }).length +
     JSON.stringify(realtimeTools({ overpass })).length;
-  assert.ok(size(false) <= 86_600, `default prompt ${size(false)} chars`);
-  assert.ok(size(true) <= 87_400, `with Overpass ${size(true)} chars`);
+  assert.ok(size(false) <= 87_500, `default prompt ${size(false)} chars`);
+  assert.ok(size(true) <= 88_300, `with Overpass ${size(true)} chars`);
 });

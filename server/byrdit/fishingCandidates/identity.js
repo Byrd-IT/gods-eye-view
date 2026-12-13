@@ -48,7 +48,6 @@ export function fishingCandidatesIdentity(req, env = process.env) {
   if (!who) return { user: null, allowed: false };
   return {
     user: who.user,
-    allowed:
-      ALLOWED_USERS.includes(who.user) || isQaViewer(who.user, env),
+    allowed: ALLOWED_USERS.includes(who.user) || isQaViewer(who.user, env),
   };
 }

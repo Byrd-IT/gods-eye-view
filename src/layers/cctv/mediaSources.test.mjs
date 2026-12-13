@@ -76,6 +76,7 @@ function harness(t, mediaUrl) {
     model: {
       isBrowserOverlayCamera: () => false,
       isVideoFeedCamera: () => true,
+      isNoFeedType: () => false,
       isVideoFeedType: (type) => type === 'hls',
       normalizeFeedType: (type) => type,
       planeOrientationFor: () => ({}),

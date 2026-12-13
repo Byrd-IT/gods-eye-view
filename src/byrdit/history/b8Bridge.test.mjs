@@ -40,7 +40,9 @@ const BODY7 = fx('b8-collector-vessels-7.body');
 const TRACK = fx('b8-collector-vessels-track.body');
 
 /**
- * Upstream (7df581765, vessel typical length) rows carry the hull `length` and
+ * Upstream also adds a countScope key to the live body; the collector does not
+ * send it yet, so the contract leaves it out too (the client treats it as
+ * optional). Upstream (7df581765, vessel typical length) rows carry the hull `length` and
  * `beam` from AIS static dimensions. The Byrd-IT collector (gev-history) does
  * not render them yet, so the byte contract is checked without those two keys
  * until the collector adds them (follow-up); a row without them draws at its
@@ -77,8 +79,8 @@ test('contract: GEV ais-store + ais-live body from the fixture envelopes == coll
   }
   now = ENV.end;
   assert.equal(accepted, ENV.accepted);
-  assert.equal(gevBody(aisStreamRows(50000), ENV.feed), BODY.toString('utf8'));
-  assert.equal(gevBody(aisStreamRows(7), ENV.feed), BODY7.toString('utf8'));
+  assert.equal(gevBody(aisStreamRows(50000).rows, ENV.feed), BODY.toString('utf8'));
+  assert.equal(gevBody(aisStreamRows(7).rows, ENV.feed), BODY7.toString('utf8'));
   // ais-live.js /api/vessels/track body (copied)
   const track = JSON.stringify({
     mmsi: ENV.trackMmsi,

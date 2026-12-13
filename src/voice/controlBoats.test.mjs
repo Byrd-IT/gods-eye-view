@@ -32,9 +32,11 @@ function harness(boats) {
   return runner;
 }
 
-test('the boat history tool is published as the last Realtime tool', () => {
+test('the boat history tool is published right before the appended run_workflow tool', () => {
   const names = GEV_REALTIME_TOOLS.map((tool) => tool.name);
-  assert.equal(names.at(-1), 'control_boats');
+  // Upstream's run_workflow is appended after the fork's tools.
+  assert.equal(names.at(-1), 'run_workflow');
+  assert.equal(names.at(-2), 'control_boats');
   assert.match(realtimeInstructions(), /control_boats/);
 });
 
