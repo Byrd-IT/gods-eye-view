@@ -67,9 +67,11 @@ export function createHover({
       !parts.model.isVideoFeedCamera(record.camera) &&
       // Byrd-IT: no hover card for a location-only camera.
       !parts.model.isNoFeedType(record.camera.feedType);
+    // Byrd-IT: a location-only camera has no hover card in glow mode either.
     const isGlowSingleInfo =
       glowMode &&
       !!record &&
+      !parts.model.isNoFeedType(record.camera.feedType) &&
       cameraId !== layerState._activeCameraId &&
       !layerState._cardIds.has(cameraId);
     const eligible = isClusterSummary || isStillEligible || isGlowSingleInfo;

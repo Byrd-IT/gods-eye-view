@@ -255,7 +255,13 @@ export function createRecentImageryRenderer({
         /* the globe is already gone */
       }
     }
-    for (const layer of record.hatches) layer.remove();
+    for (const layer of record.hatches) {
+      try {
+        layer.remove();
+      } catch {
+        /* the globe is already gone */
+      }
+    }
     return true;
   }
 
