@@ -14,7 +14,15 @@ import {
   storiesOpener,
 } from '../stories/boot.js';
 import { t } from '../i18n/index.js';
-import { imageryInInspect, lastLoadedCounts } from '../ui/contextLists.js';
+import {
+  imageryInInspect,
+  lastLoadedCounts,
+  showImageryInInspect,
+} from '../ui/contextLists.js';
+import { IMAGERY_WORKFLOW, showPassImagery } from '../ui/imageryHere.js';
+import { installRecentImageryWorkflow } from './recentImageryWorkflow.js';
+import { installDirectionsTool } from './directionsTool.js';
+import { useRunsStore } from '../ui/stores/runs.js';
 import { useStoriesStore } from '../ui/stores/stories.js';
 import { SceneDirector } from '../scenes/director.js';
 import { initAnnotations } from '../annotations/index.js';
@@ -27,7 +35,11 @@ import {
 import { initGeoFileImport } from '../ui/geoFileImport.js';
 import { initSavedTrips } from '../byrdit/trips/index.js';
 import { useDisplayStore } from '../ui/stores/display.js';
+import { useAreasStore } from '../ui/stores/areas.js';
+import { installAreaHost } from './areaHost.js';
 import { applicationPinia } from '../ui/vueRuntime.js';
+import { viewBounds as viewBoundsOf } from '../voice/viewBounds.js';
+import { installWorkflows, viewOf } from './workflows.js';
 import { createContextCardOpener } from '../ui/stores/entityCard.js';
 import { initImageryBoxTool } from '../ui/imageryBoxTool.js';
 import { initBoatHistory } from '../byrdit/boatHistory/panel.js';
@@ -93,6 +105,9 @@ const BOAT_SPOT_VIEW_DEG = 0.02;
  * `library.requireCatalog` offers only what the server's library catalog
  * names, and nothing while it does not answer. `library: false` leaves the
  * Data Library out: no catalog is asked, and no Browse button is drawn.
+ * `areaPageSection({ element, area, signal })` draws an application's own
+ * section on each area's page in Context ▸ Areas (see `./areaHost.js`); the
+ * returned `areas.setAttention(on)` puts a dot on the Areas tab.
  */
 export function createApplicationTools({
   scene,
@@ -105,8 +120,10 @@ export function createApplicationTools({
   onSceneDirector,
   sceneDataPacks,
   drawMarkActions = [],
+  areaPageSection = null,
   library = {},
   smartLayers = undefined,
+  workflowCatalog = null,
   signal,
   defer,
 }) {
@@ -265,6 +282,33 @@ export function createApplicationTools({
     if (window.__gevAnnotations === annotations) delete window.__gevAnnotations;
     annotations.destroy();
   });
+  // Analysis workflows, when the app supplies the catalog their tools run
+  // through: Core's own (src/workflows/coreWorkflows.js) and any a host
+  // registers on `workflows.registry`.
+  const workflows = workflowCatalog
+    ? installWorkflows({
+        pinia: applicationPinia(),
+        annotations,
+        catalog: () =>
+          workflowCatalog({ viewBounds: () => viewBoundsOf(viewer) }),
+        run: (name, args) => voiceCommands.runner(name, args, { signal }),
+        currentView: () => viewOf(viewBoundsOf(viewer)),
+        showImagery: async (place, pick, scope, params = {}) => {
+          // A run on the pass's own place, with its buffer, where Recent
+          // Imagery is a workflow.
+          const started = useRunsStore(applicationPinia()).startWith(
+            IMAGERY_WORKFLOW,
+            scope,
+            { ...params, pick },
+          );
+          if (started?.run) return { run: started.run };
+          const shown = await showPassImagery(place, pick, dataManager);
+          if (shown) void showImageryInInspect();
+          return shown;
+        },
+      })
+    : null;
+  if (workflows) defer(() => workflows.destroy());
   const displayStore = useDisplayStore(applicationPinia());
   // The Display panel's controls answer through the store; returns the
   // disconnect.
@@ -272,7 +316,7 @@ export function createApplicationTools({
     const token = displayStore.connect(actions);
     return () => displayStore.detach(token);
   };
-  // UTILITIES ▸ Draw: the same whiteboard, drawn by hand. It claims the pointer
+  // TOOLS ▸ Draw: the same whiteboard, drawn by hand. It claims the pointer
   // while a session is open, so its teardown belongs to the application
   // lifetime rather than to whoever last pressed the button. A row's fly-to
   // goes through the shell's navigation policy, as Import's does.
@@ -287,7 +331,20 @@ export function createApplicationTools({
     markActions: drawMarkActions,
   });
   defer(() => drawTool?.destroy());
-  // UTILITIES ▸ Import: the person's own GeoJSON/KML/KMZ/GPX files, each its
+  // TOOLS ▸ Directions: a switch like Draw; its settings are a card at the
+  // top of Context ▸ Inspect, presented from the layer's snapshot.
+  const directionsTool = installDirectionsTool({
+    dataManager,
+    presentation: data.presentation,
+    publish: (view) => displayStore.publishDirections(view),
+    connect: connectDisplay,
+  });
+  defer(() => directionsTool?.destroy());
+  const areaHost = installAreaHost(useAreasStore(applicationPinia()), {
+    pageSection: areaPageSection,
+  });
+  defer(() => areaHost.destroy());
+  // TOOLS ▸ Import: the person's own GeoJSON/KML/KMZ/GPX files, each its
   // own data source. They live for the page session, so the application
   // lifetime removes them and the drop listeners on the viewer container.
   // Byrd-IT saved trips ride in the same list: the trips saved on the server
@@ -520,11 +577,24 @@ export function createApplicationTools({
           viewer,
           layer: recentImagery,
           tool: imageryBoxTool,
+          // With workflows a run sets the area (recentImageryWorkflow.js).
+          placeControls: !workflows,
           onPresence: (state) => {
             imageryInInspect.value = Boolean(state);
           },
         })),
     );
+    // TOOLS ▸ Imagery: a run in Context ▸ Runs drives the layer, whose switch
+    // row goes (src/app/recentImageryWorkflow.js).
+    if (workflows) {
+      const removeImageryWorkflow = installRecentImageryWorkflow({
+        workflows,
+        dataManager,
+        layer: recentImagery,
+        presentation: data.presentation,
+      });
+      defer(removeImageryWorkflow);
+    }
     // The live gate's handle (scripts/qa-recent-imagery.mjs).
     const recentImageryHandle = { layer: recentImagery, tool: imageryBoxTool };
     window.__gevRecentImagery = recentImageryHandle;
@@ -664,6 +734,7 @@ export function createApplicationTools({
     // automatic basemap switch owns the stack. Its own state answers that;
     // a controller without the automatic switch says nothing.
     mapStack: () => mapStackController ?? null,
+    workflows,
     // A voice or chat selection opens its card in Context, as a click does.
     contextCard: createContextCardOpener(applicationPinia()),
   });
@@ -693,7 +764,9 @@ export function createApplicationTools({
     sceneDirector,
     annotations,
     voiceCommands,
+    workflows,
     smartLayers: smartLayersController,
+    areas: areaHost.api,
     pointer: {
       claim: claimPointer,
       release: releasePointer,

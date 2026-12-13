@@ -23,6 +23,7 @@ import {
   layerSnapshots,
   provenanceTag,
 } from './data/layerSnapshot.js';
+import { hypot3 } from './geo/vector.js';
 
 /** Hard character budget per Top-Left Keyhole HUD line. */
 export const HUD_MAX_LINE_CHARS = 44;
@@ -291,7 +292,7 @@ export function euclideanDistanceM(a, b) {
   const magA = a.x * a.x + a.y * a.y + a.z * a.z;
   const magB = b.x * b.x + b.y * b.y + b.z * b.z;
   if (magA === 0 || magB === 0) return null;
-  return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+  return hypot3(a.x - b.x, a.y - b.y, a.z - b.z);
 }
 
 /**
@@ -326,6 +327,42 @@ export function sanitizeTargetLabel(raw) {
 }
 
 /**
+ * Fit a sanitized target label into `budget` characters without clipping
+ * awkwardly mid-token (e.g. `WORLDVIEW-3 (WV-3)` -> `WORLDVIEW-3`, not
+ * `WORLDVIEW-3 WV` or `WORLDVIEW-3 W`).
+ * @param {string|null|undefined} raw
+ * @param {string} cleanName
+ * @param {number} budget
+ * @returns {string}
+ */
+function fitTargetLabel(raw, cleanName, budget) {
+  const maxChars = Math.max(1, budget);
+  if (cleanName.length <= maxChars) return cleanName;
+  const firstSegment = String(raw || '')
+    .split(/[·\n]/)[0]
+    .trim();
+  const withoutParens = firstSegment.replace(/\s*\([^)]*\)/g, '').trim();
+  const candidate =
+    withoutParens && withoutParens !== firstSegment
+      ? sanitizeTargetLabel(withoutParens)
+      : cleanName;
+  if (candidate.length <= maxChars) return candidate;
+  const wordBoundary = candidate.lastIndexOf(' ', maxChars);
+  if (wordBoundary >= 3) {
+    const trimmed = candidate
+      .slice(0, wordBoundary)
+      .replace(/[\s\-/.:_]+$/, '');
+    if (trimmed.length >= 3) return trimmed;
+  }
+  return (
+    candidate
+      .slice(0, maxChars)
+      .replace(/[\s\-/.:_]+$/, '')
+      .trimEnd() || 'TARGET'
+  );
+}
+
+/**
  * Format Line 2 while actively following/tracking an entity.
  * Guaranteed <= 44 chars: `▲ LOCK <CALLSIGN> · AZM <000°> · RNG <DIST>`.
  * @param {{ targetName?: string|null, headingRad?: number|null, rangeM?: number|null }} params
@@ -345,7 +382,7 @@ export function formatHudLockLine({
     suffix = ` · AZM ${azm} · RNG ${formatSlantRange(rangeM, { compact: true })}`;
     budget = HUD_MAX_LINE_CHARS - prefix.length - suffix.length;
   }
-  const name = cleanName.slice(0, Math.max(1, budget)).trimEnd() || 'TARGET';
+  const name = fitTargetLabel(targetName, cleanName, budget);
   return `${prefix}${name}${suffix}`;
 }
 
@@ -564,7 +601,7 @@ function unitDirection(vec) {
   if (!vec) return null;
   const { x, y, z } = vec;
   if (![x, y, z].every(Number.isFinite)) return null;
-  const len = Math.hypot(x, y, z);
+  const len = hypot3(x, y, z);
   if (!(len > 1e-6)) return null;
   return { x: x / len, y: y / len, z: z / len };
 }

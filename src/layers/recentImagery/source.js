@@ -14,6 +14,7 @@ import {
 import { createCogClient } from './cogClient.js';
 import { presenceByHalf } from './cogTiles.js';
 import { searchS2Days } from './stac.js';
+import { withRetry } from './retryFetch.js';
 
 /**
  * Deadline for one half's response headers, so a day whose other half
@@ -121,7 +122,9 @@ function withHalves(response, { presentBoxes, emptyBoxes }) {
  * created stops at the last release and starts again on the next request.
  * The COG worker fetches Sentinel-2 previews and COG ranges straight from the
  * public `sentinel-cogs` bucket. These reads use the worker's own fetch
- * independently of `fetchImpl` and `stacFetchImpl`. `preconnect(origin)` is
+ * independently of `fetchImpl` and `stacFetchImpl`. The default fetches here
+ * and in the worker ask again when a host says it is busy (retryFetch.js);
+ * injected ones are used as given. `preconnect(origin)` is
  * called with that bucket's origin as a Sentinel-2 search starts, so the
  * connection is open when the first scene is read.
  * getThumbnail also sets presentBoxes and emptyBoxes (see withHalves),
@@ -130,14 +133,14 @@ function withHalves(response, { presentBoxes, emptyBoxes }) {
  * dateline box and no side of a VIIRS one.
  */
 export function createRecentImagerySource({
-  fetchImpl = (...args) => globalThis.fetch(...args),
+  fetchImpl = withRetry((...args) => globalThis.fetch(...args)),
   thumbnailUrl = wvsSnapshotUrl,
   halfDeadlineMs = DEFAULT_HALF_DEADLINE_MS,
   s2DeadlineMs = DEFAULT_S2_DEADLINE_MS,
   setTimeoutImpl = (fn, ms) => globalThis.setTimeout(fn, ms),
   clearTimeoutImpl = (id) => globalThis.clearTimeout(id),
   cog: suppliedCog,
-  stacFetchImpl = (...args) => globalThis.fetch(...args),
+  stacFetchImpl = withRetry((...args) => globalThis.fetch(...args)),
   preconnect = () => {},
 } = {}) {
   const cog = suppliedCog === undefined ? createCogClient() : suppliedCog;
@@ -163,7 +166,8 @@ export function createRecentImagerySource({
      * search is an error entry. s2Cutoff is the day on or before which a cap,
      * failure or timeout may have left days out, or null. onEarly receives the
      * NASA days first when Sentinel-2 is still searching. Pass nasa: false to
-     * skip the NASA catalogs.
+     * skip the NASA catalogs, s2MaxItems to cap the Sentinel-2 read, and
+     * preconnect: false when no file will be read from it.
      */
     async search({
       box,
@@ -173,6 +177,8 @@ export function createRecentImagerySource({
       s2: wantS2 = true,
       nasa: wantNasa = true,
       maxRecords,
+      s2MaxItems,
+      preconnect: wantPreconnect = true,
       onEarly,
     } = {}) {
       const validated = validateBox(box);
@@ -182,7 +188,7 @@ export function createRecentImagerySource({
         tenMetreAllowed(validated.box) &&
         Number.isFinite(new Date(now).getTime());
       const searchNasa = Boolean(wantNasa);
-      if (searchS2)
+      if (searchS2 && wantPreconnect)
         try {
           preconnect(PRODUCTS.S2.stac.assetOrigin);
         } catch {
@@ -196,6 +202,7 @@ export function createRecentImagerySource({
             fetchImpl: stacFetchImpl,
             signal,
             deadlineMs: s2DeadlineMs,
+            maxItems: s2MaxItems,
             setTimeoutImpl,
             clearTimeoutImpl,
           })
@@ -220,11 +227,27 @@ export function createRecentImagerySource({
       return {
         candidates: mergeCandidates([found.candidates, candidates]),
         truncated: found.truncated,
+        truncatedProducts: found.truncatedProducts,
         s2Cutoff: stac.cutoff,
         errors: stac.error
           ? [...found.errors, { product: 'S2', message: stac.error }]
           : found.errors,
       };
+    },
+    /**
+     * Cloud over the box for a 10 m day, from its scenes' classification
+     * files: `{ cloudPct, snowPct, validPx, mask }` (null shares with no
+     * valid point; `mask` is the grid of cloud cells, see cloudMask).
+     */
+    async measureCloud(candidate, box, { signal } = {}) {
+      signal?.throwIfAborted();
+      if (!PRODUCTS[candidate?.product]?.cog)
+        throw new Error('Cloud over the box is measured for 10 m days only');
+      const { result } = await cog.cloud(
+        { box, scenes: candidate.granules },
+        signal,
+      );
+      return result;
     },
     async getThumbnail(candidate, box, { size = 256, signal } = {}) {
       signal?.throwIfAborted();

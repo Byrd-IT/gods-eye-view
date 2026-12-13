@@ -44,6 +44,7 @@ import { emergencyBroadcastPhrase } from '../../data/aircraftEmergency.js';
 import { locateOnTrack } from '../../data/locate.js';
 import { analystRecordLimit } from '../../data/analystRecordLimit.js';
 import { matchesFlightFilter } from './categories.js';
+import { isSimulated } from './recordPolicy.js';
 
 // Public passenger-airline designators, major scheduled carriers from every
 // region. Cargo and charter operators stay out; a mixed carrier's freighter
@@ -188,7 +189,7 @@ export function createQueries({
    * Build a public descriptor for one aircraft using its best current position
    * (dead-reckoned when history exists, billboard position otherwise).
    * @param {string} icao24 - ICAO 24-bit transponder address.
-   * @returns {{icao24: string, callsign: string|null, position: {x: number, y: number, z: number}, latitude: number, longitude: number, altitudeM: number, velocityMps: number|null, track: number|null, verticalRateMps: number|null}|null}
+   * @returns {{icao24: string, callsign: string|null, position: {x: number, y: number, z: number}, latitude: number, longitude: number, altitudeM: number|null, velocityMps: number|null, track: number|null, verticalRateMps: number|null}|null}
    *   Descriptor with a cloned position, or null if the aircraft is unknown.
    */
 
@@ -225,10 +226,9 @@ export function createQueries({
       position: clone(basePos),
       latitude: carto.lat,
       longitude: carto.lon,
-      // The cockpit instrument reports aviation altitude, not the Cesium
-      // ellipsoid height of the camera/ground-clamped render position. The
-      // latter can be slightly negative over terrain near the surface.
-      altitudeM: Number.isFinite(info?.altitude) ? info.altitude : carto.height,
+      // Reported barometric altitude in metres, sticky; null until the contact
+      // reports one or is seen on the ground.
+      altitudeM: Number.isFinite(info?.altitude) ? info.altitude : null,
       renderAltitudeM: Number.isFinite(info?.renderAltitudeM)
         ? info.renderAltitudeM
         : carto.height,
@@ -267,11 +267,11 @@ export function createQueries({
       origin:
         info?.route && parts.tracking._routeIsPlausible(icao24, info.route)
           ? info.route.origin.code
-          : null,
+          : (info?.ownOrigin ?? null),
       destination:
         info?.route && parts.tracking._routeIsPlausible(icao24, info.route)
           ? info.route.destination.code
-          : null,
+          : (info?.ownDestination ?? null),
       route:
         info?.route && parts.tracking._routeIsPlausible(icao24, info.route)
           ? {
@@ -306,9 +306,11 @@ export function createQueries({
    * @param {Object|null|undefined} info - `_flightData` record for this aircraft.
    * @param {{military?: boolean, routeOk?: boolean}} [flags] - Shared-registry
    *   military flag + route-plausibility verdict.
-   * @returns {{id: string, icao24: string, callsign: string|null, lat: number|null,
+   * @returns {{id: string, icao24: string, callsign: string|null,
+   *   registration: string|null, lat: number|null,
    *   lon: number|null, altitudeM: number|null, measuredHeightM: number|null,
-   *   speedMps: number|null, heading: number|null, verticalRateMps: number|null, onGround: boolean,
+   *   renderAltitudeM: number|null, speedMps: number|null, heading: number|null,
+   *   verticalRateMps: number|null, onGround: boolean,
    *   military: boolean, aircraftClass: string|null, transmitter: boolean,
    *   stationType: string|null, originCountry: string|null,
    *   operator: string|null, squawk: string|null, emergency: boolean,
@@ -348,6 +350,8 @@ export function createQueries({
       id: callsign || text(info?.registration) || icao24,
       icao24,
       callsign,
+      // A looked-up registration, else the record's own.
+      registration: text(info?.registration),
       lat: num(info?.rawLat),
       lon: num(info?.rawLon),
       // Barometric/MSL, the aviation field, not the render height. On the
@@ -359,6 +363,9 @@ export function createQueries({
         info?.renderAltitudeInvented === true
           ? null
           : num(info?.renderAltitudeM),
+      // Ellipsoid height the aircraft is drawn at; readers use it when
+      // `altitudeM` is null.
+      renderAltitudeM: num(info?.renderAltitudeM),
       speedMps: num(info?.velocity),
       heading: num(info?.true_track),
       verticalRateMps: num(info?.verticalRate),
@@ -388,11 +395,23 @@ export function createQueries({
       emergencyBroadcast: emergencyBroadcastPhrase(info?.emergency),
       // Its position is in doubt (records.js): the card says so and withholds it.
       ...(info?.positionUnconfirmed === true && { positionUnconfirmed: true }),
+      // Not a real aircraft: its card says the track is simulated.
+      ...(isSimulated(info) && { trackSource: 'simulated' }),
+      // A model of its own the layer draws it with (`contactModels`), for
+      // the card's turning model; absent for one drawn by its type.
+      ...(parts.rendering?._ownModelSpec?.(info) && {
+        ownModel: info.model,
+      }),
       // Latest known general aircraft-message contact, retained if a poll
       // has no time. This is not the receipt time of the current status.
       lastContactAtMs: num(info?.lastContactEpochMs),
-      routeOrigin: routeOk ? text(info?.route?.origin?.code) : null,
-      routeDestination: routeOk ? text(info?.route?.destination?.code) : null,
+      // A looked-up route that fits, else the record's own route ends.
+      routeOrigin: routeOk
+        ? text(info?.route?.origin?.code)
+        : text(info?.ownOrigin),
+      routeDestination: routeOk
+        ? text(info?.route?.destination?.code)
+        : text(info?.ownDestination),
       // The airports themselves, for the context card's route globe.
       routeFrom: routeOk ? routeEnd(info?.route?.origin) : null,
       routeTo: routeOk ? routeEnd(info?.route?.destination) : null,
@@ -408,6 +427,23 @@ export function createQueries({
           : null,
     };
   }
+  /**
+   * How many simulated contacts are drawn, by each one's own record: the
+   * count leaves them out. An id no longer drawn, or whose record is no
+   * longer simulated, is let go.
+   */
+  function _simulatedDrawn() {
+    const ids = flightState._simulatedIds;
+    const icons = flightState._icons;
+    if (!ids?.size || !icons) return 0;
+    const data = flightState.records.data;
+    let drawn = 0;
+    for (const id of ids)
+      if (icons.has(id) && isSimulated(data.get(id))) drawn++;
+      else ids.delete(id);
+    return drawn;
+  }
+
   const methods = {
     mapAnalystRecord,
 
@@ -828,34 +864,49 @@ export function createQueries({
      * letting detection's non-solve frames refresh only active/fading handles
      * instead of scanning thousands of rows.
      */
-    getDetectableObjectById(icao24) {
+    getDetectableObjectById(icao24, pass) {
       const icons = flightState._icons;
       if (!icons || !icons.show || !icao24) return null;
-      const viewer = flightState._viewer;
-      const cam = viewer ? findCamera(viewer) : null;
-      const camPose = cam?.pose?.() ?? null;
-      const camPos = camPose?.position ?? cam?.position ?? null;
-      const vpHeight = viewer
-        ? Number(rendererOf(viewer)?.canvas?.clientHeight) || 0
-        : 0;
-      const holder = (flightState._viewScratch ??= { view: null });
-      holder.view = null;
+      // The camera is read once per detection pass (`pass`, a number the
+      // pass gives every lookup it makes), not once per aircraft: it does not
+      // move within a pass, and each read builds a pose (and a horizon) of
+      // its own.
+      const seen = (flightState._passView ??= {
+        pass: Number.NaN,
+        camPose: null,
+        camPos: null,
+        vpHeight: 0,
+        occluder: null,
+        holder: { view: null },
+      });
+      if (!Number.isInteger(pass) || seen.pass !== pass) {
+        const viewer = flightState._viewer;
+        const cam = viewer ? findCamera(viewer) : null;
+        seen.camPose = cam?.pose?.() ?? null;
+        seen.camPos = seen.camPose?.position ?? cam?.position ?? null;
+        seen.vpHeight = viewer
+          ? Number(rendererOf(viewer)?.canvas?.clientHeight) || 0
+          : 0;
+        seen.occluder = parts.icons._occluder();
+        seen.holder.view = null;
+        seen.pass = Number.isInteger(pass) ? pass : Number.NaN;
+      }
       return this._buildDetectableFlight(
         icao24,
         icons,
-        parts.icons._occluder(),
+        seen.occluder,
         parts.icons._displayMs(),
-        camPos,
-        camPose,
-        vpHeight,
-        holder,
+        seen.camPos,
+        seen.camPose,
+        seen.vpHeight,
+        seen.holder,
       );
     },
 
     /** Return the currently tracked aircraft's detectable object if visible. */
-    getTrackedDetectableObject() {
+    getTrackedDetectableObject(pass) {
       const tracked = flightState._trackedIcao;
-      return tracked ? this.getDetectableObjectById(tracked) : null;
+      return tracked ? this.getDetectableObjectById(tracked, pass) : null;
     },
 
     getDetectableObjects(options = {}) {
@@ -910,10 +961,12 @@ export function createQueries({
      * Match priority: exact icao24 hex, exact callsign, callsign prefix,
      * then callsign substring (all case-insensitive, trimmed).
      * @param {string} query - ICAO24 hex or full/partial callsign.
-     * @returns {{icao24: string, callsign: string|null, position: {x: number, y: number, z: number}, latitude: number, longitude: number, altitudeM: number, velocityMps: number|null, track: number|null}|null}
+     * @param {{includeSimulated?: boolean}} [options] `includeSimulated`:
+     *   match simulated contacts too (`isSimulated`), left out by default.
+     * @returns {{icao24: string, callsign: string|null, position: {x: number, y: number, z: number}, latitude: number, longitude: number, altitudeM: number|null, velocityMps: number|null, track: number|null}|null}
      *   Best match with a cloned, dead-reckoned position, or null if none.
      */
-    findByQuery(query) {
+    findByQuery(query, { includeSimulated = false } = {}) {
       if (!flightState.records.data || flightState.records.data.size === 0)
         return null;
       const q = String(query || '')
@@ -932,6 +985,7 @@ export function createQueries({
       // feed order alone.
       let best = null;
       for (const [icao24, info] of flightState.records.data) {
+        if (!includeSimulated && isSimulated(info)) continue;
         const candidate = {
           tier: rankContactMatch({
             query: q,
@@ -957,13 +1011,19 @@ export function createQueries({
      * @param {object} [options] Query membership options.
      * @param {boolean} [options.includeHidden=false] Include loaded horizon-hidden aircraft.
      * @param {boolean} [options.passengerOnly=false] Only eligible public passenger-airline flights.
+     * @param {boolean} [options.includeSimulated=false] Include simulated
+     *   contacts (`isSimulated`).
      * @returns {Array<{id: string, icao24: string, callsign: string|null, position: {x: number, y: number, z: number}, distance: number, aircraftClass: string|null, altitudeM: number|null, velocityMps: number|null, track: number|null}>}
      */
     getNearby(
       center,
       range,
       maxCount = 50,
-      { includeHidden = false, passengerOnly = false } = {},
+      {
+        includeHidden = false,
+        passengerOnly = false,
+        includeSimulated = false,
+      } = {},
     ) {
       const icons = flightState._icons;
       if (!center || !icons || !icons.show) return [];
@@ -983,6 +1043,7 @@ export function createQueries({
 
       for (const icao24 of icons.ids()) {
         const info = flightState.records.data.get(icao24);
+        if (!includeSimulated && isSimulated(info)) continue;
         if (
           passengerOnly &&
           (!matchesFlightFilter(info, PASSENGER_AIRLINE_FILTER) ||
@@ -1050,6 +1111,8 @@ export function createQueries({
      * Cheap snapshot for voice-tool framing — drawn icon positions, no
      * extra dead reckoning.
      * @param {number} [maxCount=500] - Maximum number of entries to return.
+     * @param {{includeSimulated?: boolean}} [options] `includeSimulated`:
+     *   include simulated contacts (`isSimulated`), left out by default.
      * @returns {Array<{id: string, label: string, position: {x: number, y: number, z: number}, latitude: number, longitude: number, altitudeM: number}>}
      */
     /**
@@ -1074,7 +1137,7 @@ export function createQueries({
       return icons.has(id) || icons.has(id.toLowerCase());
     },
 
-    getAllPositions(maxCount = 500) {
+    getAllPositions(maxCount = 500, { includeSimulated = false } = {}) {
       const icons = flightState._icons;
       if (!icons || icons.count === 0) return [];
       const limit = analystRecordLimit(maxCount, { fallback: 500, min: 1 });
@@ -1082,10 +1145,11 @@ export function createQueries({
 
       const result = [];
       for (const icao24 of icons.ids()) {
+        const info = flightState.records.data.get(icao24);
+        if (!includeSimulated && isSimulated(info)) continue;
         const pos = icons.position(icao24, t, vec());
         const carto = toLonLatH(pos);
         if (!carto) continue;
-        const info = flightState.records.data.get(icao24);
         result.push({
           id: icao24, // identity (trackById resolves this)
           label: _contactLabel(icao24, info),
@@ -1100,11 +1164,11 @@ export function createQueries({
           origin:
             info?.route && parts.tracking._routeIsPlausible(icao24, info.route)
               ? info.route.origin.code
-              : null,
+              : (info?.ownOrigin ?? null),
           destination:
             info?.route && parts.tracking._routeIsPlausible(icao24, info.route)
               ? info.route.destination.code
-              : null,
+              : (info?.ownDestination ?? null),
         });
         if (result.length >= limit) break;
       }
@@ -1118,14 +1182,19 @@ export function createQueries({
      * enrichment fetches (cached adsbdb values only). Returns [] while the
      * layer is disabled or empty.
      * @param {number} [maxCount=2000] - Maximum records to return (truncation).
+     * @param {{includeSimulated?: boolean}} [options] `includeSimulated`:
+     *   include simulated contacts (`isSimulated`), left out by default so
+     *   no count or answer includes them; a card looking up its own record
+     *   asks with it.
      * @returns {Array<Object>} See mapAnalystRecord for the record shape.
      */
-    getAnalystRecords(maxCount = 2000) {
+    getAnalystRecords(maxCount = 2000, { includeSimulated = false } = {}) {
       if (!flightState._icons?.show || flightState.records.data.size === 0)
         return [];
       const limit = analystRecordLimit(maxCount, { fallback: 2000, min: 1 });
       const result = [];
       for (const [icao24, info] of flightState.records.data) {
+        if (!includeSimulated && isSimulated(info)) continue;
         const routeOk =
           !!info?.route && parts.tracking._routeIsPlausible(icao24, info.route);
         result.push(
@@ -1222,6 +1291,17 @@ export function createQueries({
      */
     getAircraftPhotoStatus(icao24) {
       return parts.enrichment._aircraftPhotoStatus(icao24);
+    },
+
+    /**
+     * The spec of a model a contact brings of its own, by its key
+     * (`contactModelSpecs`), as the globe draws it: its GLB bytes (`gltf`),
+     * clip (`animation`) and length; null for a key the layer was not given.
+     * @param {string} key
+     * @returns {?object}
+     */
+    getContactModelSpec(key) {
+      return parts.rendering._ownModelSpec({ model: key });
     },
 
     /**
@@ -1371,13 +1451,22 @@ export function createQueries({
       return true;
     },
 
+    /**
+     * Release follow-camera ownership without clearing the selected aircraft,
+     * its trail, or its Context subject.
+     * @returns {boolean} Whether an aircraft remains selected.
+     */
+    releaseCameraOwnership() {
+      return parts.tracking._releaseCameraOwnership();
+    },
+
     cancelPendingTrackingRestore() {
       parts.tracking._cancelPendingTrackingRestore();
     },
 
     /**
      * Describe the currently tracked aircraft at its dead-reckoned position.
-     * @returns {{icao24: string, callsign: string|null, latitude: number, longitude: number, altitudeM: number, velocityMps: number|null, track: number|null, verticalRateMps: number|null, photo: {src: string, width: number|null, height: number|null, photographer: string, link: string}|null}|null}
+     * @returns {{icao24: string, callsign: string|null, latitude: number, longitude: number, altitudeM: number|null, velocityMps: number|null, track: number|null, verticalRateMps: number|null, photo: {src: string, width: number|null, height: number|null, photographer: string, link: string}|null}|null}
      *   Tracked aircraft info, or null when nothing is tracked. `photo` is the
      *   airframe's credited Planespotters photo, or null.
      */
@@ -1387,6 +1476,60 @@ export function createQueries({
       if (!described) return null;
       const { position, ...rest } = described;
       return rest;
+    },
+
+    /**
+     * The tracked aircraft's Earth-fixed drawn position this frame: the
+     * per-frame display cache shared by the tracked billboard, 3D model and
+     * follow camera, never a separate dead-reckoning pass.
+     * @param {{x: number, y: number, z: number}} [result] Receives the position.
+     * @param {{drawnFor?: string, onGround?: boolean, ground?: object}} [drawn]
+     *   Optional identity check (`drawnFor` must match the tracked ICAO24).
+     *   Sets `drawn.onGround`; if `drawn.ground` is provided, populates `lat`,
+     *   `lon`, `altitudeM`, `renderAltitudeM` and `onGround`.
+     * @returns {{x: number, y: number, z: number}|null} Drawn ECEF position,
+     *   or null when nothing is tracked or `drawnFor` does not match.
+     */
+    getTrackedDrawnPosition(result, drawn) {
+      const icao24 = flightState._trackedIcao;
+      if (!icao24) return null;
+      if (drawn?.drawnFor !== undefined) {
+        const expected = String(drawn.drawnFor).trim().toLowerCase();
+        if (!expected || expected !== icao24.toLowerCase()) return null;
+      }
+      // Establish or reuse this frame's single cached display position
+      // (idempotent within one rendered frame via renderedFrames).
+      const display =
+        parts.motion._trackedDisplayPosition(icao24) ||
+        parts.icons._iconPosition(icao24, flightState._scratchTrackedDrawn);
+      const pos =
+        (parts.rendering._modelOwnsVisual(icao24)
+          ? parts.motion._trackedVisualCached()
+          : null) || display;
+      if (!pos) return null;
+      const out = result ?? {};
+      out.x = pos.x;
+      out.y = pos.y;
+      out.z = pos.z;
+      const info = flightState.records.data.get(icao24);
+      const onGround = info?.onGround === true;
+      if (drawn) {
+        drawn.onGround = onGround;
+        if (drawn.ground) {
+          const carto = toLonLatH(pos);
+          if (!carto) return null;
+          drawn.ground.lat = carto.lat;
+          drawn.ground.lon = carto.lon;
+          drawn.ground.altitudeM = Number.isFinite(carto.height)
+            ? carto.height
+            : Number.isFinite(info?.altitude)
+              ? info.altitude
+              : null;
+          drawn.ground.renderAltitudeM = carto.height;
+          drawn.ground.onGround = onGround;
+        }
+      }
+      return out;
     },
 
     /**
@@ -1458,7 +1601,8 @@ export function createQueries({
       : {}),
 
     /**
-     * Return layer health/status for the HUD stats chip.
+     * Return layer health/status for the HUD stats chip. The count leaves
+     * out simulated contacts (`isSimulated`).
      * @returns {{count: number, lastUpdate: number|null, stale: boolean, error: string|null, status: number|null, retryInSec: number}}
      */
     getStats() {
@@ -1469,7 +1613,7 @@ export function createQueries({
           )
         : 0;
       return {
-        count: flightState.feed._count,
+        count: Math.max(0, flightState.feed._count - _simulatedDrawn()),
         lastUpdate: flightState.feed._lastUpdate,
         stale: flightState.feed._backoff,
         error: flightState.feed._lastError,
@@ -1477,6 +1621,9 @@ export function createQueries({
         retryInSec,
         source: flightState.feed._lastSource,
         coverage: flightState.feed._lastCoverage,
+        loadedCountArea: flightState.feed._loadedCountArea,
+        // The world's count when the snapshot covers it, before filters.
+        worldwideCount: flightState.feed._worldwideCount ?? null,
         // Following the world clock, the snapshot's age is told from its time.
         ...(followsClock(flightState) && { atMs: flightState.now() }),
       };

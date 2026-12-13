@@ -4,6 +4,7 @@ export {
   parseSatcatRcs,
   RCS_TTL_MS,
 } from './space/celestrak.js';
+export { amateurSatellitesProxy } from './space/amateurSatellites.js';
 export {
   rocketLaunchesProxy,
   LL2_CACHE_TTL_MS,

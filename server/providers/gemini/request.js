@@ -1,7 +1,6 @@
 import { readRequestBody } from '../common/request.js';
+import { sameSiteGateInput } from '../common/same-site.js';
 import { admitSameSiteRequest } from '../../../src/localRequestGate.mjs';
-// Byrd-IT: opt-in trusted reverse proxy (GEV_TRUSTED_PROXIES); unset = upstream.
-import { sameSiteTransport } from '../../byrdit/trustedProxy.js';
 import {
   isAllowedHost,
   resolveAllowedHosts,
@@ -23,17 +22,9 @@ export function isGeminiRequestOriginAllowed(
     /[\s/?#@\\]/.test(host)
   )
     return false;
-  if (
-    !admitSameSiteRequest({
-      hostHeader: host,
-      origin,
-      secFetchSite: req.headers?.['sec-fetch-site'],
-      ...sameSiteTransport(req),
-    }).ok
-  )
-    return false;
-  // The shared gate compares a present Origin exactly with this authority;
-  // this route also requires the Origin and an allowed Host.
+  if (!admitSameSiteRequest(sameSiteGateInput(req)).ok) return false;
+  // The shared gate checks a present Origin; this route also requires Origin
+  // and an allowed Host.
   const boundHost = String(configuredHost || '')
     .trim()
     .toLowerCase();

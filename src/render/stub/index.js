@@ -41,6 +41,10 @@ import {
   toEcef,
   vec,
 } from './math.js';
+import { hypot2 } from '../../geo/vector.js';
+
+/** View sheets one icon set draws from (the contract's `IconItem.image`). */
+const MAX_SET_SHEETS = 2;
 
 const FRAME_MS = 1000 / 60;
 
@@ -269,6 +273,8 @@ export function createStubRenderer(options = {}) {
     drawnPosition: (ref, aheadMs) => drawnPosition(ref, aheadMs),
     thresholds: capabilities.has('cameraChangeThreshold'),
     framing: capabilities.has('keepEarthFramed'),
+    northLock: capabilities.has('northLock'),
+    zoomAnchor: capabilities.has('zoomAnchor'),
   });
   camera.setViewRectangle(viewRectangle);
   if (capabilities.has('followFrame'))
@@ -497,9 +503,26 @@ export function createStubRenderer(options = {}) {
         else deliver(record.readyListeners, id);
       }
     };
+    // An icon set's view sheets, the first two its views name; a write
+    // naming a third is refused whole, as a renderer refuses it.
+    const takeSheets = (items) => {
+      if (kind !== 'icons') return;
+      let sheets = record.sheets ?? [];
+      for (const item of items) {
+        if (!isViewRef(item.image) || sheets.includes(item.image.views))
+          continue;
+        if (sheets.length >= MAX_SET_SHEETS)
+          throw new TypeError(
+            `Icon set ${spec.id} draws views from more than ${MAX_SET_SHEETS} sheets`,
+          );
+        sheets = [...sheets, item.image.views];
+      }
+      record.sheets = sheets;
+    };
     const handle = {
       id: spec.id,
       set(items) {
+        takeSheets(items);
         const loading = loads(items);
         record.items.clear();
         for (const item of items)
@@ -507,11 +530,12 @@ export function createStubRenderer(options = {}) {
         requestRender('draw');
         ready(loading);
       },
-      upsert(items) {
+      upsert(items, options) {
+        takeSheets(items);
         const loading = loads(items);
         for (const item of items)
           record.items.set(String(item.id), { ...item });
-        requestRender('draw');
+        if (options?.requestRender !== false) requestRender('draw');
         ready(loading);
       },
       remove(ids) {
@@ -839,7 +863,7 @@ export function createStubRenderer(options = {}) {
     return camera.eye();
   }
 
-  function project(position) {
+  function project(position, out = undefined) {
     const e = eye();
     const v = sub(position, e.position);
     const depth = dot(v, e.direction);
@@ -849,10 +873,10 @@ export function createStubRenderer(options = {}) {
     const tanTheta = e.aspectRatio * tanPhi;
     const x = dot(v, right) / (depth * tanTheta);
     const y = dot(v, e.up) / (depth * tanPhi);
-    return {
-      x: ((x + 1) / 2) * viewport.width,
-      y: ((1 - y) / 2) * viewport.height,
-    };
+    const at = out !== null && typeof out === 'object' ? out : {};
+    at.x = ((x + 1) / 2) * viewport.width;
+    at.y = ((1 - y) / 2) * viewport.height;
+    return at;
   }
 
   function pickRay(x, y) {
@@ -1183,7 +1207,7 @@ export function createStubRenderer(options = {}) {
         span > 0
           ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / span))
           : 0;
-      if (Math.hypot(a.x + dx * t - x, a.y + dy * t - y) <= slack) return true;
+      if (hypot2(a.x + dx * t - x, a.y + dy * t - y) <= slack) return true;
     }
     return inside;
   }
@@ -1524,7 +1548,7 @@ export function createStubRenderer(options = {}) {
         span > 0
           ? Math.max(0, Math.min(1, ((x - sa.x) * dx + (y - sa.y) * dy) / span))
           : 0;
-      const distance = Math.hypot(sa.x + dx * t - x, sa.y + dy * t - y);
+      const distance = hypot2(sa.x + dx * t - x, sa.y + dy * t - y);
       if (distance <= reach && distance < bestDistance) {
         bestDistance = distance;
         best = add(a, scale(sub(b, a), t));

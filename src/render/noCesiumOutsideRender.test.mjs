@@ -53,7 +53,6 @@ const TEST_ONLY = new Set([
   'src/input/testDoubles.mjs',
   'src/layers/recentImagery/testDoubles.mjs',
   'src/layers/weather/shellFixture.mjs',
-  'src/overlays/worldOverlayAllocation.worker.mjs',
   // Byrd-IT: the drone-plan tools' Cesium-direct test fakes.
   'src/byrdit/dronePlan/testDoubles.mjs',
 ]);

@@ -11,6 +11,7 @@ import {
   worldLevelForResolution,
   worldCellWidthMeters,
 } from './worldHierarchy.js';
+import { hypot3 } from '../geo/vector.js';
 
 // Wait through at least one label solve before splitting a sparse orbital
 // cell. An occupied UI rectangle still removes its badge on this paint.
@@ -34,7 +35,7 @@ function projectedCellArea(frame, p, sx, sy, cellMeters) {
     p.y * (az * bx - ax * bz) +
     p.z * (ax * by - ay * bx);
   return (
-    ((Math.abs(det) / Math.hypot(p.x, p.y, p.z)) *
+    ((Math.abs(det) / hypot3(p.x, p.y, p.z)) *
       frame.width *
       frame.height *
       (cellMeters / w) ** 2) /
@@ -153,7 +154,7 @@ export class DetectionBracketGroups {
     this.level = level;
     this.cellMeters = worldCellWidthMeters(level);
     const vp = frame.viewProjectionMatrix;
-    const focalScale = Math.hypot(vp[1], vp[5], vp[9]);
+    const focalScale = hypot3(vp[1], vp[5], vp[9]);
     // Pan around an ellipsoid can introduce sub-millimetre height noise.
     // Compare against the last measured scale so a slow zoom still accumulates.
     this.resized =
@@ -303,6 +304,7 @@ export class DetectionBracketGroups {
     uiRects = null,
     occupied = null,
     projectScreen = null,
+    overlapsAir = null,
   ) {
     const groupedCells = this._groupedCells;
     let groupedCount = 0;
@@ -445,6 +447,52 @@ export class DetectionBracketGroups {
       // bracket leaves, without changing the membership at the clipping edge.
       c.x = Math.min(frame.width - c.hw - inset, Math.max(c.hw + inset, c.x));
       c.y = Math.min(frame.height - c.hh - inset, Math.max(c.hh + inset, c.y));
+      // When an airport/metro cluster badge's centroid lands directly over live
+      // aircraft fuselages (e.g. BUR 2), step to the first clear cardinal slot
+      // around the cluster so neither the aircraft silhouettes nor the badge text
+      // get sliced. Dense hubs fall back cleanly to the fly-over cutout pass.
+      if (
+        c.airCount > 0 &&
+        typeof overlapsAir === 'function' &&
+        overlapsAir(c.x, c.y, c.hw, c.hh)
+      ) {
+        const minX = c.hw + inset;
+        const maxX = frame.width - c.hw - inset;
+        const minY = c.hh + inset;
+        const maxY = frame.height - c.hh - inset;
+        const dy = c.hh + 16;
+        const dx = c.hw + 16;
+        for (let k = 0; k < 4; k++) {
+          const cx =
+            k === 2
+              ? Math.min(maxX, Math.max(minX, c.x + dx))
+              : k === 3
+                ? Math.min(maxX, Math.max(minX, c.x - dx))
+                : c.x;
+          const cy =
+            k === 0
+              ? Math.min(maxY, Math.max(minY, c.y - dy))
+              : k === 1
+                ? Math.min(maxY, Math.max(minY, c.y + dy))
+                : c.y;
+          if (
+            !overlapsAir(cx, cy, c.hw, c.hh) &&
+            !this._badgeBlocked(
+              cx,
+              cy,
+              c.hw,
+              c.hh,
+              chromeRects,
+              occupied,
+              badgeCount,
+            )
+          ) {
+            c.x = cx;
+            c.y = cy;
+            break;
+          }
+        }
+      }
       if (
         this._badgeBlocked(
           c.x,
@@ -520,7 +568,8 @@ export class DetectionBracketGroups {
     }
     for (let i = 0; i < this.badges.length; i++) {
       const c = this.badges[i];
-      if (c.code && c.alpha < 0.78) c.alpha = 0.78;
+      const minAlpha = c.code ? 0.82 : 0.78;
+      if (c.alpha < minAlpha) c.alpha = minAlpha;
       append(c.color, c.alpha, c.x, c.y, c.hw, c.hh, 0, false);
       boxesByLayer.set(c.layerId, (boxesByLayer.get(c.layerId) || 0) + 1);
     }

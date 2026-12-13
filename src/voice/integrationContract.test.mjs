@@ -739,7 +739,8 @@ test('the Realtime prompt stays within its size budget', () => {
   // operator Overpass); show_street_level adds its tool and routing rule;
   // control_time and filter_flights add their tools and routing rules;
   // semantic spotlight adds spotlight_entities, clear_spotlight, and
-  // analyst_query.spotlight.
+  // analyst_query.spotlight. Raised to 61,300 for run_workflow (581 chars),
+  // and to 61,500 for its areaId and buffer_km (190 chars).
   const size = (overpass) =>
     realtimeInstructions(undefined, { overpass }).length +
     JSON.stringify(realtimeTools({ overpass })).length;

@@ -1062,6 +1062,7 @@ const schemas = [
             days: { type: 'number', minimum: 1, maximum: 30 },
           },
         },
+        beforeDate: { type: 'string', maxLength: 30 },
         maxCloudPct: { type: 'number', minimum: 0, maximum: 100 },
         source: { type: 'string', enum: ['s2', 'hls', 'viirs', 'any'] },
       },
@@ -1751,6 +1752,21 @@ const schemas = [
         area: { type: 'string', enum: ['view', 'gulf'] },
       },
       required: ['action'],
+    },
+  },
+  {
+    name: 'run_workflow',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['workflow'],
+      properties: {
+        workflow: { type: 'string' },
+        place: { type: 'string' },
+        where: { type: 'string', enum: ['here', 'selected', 'drawn', 'view'] },
+        areaId: { type: 'string' },
+        buffer_km: { type: 'number', minimum: -5, maximum: 50 },
+      },
     },
   },
 ];

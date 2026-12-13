@@ -345,7 +345,19 @@
     "Ⅱ PAUSE",
     "≥ {value} MW",
     "▲ {frp} MW",
-    "STARLINK ✕"
+    "STARLINK ✕",
+    "Navigation",
+    "Navigation · GPS, GLONASS, Galileo, BeiDou",
+    "Start",
+    "VIDEO",
+    "Workflows",
+    "in {time}",
+    "{n} ha",
+    "{n} km²",
+    "Polygon",
+    "Name",
+    "{name} + {km} km",
+    "{name} − {km} km"
   ],
   "es": [
     "1 min/s",
@@ -579,7 +591,11 @@
     "ΔN",
     "≥ {value} MW",
     "▲ {frp} MW",
-    "STARLINK ✕"
+    "STARLINK ✕",
+    "{n} ha",
+    "{n} km²",
+    "{name} + {km} km",
+    "{name} − {km} km"
   ],
   "fr": [
     "1 min/s",
@@ -881,7 +897,22 @@
     "Ⅱ PAUSE",
     "≥ {value} MW",
     "▲ {frp} MW",
-    "STARLINK ✕"
+    "STARLINK ✕",
+    "Constellation",
+    "Centre",
+    "Hyperspectral",
+    "Multispectral",
+    "Navigation",
+    "Navigation · GPS, GLONASS, Galileo, BeiDou",
+    "Point {n}",
+    "Points",
+    "rectangle",
+    "{n} ha",
+    "{n} km²",
+    "Point",
+    "{name} + {km} km",
+    "{name} − {km} km",
+    "point"
   ],
   "it": [
     "1 min/s",
@@ -1151,7 +1182,17 @@
     "ΔN",
     "≥ {value} MW",
     "▲ {frp} MW",
-    "STARLINK ✕"
+    "STARLINK ✕",
+    "Area {n}",
+    "VIDEO",
+    "{count} areas",
+    "{count} video",
+    "{n} ha",
+    "{n} km²",
+    "Zoom",
+    "{count} files ({features})",
+    "{name} + {km} km",
+    "{name} − {km} km"
   ],
   "ja": [
     "1090 MHz",
@@ -1256,7 +1297,11 @@
     "ΔN",
     "≥ {value} MW",
     "▲ {frp} MW",
-    "STARLINK ✕"
+    "STARLINK ✕",
+    "{n} ha",
+    "{n} km²",
+    "{name} + {km} km",
+    "{name} − {km} km"
   ],
   "pt": [
     "1 min/s",
@@ -1490,7 +1535,12 @@
     "ΔN",
     "≥ {value} MW",
     "▲ {frp} MW",
-    "STARLINK ✕"
+    "STARLINK ✕",
+    "{n} ha",
+    "{n} km²",
+    "Zoom",
+    "{name} + {km} km",
+    "{name} − {km} km"
   ],
   "ru": [
     "1900–1945",
@@ -1771,7 +1821,16 @@
     "ΔN",
     "≥ {value} MW",
     "▲ {frp} MW",
-    "STARLINK ✕"
+    "STARLINK ✕",
+    "Start",
+    "VIDEO",
+    "{count} video",
+    "{n} ha",
+    "{n} km²",
+    "Polygon",
+    "{name} + {km} km",
+    "{name} − {km} km",
+    "polygon"
   ],
   "uk": [
     "1900–1945",
@@ -1926,7 +1985,10 @@
     "ΔN",
     "≥ {value} MW",
     "▲ {frp} MW",
-    "STARLINK ✕"
+    "STARLINK ✕",
+    "{n} km²",
+    "{name} + {km} km",
+    "{name} − {km} km"
   ],
   "zh-Hant": [
     "1090 MHz",
@@ -2026,7 +2088,10 @@
     "ΔN",
     "≥ {value} MW",
     "▲ {frp} MW",
-    "STARLINK ✕"
+    "STARLINK ✕",
+    "{n} km²",
+    "{name} + {km} km",
+    "{name} − {km} km"
   ],
   "he": [
     "1090 MHz",

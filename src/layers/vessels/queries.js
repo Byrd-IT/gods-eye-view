@@ -233,6 +233,14 @@ export function createQueries({
     object.shipType = record.type;
     object.typeBroad = record.typeBroad;
     object.virtual = Boolean(record.virtual);
+    object.sarAircraft = Boolean(record.sarAircraft);
+    object.altitudeM =
+      typeof record.altitudeM === 'number' &&
+      Number.isFinite(record.altitudeM) &&
+      record.altitudeM >= 0 &&
+      record.altitudeM < 4095
+        ? record.altitudeM
+        : null;
     object.mmsi = record.mmsi;
     object.flagCode = record.flagCode;
     object.flag = record.flag;
@@ -448,7 +456,8 @@ export function createQueries({
    *   lat: number|null, lon: number|null, speedKts: number|null,
    *   courseDeg: number|null, shipType: string|null, typeBroad: string|null,
    *   length: number|null, beam: number|null, destination: string|null,
-   *   virtual: boolean, navStatus: null}}
+   *   virtual: boolean, sarAircraft?: boolean, altitudeM?: number,
+   *   navStatus: null}}
    */
 
   function mapAnalystRecord(record) {
@@ -480,6 +489,12 @@ export function createQueries({
       beam: num(record?.beam),
       destination: text(record?.destination),
       virtual: record?.virtual === true,
+      ...(record?.sarAircraft === true && { sarAircraft: true }),
+      ...(num(record?.altitudeM) !== null &&
+        num(record?.altitudeM) >= 0 &&
+        num(record?.altitudeM) < 4095 && {
+          altitudeM: num(record?.altitudeM),
+        }),
       navStatus: null,
     };
   }
@@ -811,7 +826,17 @@ export function createQueries({
     pickById(id, { center = true } = {}) {
       if (id === null || id === undefined) return false;
       const record = recordFor(String(id).trim());
-      if (!record || !state.feed.enabled || !shown(record)) return false;
+      if (!record || !state.feed.enabled) return false;
+      // A station whose ground is not known yet (from a whole-globe view, none
+      // is asked for) is picked all the same unless its category is hidden:
+      // selecting it asks for its ground, and it is drawn once that lands.
+      if (
+        groundPending(record)
+          ? vesselState.categories[components.rendering.categoryOf(record)] ===
+            false
+          : !shown(record)
+      )
+        return false;
       if (center) return components.selection.selectAndFocusVessel(record);
       if (state.selectedRecord?.id !== record.id)
         components.selection.selectVessel(record);
@@ -834,9 +859,14 @@ export function createQueries({
       const target = String(id).trim();
       if (!target) return false;
       const record = recordFor(target);
-      if (!record || (!shown(record) && origin !== 'share-restore'))
+      if (!record) return false;
+      // A station whose ground is not known is hidden: its ground is asked
+      // for, so a later try (a share link's restore asks again) finds it drawn.
+      if (groundPending(record)) {
+        components.rendering.warmStationGround?.([record]);
         return false;
-      if (groundPending(record)) return false;
+      }
+      if (!shown(record) && origin !== 'share-restore') return false;
       components.selection.selectVessel(record);
       return true;
     },
@@ -855,9 +885,12 @@ export function createQueries({
     trackById(id, { origin = 'programmatic' } = {}) {
       if (id === null || id === undefined || !state.feed.enabled) return false;
       const record = recordFor(String(id).trim());
-      if (!record || (!shown(record) && origin !== 'share-restore'))
+      if (!record) return false;
+      if (groundPending(record)) {
+        components.rendering.warmStationGround?.([record]);
         return false;
-      if (groundPending(record)) return false;
+      }
+      if (!shown(record) && origin !== 'share-restore') return false;
       if (state.selectedRecord?.id !== record.id)
         components.selection.selectVessel(record);
       return components.selection.followSelected();
@@ -866,6 +899,15 @@ export function createQueries({
     /** Whether the camera follows the selected vessel now. */
     isFollowed() {
       return components.selection.isSelectedFollowed();
+    },
+
+    /**
+     * Release follow-camera ownership without clearing the selected vessel,
+     * its trail, or its Context card.
+     * @returns {boolean} Whether a vessel remains selected.
+     */
+    releaseCameraOwnership() {
+      return components.selection.releaseCameraOwnership();
     },
 
     /**
@@ -1095,6 +1137,7 @@ export function createQueries({
       return {
         count: shownCount(),
         lastUpdate: state.feed.lastUpdate,
+        loadedCountArea: state.feed.loadedCountArea,
         loading: state.feed.loading || waitingForFirstPosition,
         loadingLabel: waitingForFirstPosition
           ? t('awaiting first AIS position…')

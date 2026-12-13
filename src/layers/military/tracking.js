@@ -1163,6 +1163,19 @@ export function createTracking({
   }
 
   /**
+   * Release follow-camera ownership without clearing the selected aircraft,
+   * its trail, or its Context subject.
+   * @returns {boolean} Whether an aircraft remains selected.
+   */
+  function _releaseCameraOwnership() {
+    _cancelPendingTrackingRestore();
+    if (flightState._viewer && _trackedIsFollowed()) {
+      stopFollowing(flightState._viewer);
+    }
+    return Boolean(flightState._trackedIcao);
+  }
+
+  /**
    * Centre the tracked aircraft once, as a click does: the camera keeps its
    * distance and angle and meets the plane where it will be on arrival.
    */
@@ -1347,6 +1360,15 @@ export function createTracking({
     claimSelection('military', icao24, {
       subject: flightState._followTarget,
       origin,
+      // A wheel zoom on it heads for the plane as drawn, and stops ten
+      // seconds of its reported speed, at the layer's clock rate, short
+      // (data/selectionZoomAnchor.js).
+      zoomAnchor: () => ({
+        position: parts.motion._trackedVisualCached() ?? getTrackedPosition(),
+        minRangeM: FOLLOW_MIN_RANGE_M,
+        speedMps: flightState.records.data.get(icao24)?.speedMps,
+        clockId: 'military',
+      }),
     });
     refreshTrackedReadout(flightState._trackedEntity);
     if (follow) _followTracked();
@@ -1539,6 +1561,7 @@ export function createTracking({
     _trackFlight,
     _followTracked,
     _trackedIsFollowed,
+    _releaseCameraOwnership,
     _centerTracked,
     _onKeyDown,
     _installClickHandler,

@@ -117,6 +117,13 @@ export const DATA_CREDITS = [
       'Dr. T.S. Kelso',
   },
   {
+    key: 'amateur-optical-tracking',
+    html:
+      'Classified satellites: Amateur Optical Tracking (SeeSat-L), ' +
+      "Mike McCants' element sets from SeeSat-L observations " +
+      '(<a href="https://www.mmccants.org/" target="_blank" rel="noopener">mmccants.org</a>)',
+  },
+  {
     key: 'nasa-iss-model',
     html:
       'ISS model: ' +
@@ -185,7 +192,15 @@ export const DATA_CREDITS = [
       "NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science " +
       'Data and Information System (ESDIS). ' +
       '<a href="https://gibs.earthdata.nasa.gov" target="_blank" rel="noopener">gibs.earthdata.nasa.gov</a> · ' +
-      '<a href="https://lpdaac.usgs.gov/products/hlss30v002/" target="_blank" rel="noopener">HLS product page</a>',
+      // Each day's own data credit follows its link: the attribution list
+      // keeps the text after a link with that link.
+      '<a href="https://lpdaac.usgs.gov/products/hlss30v002/" target="_blank" rel="noopener">HLS Sentinel-2</a>' +
+      ' days: Contains modified Copernicus Sentinel data · ' +
+      '<a href="https://lpdaac.usgs.gov/products/hlsl30v002/" target="_blank" rel="noopener">HLS Landsat</a>' +
+      ' days: Landsat image courtesy of the U.S. Geological Survey · ' +
+      '<a href="https://www.earthdata.nasa.gov/data/projects/lance" target="_blank" rel="noopener">VIIRS</a>' +
+      " days: We acknowledge the use of data and/or imagery from NASA's Land, Atmosphere Near real-time " +
+      "Capability for Earth observations (LANCE), part of NASA's Earth Science Data and Information System (ESDIS).",
   },
   {
     key: 'copernicus-sentinel',

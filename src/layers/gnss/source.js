@@ -68,6 +68,15 @@ export function createAdsbGnssSource({
         ...(typeof payload.population === 'string'
           ? { population: payload.population }
           : {}),
+        anchor:
+          Number.isFinite(payload.anchor?.lat) &&
+          Number.isFinite(payload.anchor?.lon)
+            ? { lat: payload.anchor.lat, lon: payload.anchor.lon }
+            : null,
+        radiusNm:
+          Number.isFinite(payload.radiusNm) && payload.radiusNm > 0
+            ? payload.radiusNm
+            : null,
       };
     },
   };

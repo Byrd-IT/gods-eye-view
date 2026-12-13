@@ -120,7 +120,7 @@ export function parseSatcatRcs(text) {
  * until an operator clears it. Upstream's timed cooldown (a bad SATCAT answer
  * never stops TLE refreshes) is NOT used: CelesTrak's policy is stop-and-report.
  */
-export function celestrakProxy() {
+export function celestrakProxy({ extraGroups = [] } = {}) {
   // Kept inside the plugin: src/proxyErrorResponses.test.mjs evaluates this
   // function body on its own.
   const USER_AGENT =
@@ -704,6 +704,11 @@ export function celestrakProxy() {
   const CELESTRAK_MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 
   // Two cached per-group feeds share one handler shape and the halt latch.
+  const validatedExtras = Array.isArray(extraGroups)
+    ? extraGroups.filter(
+        (group) => typeof group === 'string' && /^[A-Za-z0-9-]+$/.test(group),
+      )
+    : [];
   const feeds = [
     {
       route: '/api/celestrak',
@@ -717,6 +722,7 @@ export function celestrakProxy() {
       haltLabel: (group) => group,
       groups: new Set([
         ...coreGroups,
+        ...validatedExtras,
         'starlink',
         // Space Missions (`getActiveTle`) reads the full active catalog.
         'active',

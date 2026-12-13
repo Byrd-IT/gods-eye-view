@@ -22,6 +22,7 @@ import {
 import { fromDegrees } from '../../geo/ellipsoid.js';
 import { ORBIT_PATH_STEPS, ISS_NORAD } from './policy.js';
 import { orbitChevrons } from './orbitChevrons.js';
+import { hypot2, hypot3 } from '../../geo/vector.js';
 
 /** The Earth's rotation rate, rad/s (WGS84). */
 const EARTH_ROTATION_RAD_S = 7.292115e-5;
@@ -75,9 +76,9 @@ export function groundTrackMotion(
     Math.sin(φ) * Math.sin(λ) * vy +
     Math.cos(φ) * vz;
   if (![east, north, rx, ry, rz].every(Number.isFinite)) return null;
-  const horizMps = Math.hypot(east, north);
+  const horizMps = hypot2(east, north);
   if (horizMps < GROUND_TRACK_MIN_SPEED_MPS) return null;
-  const radiusM = Math.hypot(rx, ry, rz) * 1000;
+  const radiusM = hypot3(rx, ry, rz) * 1000;
   const groundSpeedMps =
     horizMps * (EARTH_MEAN_RADIUS_M / Math.max(EARTH_MEAN_RADIUS_M, radiusM));
   return {
@@ -142,7 +143,7 @@ export function createOrbits({ state: layerState, services, parts, source }) {
           ? posVel.velocity
           : null;
       const speedMps = velocity
-        ? Math.hypot(velocity.x, velocity.y, velocity.z) * 1000
+        ? hypot3(velocity.x, velocity.y, velocity.z) * 1000
         : null;
 
       const latitude = degreesLat(geo.latitude);

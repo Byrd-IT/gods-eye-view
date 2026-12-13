@@ -11,6 +11,7 @@ import { inputFor } from '../input/dispatcher.js';
 import { sensorPickPosition } from '../input/sensorPick.js';
 import { canvasOf, findInput, findQuery } from '../render/rendererOf.js';
 import { trackedPositionNow } from './cockpitCamera.js';
+import { hypot2 } from '../geo/vector.js';
 
 /** How far from the followed track a double-click may land, CSS pixels. */
 export const SUBJECT_DOUBLE_CLICK_RADIUS_PX = 32;
@@ -250,7 +251,7 @@ export function routeSceneDoubleClick() {
     endsDouble =
       !!last?.onSubject &&
       at - last.at <= SUBJECT_PRESS_HOLD_MS &&
-      Math.hypot(position?.x - last.x, position?.y - last.y) <=
+      hypot2(position?.x - last.x, position?.y - last.y) <=
         DOUBLE_CLICK_SLOP_PX;
     previousPress = last;
     last = {

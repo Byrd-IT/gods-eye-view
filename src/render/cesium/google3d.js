@@ -5,6 +5,7 @@
  */
 import { unloadFailedTiles } from './internals.js';
 import { attachTileTreePruning } from './photorealTilePruning.js';
+import { openingPlaying } from '../../app/openingState.js';
 
 export { selectMapStartupRoute } from '../../maps/startupRoute.js';
 
@@ -13,24 +14,38 @@ const clean = (value) => String(value || '').trim();
 const MIB = 1024 * 1024;
 
 /**
+ * Whether a device is short of memory: a phone or tablet (touch only), or
+ * one reporting 4 GB of memory or less.
+ * @param {{touchOnly?: boolean, deviceMemory?: number}} [device]
+ * @returns {boolean}
+ */
+export function isConstrainedMemoryClass({
+  touchOnly = false,
+  deviceMemory,
+} = {}) {
+  return (
+    Boolean(touchOnly) || (Number.isFinite(deviceMemory) && deviceMemory <= 4)
+  );
+}
+
+/**
  * The photorealistic tileset's memory budget for a device. Desktops keep
  * the cache Cesium's Google helper sets (1536 MiB, 1024 MiB over it while
  * tiles in view need it). Phones and tablets (touch only: a coarse pointer
- * and no fine one) and devices reporting 4 GB of memory or less get 384 MiB
- * and 128 MiB over: iOS Safari closes a tab at around 0.5 to 1.5 GB, and
- * the desktop cache grows past that as the view moves from city to city,
- * while a street-level view still draws at full detail within the smaller
- * one.
+ * and no fine one) and devices reporting 4 GB of memory or less get 160 MiB
+ * and 32 MiB over (192 MiB ceiling): iOS Safari closes a tab at around 0.5
+ * to 1.5 GB, and the desktop cache grows past that as the view moves from
+ * city to city, while a street-level view still draws at full detail within
+ * the smaller one.
  *
  * @param {{touchOnly?: boolean, deviceMemory?: number}} [device]
  *   `deviceMemory` is `navigator.deviceMemory` in GB, where the browser
  *   reports it.
  * @returns {{cacheBytes: number, maximumCacheOverflowBytes: number}}
  */
-export function photorealCacheBudget({ touchOnly = false, deviceMemory } = {}) {
-  const lowMemory = Number.isFinite(deviceMemory) && deviceMemory <= 4;
-  return touchOnly || lowMemory
-    ? { cacheBytes: 384 * MIB, maximumCacheOverflowBytes: 128 * MIB }
+export function photorealCacheBudget(device = {}) {
+  return isConstrainedMemoryClass(device)
+    ? { cacheBytes: 160 * MIB, maximumCacheOverflowBytes: 32 * MIB }
     : { cacheBytes: 1536 * MIB, maximumCacheOverflowBytes: 1024 * MIB };
 }
 
@@ -48,6 +63,7 @@ export function browserMemoryClass() {
 }
 
 const browserBudget = () => photorealCacheBudget(browserMemoryClass());
+const browserStreaming = () => photorealStreamingOptions(browserMemoryClass());
 
 /** The wait before failed tiles are asked for again, doubled up to the most. */
 export const TILE_RETRY_MS = 5_000;
@@ -89,8 +105,9 @@ function retryFailedTiles(tileset, requestRender) {
 
 /**
  * Streaming options shared by every Google Photorealistic 3D Tiles route so
- * Cesium prefetches flight destinations while airborne and prioritizes
- * screen-center building detail without expanding device memory budgets.
+ * Cesium prefetches flight destinations while airborne on desktop and
+ * prioritizes screen-center building detail without expanding device memory
+ * budgets.
  */
 export const PHOTOREAL_STREAMING_OPTIONS = Object.freeze({
   preloadFlightDestinations: true,
@@ -99,6 +116,20 @@ export const PHOTOREAL_STREAMING_OPTIONS = Object.freeze({
   foveatedTimeDelay: 0.15,
   dynamicScreenSpaceError: true,
 });
+
+/**
+ * Streaming options for a device memory class. Constrained devices (touch-only
+ * or <= 4 GB memory) disable `preloadFlightDestinations` so camera flights do
+ * not prefetch a second city's 3D Tiles into memory while already in flight.
+ *
+ * @param {{touchOnly?: boolean, deviceMemory?: number}} [device]
+ */
+export function photorealStreamingOptions(device = {}) {
+  return {
+    ...PHOTOREAL_STREAMING_OPTIONS,
+    preloadFlightDestinations: !isConstrainedMemoryClass(device),
+  };
+}
 
 /**
  * Load Google Photorealistic 3D Tiles directly from Google, with the app's
@@ -116,15 +147,20 @@ export const PHOTOREAL_STREAMING_OPTIONS = Object.freeze({
  * @param {object} Cesium
  * @param {{googleApiKey?: string, googleTokens?: {token: Function}|null}} credentials
  * @param {{budget?: {cacheBytes: number, maximumCacheOverflowBytes: number},
+ *   streaming?: object,
  *   requestRender?: () => void}} [options]
- *   `budget` defaults to this browser's; tests pass their own.
+ *   `budget` and `streaming` default to this browser's; tests pass their own.
  *   `requestRender` draws a frame of the scene the tileset is added to.
  * @returns {Promise<{tileset: object|null, route: 'google-direct'|'google-token'|'osm', errors: Error[]}>}
  */
 export async function loadPhotorealisticTileset(
   Cesium,
   { googleApiKey = '', googleTokens = null } = {},
-  { budget = browserBudget(), requestRender } = {},
+  {
+    budget = browserBudget(),
+    streaming = browserStreaming(),
+    requestRender,
+  } = {},
 ) {
   const googleKey = clean(googleApiKey);
   const errors = [];
@@ -133,12 +169,14 @@ export async function loadPhotorealisticTileset(
   if (googleKey)
     attempts.push({
       route: 'google-direct',
-      create: () => createGoogleDirectTileset(Cesium, googleKey, { budget }),
+      create: () =>
+        createGoogleDirectTileset(Cesium, googleKey, { budget, streaming }),
     });
   else if (googleTokens)
     attempts.push({
       route: 'google-token',
-      create: () => createGoogleTokenTileset(Cesium, googleTokens, { budget }),
+      create: () =>
+        createGoogleTokenTileset(Cesium, googleTokens, { budget, streaming }),
     });
 
   for (const attempt of attempts) {
@@ -146,6 +184,7 @@ export async function loadPhotorealisticTileset(
       const tileset = await attempt.create();
       retryFailedTiles(tileset, requestRender);
       attachTileTreePruning(tileset);
+      collideAfterOpening(tileset);
       return { tileset, route: attempt.route, errors };
     } catch (error) {
       errors.push(error instanceof Error ? error : new Error(String(error)));
@@ -155,11 +194,32 @@ export async function loadPhotorealisticTileset(
   return { tileset: null, route: 'osm', errors };
 }
 
+/**
+ * The tiles keep the camera out of buildings (`enableCollision`), but not
+ * while an opening plays: Cesium then finds the height under the camera on
+ * every frame it moves by reading tile geometry back from the GPU, ~150 ms
+ * over a one-second flight from orbit, where there is nothing to hit. The
+ * property reads false while it plays and what was last set otherwise, so a
+ * caller that sets it during the opening (annotations) still gets its value.
+ */
+export function collideAfterOpening(tileset, playing = openingPlaying) {
+  let wanted = tileset.enableCollision === true;
+  Object.defineProperty(tileset, 'enableCollision', {
+    configurable: true,
+    enumerable: true,
+    get: () => wanted && !playing(),
+    set: (value) => {
+      wanted = value === true;
+    },
+  });
+  return tileset;
+}
+
 /** Pass credentials to the source instead of changing SDK-wide defaults. */
 export function createGoogleDirectTileset(
   Cesium,
   key,
-  { budget = browserBudget() } = {},
+  { budget = browserBudget(), streaming = browserStreaming() } = {},
 ) {
   key = clean(key);
   if (!key) throw new Error('Google 3D requires an explicit browser key');
@@ -168,7 +228,7 @@ export function createGoogleDirectTileset(
   return Cesium.createGooglePhotorealistic3DTileset(
     { key, onlyUsingWithGoogleGeocoder: true },
     {
-      ...PHOTOREAL_STREAMING_OPTIONS,
+      ...streaming,
       ...budget,
       asynchronouslyLoadImagery: true,
       enableCollision: true,
@@ -243,7 +303,7 @@ function bearerResourceClass(Resource, auth) {
 export async function createGoogleTokenTileset(
   Cesium,
   tokens,
-  { budget = browserBudget() } = {},
+  { budget = browserBudget(), streaming = browserStreaming() } = {},
 ) {
   const first = await tokens.token();
   if (!first) throw new Error('Google 3D tokens are not offered');
@@ -285,7 +345,7 @@ export async function createGoogleTokenTileset(
   try {
     // The settings the key route gives Cesium's Google helper.
     tileset = await Cesium.Cesium3DTileset.fromUrl(resource, {
-      ...PHOTOREAL_STREAMING_OPTIONS,
+      ...streaming,
       ...budget,
       enableCollision: true,
       // Tiles keep drawing their own texture while draped weather loads.
