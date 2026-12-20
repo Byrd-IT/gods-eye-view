@@ -2146,6 +2146,17 @@ export class StyleManager extends ShellFacade {
       .catch((error) =>
         console.warn('[Capture] control unavailable:', error?.message),
       );
+
+    // Byrd-IT: a box tool owns the pointer from press to release (t_482c0d7e).
+    import('../byrdit/boxDragGuard/boxDragGuard.js')
+      .then((guard) => {
+        if (this._disposed) return;
+        this._boxDragGuard?.destroy();
+        this._boxDragGuard = guard.bindBoxDragGuard({ viewer: this.viewer });
+      })
+      .catch((error) =>
+        console.warn('[BoxDrag] guard unavailable:', error?.message),
+      );
   }
 
   // ── Share Button ─────────────────────────────
@@ -2268,6 +2279,7 @@ export class StyleManager extends ShellFacade {
     this._navControl?.destroy();
     this._solunar?.destroy();
     this._viewCapture?.destroy();
+    this._boxDragGuard?.destroy();
     this._cleanViewEye?.destroy();
     this._dockShrink?.destroy();
     this._clearLayersControl?.destroy();
