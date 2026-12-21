@@ -142,9 +142,9 @@ test('resolvers: only registered ids and registry URLs map to collector snapshot
     n += 2;
   }
   // One status + one info resolver per registry system (upstream 93ea088f
-  // has 61 systems; a registry change must be seen here).
+  // has 62 systems; a registry change must be seen here).
   assert.equal(n, 2 * GBFS_CITY_REGISTRY.length);
-  assert.equal(n, 122);
+  assert.equal(n, 124);
   const other = resolveGbfs(
     u(
       `/${encodeURIComponent('https://gbfs.lyft.com/gbfs/2.3/xyz/en/station_status.json')}`,

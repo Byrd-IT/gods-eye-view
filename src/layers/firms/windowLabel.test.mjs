@@ -137,13 +137,10 @@ test('a FIRMS row stops claiming LIVE once the snapshot is past its advertised t
     setLocale('en');
     const stats = methods.getStats();
     assert.equal(stats.stale, true, 'age past ttlMs reads stale');
-    assert.equal(stats.loadingLabel, 'STALE · cached <1h');
-    assert.equal(stats.error, 'STALE · cached <1h');
-    assert.equal(
-      stats.source,
-      'NASA FIRMS',
-      'a stale row drops the catalog LIVE',
-    );
+    // The row words cached fires itself (their age, or Cached), once: the
+    // stats carry neither a LIVE label nor an error for them.
+    assert.equal(stats.loadingLabel, '');
+    assert.equal(stats.error, null);
   } finally {
     setLocale(previousLocale);
   }
@@ -179,7 +176,7 @@ test('a FIRMS row stays LIVE inside the advertised ttl and at the ttl edge', (co
     // firmsStatusBody) is age >= ttlMs, so the row must flip at the edge.
     layerState._lastUpdate = now - 30 * 60_000;
     assert.equal(methods.getStats().stale, true);
-    assert.equal(methods.getStats().loadingLabel, 'STALE · cached <1h');
+    assert.equal(methods.getStats().loadingLabel, '');
   } finally {
     setLocale(previousLocale);
   }
@@ -257,7 +254,12 @@ test('ingestion keeps the payload ttl the row applies and clears it when absent'
     layerState,
     services: { context: { clearSelectedEntityContextForLayer() {} } },
     components: {
-      rendering: { renderCurrentLod() {} },
+      rendering: {
+        renderCurrentLod() {},
+        holdFireNews() {},
+        resetShownMemo() {},
+        releaseFireNews() {},
+      },
       selection: { selectFire() {}, clearFireSelection() {} },
       model: {},
     },

@@ -159,30 +159,32 @@ test('root config keeps the standalone provider order', () => {
   const config = standaloneConfig({ mode: 'test' }, { nominatimStorageDir });
   const names = config.plugins.map((plugin) => plugin.name);
   // The plan library API comes first (before any provider) and is not one.
-  assert.equal(names[4], 'byrdit-plan-library');
+  // Upstream's own plugins (through `vite:vue`) come first.
+  assert.equal(names[4], 'vite:vue');
+  assert.equal(names[5], 'byrdit-plan-library');
   // The read-only surface-model API follows it, also before any provider.
-  assert.equal(names[5], 'byrdit-surfaces');
+  assert.equal(names[6], 'byrdit-surfaces');
   // The authenticated photo-coverage proxy follows the other Byrd-IT APIs.
-  assert.equal(names[6], 'byrdit-coverage');
+  assert.equal(names[7], 'byrdit-coverage');
   // The splat build-area store and the view-capture relay follow it, in the
   // order the fork added them, still before any provider.
-  assert.equal(names[7], 'byrdit-splat-areas');
-  assert.equal(names[8], 'byrdit-view-capture');
+  assert.equal(names[8], 'byrdit-splat-areas');
+  assert.equal(names[9], 'byrdit-view-capture');
   // The saved-trips store follows the view-capture relay, and the boat-history
   // API follows it - both still before any provider.
-  assert.equal(names[9], 'byrdit-trips');
-  assert.equal(names[10], 'byrdit-boats');
+  assert.equal(names[10], 'byrdit-trips');
+  assert.equal(names[11], 'byrdit-boats');
   // The fishing-candidates API (read-only, two hardcoded logins) follows the
   // boat-history API, still before any provider.
-  assert.equal(names[11], 'byrdit-fishing-candidates');
+  assert.equal(names[12], 'byrdit-fishing-candidates');
   // The private AIS loiter-candidates layer (card t_7224d971) follows the
   // fishing-candidates API, still before any provider.
-  assert.equal(names[12], 'byrdit-loiter-candidates');
+  assert.equal(names[13], 'byrdit-loiter-candidates');
   // Shared runtime config for the GEV_BASEMAP / GEV_BYRDIT_WAYBACK flag metas
   // (preview-only html middleware; nothing registers when this test env runs).
-  assert.equal(names[13], 'byrdit-feature-flags');
+  assert.equal(names[14], 'byrdit-feature-flags');
   const standaloneProviders = config.plugins
-    .slice(14, -8)
+    .slice(15, -8)
     .map((plugin) => plugin.name);
   assert.equal(
     standaloneProviders.filter((name) => name === 'gemini-live-proxy').length,

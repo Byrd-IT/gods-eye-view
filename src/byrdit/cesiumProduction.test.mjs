@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rollup } from 'rollup';
+// The bundler is rolldown now (upstream dropped rollup); the options are the same.
+import { rolldown } from 'rolldown';
 import cesium from 'vite-plugin-cesium';
 import { resolve } from 'node:path';
 
 for (const feature of ['basemap', 'wayback']) {
   test(`${feature} production bundle loads the Cesium global without parameter shadowing`, async () => {
     const entry = resolve(`src/byrdit/${feature}/index.js`);
-    const bundle = await rollup({
+    const bundle = await rolldown({
       input: entry,
       external: (id, importer) =>
         Boolean(importer) &&
@@ -15,8 +16,8 @@ for (const feature of ['basemap', 'wayback']) {
         !id.endsWith('/src/byrdit/cesiumRuntime.js'),
       plugins: cesium().config({}, { command: 'build' }).build.rollupOptions
         .plugins,
-      onwarn(warning, warn) {
-        if (warning.code !== 'UNRESOLVED_IMPORT') warn(warning);
+      onLog(level, log, defaultHandler) {
+        if (log.code !== 'UNRESOLVED_IMPORT') defaultHandler(level, log);
       },
     });
     try {

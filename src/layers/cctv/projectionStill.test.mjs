@@ -1302,6 +1302,8 @@ test('a stream waiting for video has its stills drawn on the next frame, then on
       projectionLoopIsNeeded: () => false,
       projectionWorkIsNeeded: () => true,
       isBrowserOverlayCamera: () => false,
+      // Byrd-IT: a location-only camera has no feed to project.
+      isNoFeedType: () => false,
       isVideoFeedCamera: () => true,
       isVideoFeedType: (type) => type === 'hls',
       normalizeFeedType: (type) => type,

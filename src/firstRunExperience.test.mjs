@@ -1058,7 +1058,9 @@ test('the voice TOOL SCHEMA matches the pinned contract — the mission mapping 
       .createHash('sha256')
       .update(JSON.stringify(GEV_REALTIME_TOOLS))
       .digest('hex'),
-    'bdcc29f15c8c0168f3feec324e850a640910cbfb8090e28e68dd65cfcfb450ee',
+    // Byrd-IT merge 9ab52d643: the previous live release (50bce20a...) plus
+    // upstream's one new wording, run_workflow's where names drawn ("my area").
+    'f2bedd903c590f9d49ce16d332bbddd87f59ae5d9d50d29828a8debf207080ec',
     'the production voice tool contract changed',
   );
   const legacyTools = structuredClone(GEV_REALTIME_TOOLS).filter(

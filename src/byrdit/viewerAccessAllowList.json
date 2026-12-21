@@ -1,5 +1,6 @@
 {
   "src/byrdit/basemap/autoSwitch.js": 10,
+  "src/byrdit/boxDragGuard/boxDragGuard.js": 4,
   "src/byrdit/dronePlan/testDoubles.mjs": 1,
   "src/byrdit/history/flightView.js": 3,
   "src/byrdit/layerOpacity/install.js": 13,

@@ -494,13 +494,13 @@ test('Google Places: network error keeps the 502 contract and logs the cause cod
   assertNoSecrets(logs);
 });
 
-// ---------------------------------------------------------------- 5b. OSRM routes
+// ---------------------------------------------------------------- 5b. Valhalla routes
 
-async function callRoute(fetchImpl, peer, endpoints = {}) {
+async function callRoute(fetchImpl, peer, endpoint) {
   _resetRouteUpstreamForTest();
   _setRouteUpstreamIntervalForTest(0);
   let handler;
-  installRouteMiddleware({ use: (_r, h) => (handler = h) }, { endpoints, fetchImpl });
+  installRouteMiddleware({ use: (_r, h) => (handler = h) }, { endpoint, fetchImpl });
   const res = fakeRes();
   await handler(
     {
@@ -515,20 +515,20 @@ async function callRoute(fetchImpl, peer, endpoints = {}) {
 }
 
 // Upstream (#1509): a routing outage is answered 502 "routing service
-// unavailable"; only OSRM's own 400 stays "no route found". The failure log
+// unavailable"; only Valhalla's own 400 stays "no route found". The failure log
 // lines (b12) are unchanged.
 test('routes: 500 is an outage (502) and logs target/status/elapsed/body (no coordinates)', async (t) => {
   const logs = captureLogs(t);
   const res = await callRoute(
     async () => new Response(BODY_500, { status: 500 }),
     '10.99.0.1',
-    { car: 'https://u:p@osrm.example/routed-car' },
+    'https://u:p@osrm.example/routed-car',
   );
   assert.equal(res.status, 502);
   assert.deepEqual(res.body, { ok: false, error: 'routing service unavailable' });
   assert.equal(logs.length, 1);
   assertHttpFailureLine(logs[0], {
-    target: 'target="GET https://osrm.example/routed-car/route/v1/driving/<2 coords>"',
+    target: 'target="GET https://osrm.example/routed-car/route/car/<2 coords>"',
   });
   assert.doesNotMatch(logs[0], /-97\.74|u:p@/);
 });
@@ -549,7 +549,7 @@ test('routes: timeout is an outage (502) and logs class=timeout', async (t) => {
   const res = await pending;
   assert.equal(res.status, 502);
   assert.deepEqual(res.body, { ok: false, error: 'routing service unavailable' });
-  assert.match(logs[0], /upstream request failed target="GET https:\/\/routing\.openstreetmap\.de\/routed-car\/route\/v1\/driving\/<2 coords>" class=timeout status=none elapsed_ms=\d+ timeout_ms=12000/);
+  assert.match(logs[0], /upstream request failed target="GET https:\/\/valhalla1\.openstreetmap\.de\/route\/car\/<2 coords>" class=timeout status=none elapsed_ms=\d+ timeout_ms=12000/);
   assert.equal(logs.length, 1);
 });
 

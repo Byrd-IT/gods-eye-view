@@ -165,14 +165,34 @@ test(
 
 // The production build targets es2020 (Vite default), which rejects top-level
 // await. The dev server tolerates it, so a TLA in the entry module only fails
-// at `vite build`. Guard it with the same target.
+// at `vite build`. Guard it by parsing the entry and looking for an await
+// outside every function (the bundler no longer ships esbuild, whose
+// transform used to be the guard here).
+const FUNCTION_NODES = new Set([
+  'FunctionDeclaration',
+  'FunctionExpression',
+  'ArrowFunctionExpression',
+]);
+function hasTopLevelAwait(node) {
+  if (!node || typeof node !== 'object') return false;
+  if (Array.isArray(node)) return node.some(hasTopLevelAwait);
+  if (FUNCTION_NODES.has(node.type)) return false;
+  if (node.type === 'AwaitExpression') return true;
+  if (node.type === 'ForOfStatement' && node.await) return true;
+  return Object.values(node).some(
+    (value) => value && typeof value === 'object' && hasTopLevelAwait(value),
+  );
+}
+
 test('entry module has no top-level await (production build target)', async () => {
-  const { transform } = await import('esbuild');
-  await transform(readFileSync(new URL('../main.js', import.meta.url), 'utf8'), {
-    loader: 'js',
-    target: ['es2020', 'chrome87', 'safari14'],
-    format: 'esm',
-  });
+  const { parseAst } = await import('vite');
+  assert.equal(hasTopLevelAwait(parseAst('export const a = await 1;')), true);
+  assert.equal(
+    hasTopLevelAwait(parseAst('export async function f() { await 1; }')),
+    false,
+  );
+  const entry = readFileSync(new URL('../main.js', import.meta.url), 'utf8');
+  assert.equal(hasTopLevelAwait(parseAst(entry)), false);
 });
 
 // The runtime endpoint: behind the app's server, obfuscated, never cached.

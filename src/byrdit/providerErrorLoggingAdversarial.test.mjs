@@ -410,11 +410,11 @@ test('Google non-OK + malformed bodies: secrets corpus, key and query echo, byte
   assert.doesNotMatch(logs.join('\n'), /30\.2747|-97\.7404/);
 });
 
-async function callRoute(fetchImpl, endpoints = {}) {
+async function callRoute(fetchImpl, endpoint) {
   _resetRouteUpstreamForTest();
   _setRouteUpstreamIntervalForTest(0);
   let handler;
-  installRouteMiddleware({ use: (_r, h) => (handler = h) }, { endpoints, fetchImpl });
+  installRouteMiddleware({ use: (_r, h) => (handler = h) }, { endpoint, fetchImpl });
   const res = fakeRes();
   await handler(
     {
@@ -455,7 +455,7 @@ test('routes non-OK + malformed JSON bodies: secrets corpus, coordinates echo, b
       new Response('{"code":"InvalidValue","message":"bad coordinate -97.741234,30.271234 for u:route-CANARY-pw"}', {
         status: 400,
       }),
-    { car: 'https://u:route-CANARY-pw@osrm.example/routed-car' },
+    'https://u:route-CANARY-pw@osrm.example/routed-car',
   );
   assertNoCanary(logs, 'endpoint userinfo');
   assert.doesNotMatch(logs.join('\n'), /-97\.741234|30\.271234/);

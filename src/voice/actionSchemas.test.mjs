@@ -172,7 +172,10 @@ test('the complete Realtime tool payload pins the manifest-generated layer relea
     // run_workflow adds one tool, then areaId and buffer_km.
     // find_imagery adds beforeDate: an earlier day beside the pick (A/B).
     // run_workflow's where names drawn ("my area").
-    'c68b920b9f17a43349ca5295d79acccb5c2b17306246c61ae4d895045f072383',
+    // Byrd-IT merge 9ab52d643: the fork's payload differs from upstream's by the
+    // fork's layers, tools and shortened descriptions; against the previous live
+    // release (518ab7e2...) the one difference is that where wording.
+    '47921cdb35953725fbf7ecd5e7649992d1b3badbb4a704797468646d9bd80fe1',
   );
 });
 
@@ -576,7 +579,7 @@ test('the complete current Realtime tool inventory is pinned', () => {
     // (visible: boolean), placed after set_clean_view.
     // Re-pinned at the 2026-12-12 upstream merge (f48d35e83): upstream's
     // run_workflow tool, appended last.
-    'c3194300cf13af2c53accc904f9bb8f480733e67d6d3ce4a1fe4037103e85704',
+    '6de32566684a5ad697ed145e3b6700bd7c60930ab933d3e9cfa318333448caf2',
   );
 });
 
