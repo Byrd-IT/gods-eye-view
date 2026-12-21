@@ -141,8 +141,9 @@ test('resolvers: only registered ids and registry URLs map to collector snapshot
     assert.equal(i.cadenceMs, GBFS_INFO_CADENCE_MS);
     n += 2;
   }
-  // One status + one info resolver per registry system (upstream 93ea088f
-  // has 62 systems; a registry change must be seen here).
+  // One status + one info resolver per registry system (upstream 9ab52d643
+  // has 62 systems, one more than 93ea088f; a registry change must be seen
+  // here).
   assert.equal(n, 2 * GBFS_CITY_REGISTRY.length);
   assert.equal(n, 124);
   const other = resolveGbfs(

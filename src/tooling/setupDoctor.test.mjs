@@ -21,6 +21,7 @@ const credential = (name) => CREDENTIALS.find((spec) => spec.name === name);
 
 test('doctor distinguishes supported, usable EOL, and unsupported Node versions', () => {
   assert.equal(classifyNodeVersion('24.14.0').level, 'ok');
+  // Node 26 left the supported set upstream (3f065a43f, "support Node 24 only"); the fork runs Node 24.
   assert.equal(classifyNodeVersion('26.1.0').level, 'warn');
   assert.equal(classifyNodeVersion('25.6.1').level, 'warn');
   assert.match(classifyNodeVersion('25.6.1').summary, /usable but EOL/);

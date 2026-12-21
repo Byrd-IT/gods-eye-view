@@ -579,6 +579,8 @@ test('the complete current Realtime tool inventory is pinned', () => {
     // (visible: boolean), placed after set_clean_view.
     // Re-pinned at the 2026-12-12 upstream merge (f48d35e83): upstream's
     // run_workflow tool, appended last.
+    // Re-pinned at the 2026-12-21 upstream merge (9ab52d643): run_workflow's
+    // `where` wording now names drawn ("my area"); nothing else moved.
     '6de32566684a5ad697ed145e3b6700bd7c60930ab933d3e9cfa318333448caf2',
   );
 });

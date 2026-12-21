@@ -140,7 +140,10 @@ test('a FIRMS row stops claiming LIVE once the snapshot is past its advertised t
     // The row words cached fires itself (their age, or Cached), once: the
     // stats carry neither a LIVE label nor an error for them.
     assert.equal(stats.loadingLabel, '');
+    assert.doesNotMatch(String(stats.loadingLabel), /LIVE/);
     assert.equal(stats.error, null);
+    // Upstream no longer names a provider on the stats; none may claim LIVE.
+    assert.doesNotMatch(String(stats.source ?? ''), /LIVE/);
   } finally {
     setLocale(previousLocale);
   }
@@ -177,6 +180,7 @@ test('a FIRMS row stays LIVE inside the advertised ttl and at the ttl edge', (co
     layerState._lastUpdate = now - 30 * 60_000;
     assert.equal(methods.getStats().stale, true);
     assert.equal(methods.getStats().loadingLabel, '');
+    assert.doesNotMatch(String(methods.getStats().loadingLabel), /LIVE/);
   } finally {
     setLocale(previousLocale);
   }
