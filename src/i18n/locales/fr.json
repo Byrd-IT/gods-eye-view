@@ -6430,7 +6430,6 @@
   "inside the outlined area": "à l’intérieur de la zone délimitée",
   "Run again failed · {reason}": "Échec de la relance · {reason}",
   "Area modified, Run again": "Zone modifiée, relancer",
-  "Starlink didn't load: {detail}. Click to try again": "Starlink n'a pas pu être chargé : {detail}. Cliquer pour réessayer",
   "the ships layer loads by viewport": "la couche des navires se charge selon la vue",
   "counted by the live feed": "compté par le flux en direct",
   "the map is still loading": "la carte est encore en cours de chargement",

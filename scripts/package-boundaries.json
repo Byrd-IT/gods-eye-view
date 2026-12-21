@@ -587,7 +587,21 @@
       "src/byrdit/locationBar/LocationBarView.vue",
       "src/byrdit/locationBar/index.js",
       "src/byrdit/locationBar/model.js",
-      "src/ui/placeNames.js"
+      "src/ui/placeNames.js",
+      "src/data/naturalEarthNames.js",
+      "src/data/local_data/natural_earth/names/ar.json",
+      "src/data/local_data/natural_earth/names/es.json",
+      "src/data/local_data/natural_earth/names/fr.json",
+      "src/data/local_data/natural_earth/names/it.json",
+      "src/data/local_data/natural_earth/names/de.json",
+      "src/data/local_data/natural_earth/names/ja.json",
+      "src/data/local_data/natural_earth/names/ru.json",
+      "src/data/local_data/natural_earth/names/uk.json",
+      "src/data/local_data/natural_earth/names/he.json",
+      "src/data/local_data/natural_earth/names/zh-Hant.json",
+      "src/data/local_data/natural_earth/names/zh-CN.json",
+      "src/data/local_data/natural_earth/names/sv.json",
+      "src/data/local_data/natural_earth/names/pt.json"
     ],
     "external": ["@mapbox/vector-tile", "pbf", "pinia", "vue", "vue-i18n"]
   },
@@ -11772,7 +11786,11 @@
       "src/layers/bikeshare/registry.js",
       "src/sources/retryAfter.js",
       "src/data/flowMatch.js",
-      "src/time/timedReads.js"
+      "src/time/timedReads.js",
+      "src/byrdit/gpCsv.js",
+      "src/byrdit/history/flightView.js",
+      "src/byrdit/cesiumViewer.js",
+      "src/render/cesium/viewers.js"
     ],
     "external": ["egm96-universal", "satellite.js"]
   },

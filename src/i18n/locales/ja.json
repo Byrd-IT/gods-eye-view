@@ -6084,7 +6084,6 @@
   "inside the outlined area": "輪郭で囲んだ範囲内",
   "Run again failed · {reason}": "再実行に失敗しました · {reason}",
   "Area modified, Run again": "エリアが変更されました。再実行",
-  "Starlink didn't load: {detail}. Click to try again": "Starlinkを読み込めませんでした：{detail}。クリックで再試行",
   "the ships layer loads by viewport": "船舶レイヤーは表示範囲ごとに読み込まれます",
   "counted by the live feed": "ライブフィードで数えました",
   "the map is still loading": "地図はまだ読み込み中です",
