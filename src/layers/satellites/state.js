@@ -233,8 +233,9 @@ export function createState({ services }) {
 
   state._contextRefreshedAtMs = 0;
 
-  state._lookupGpText = null;
+  state._lookupTleText = null;
 
-  state._lookupGpEntries = [];
+  /** A WeakRef to `_lookupTleText`'s parsed entries (`lookupTleEntries`). */
+  state._lookupTleEntries = null;
   return state;
 }

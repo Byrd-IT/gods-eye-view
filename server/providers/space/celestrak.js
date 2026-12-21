@@ -881,21 +881,19 @@ export function celestrakProxy({ extraGroups = [] } = {}) {
       return inflight.get(group);
     }
 
-    /** Fill one group's cache unless it is fresh or the feed is cooling down. */
-    async function warm(group) {
-      const entry = mem.get(group) ?? (await restoreFromDisk(group));
-      if (
+    /** Loads a group's disk cache into memory, unless memory has one. */
+    async function restore(group) {
+      if (!mem.has(group)) await restoreFromDisk(group);
+    }
+
+    /** Whether a group's cache in memory is missing, old or empty. */
+    function stale(group) {
+      const entry = mem.get(group);
+      return !(
         entry &&
         Date.now() - entry.at < feed.ttlMs &&
         catalogIds(entry.body).length
-      )
-        return;
-      if (Date.now() < cooldownUntil()) return;
-      // Fork: the halt latch is the brake for EVERY CelesTrak request, count
-      // warm-ups included. A refused request halts the feed until a human
-      // deletes the halt file; waiting out a cooldown must not re-ask.
-      if (await isHalted()) return;
-      await refresh(group);
+      );
     }
 
     const handler = async (req, res) => {
@@ -1018,7 +1016,16 @@ export function celestrakProxy({ extraGroups = [] } = {}) {
         await send(500, 'celestrak proxy error', 'ERROR');
       }
     };
-    return { route: feed.route, handler, mem, readDisk, warm, cooldownUntil };
+    return {
+      route: feed.route,
+      handler,
+      mem,
+      readDisk,
+      restore,
+      stale,
+      refresh,
+      cooldownUntil,
+    };
   }
 
   const handlers = feeds.map(createFeedHandler);
@@ -1056,7 +1063,25 @@ export function celestrakProxy({ extraGroups = [] } = {}) {
   /** Fetch the core TLE groups into the feed cache, unless the feed is cooling down. */
   function warmLayerCount() {
     if (Date.now() < tle.cooldownUntil()) return null;
-    return Promise.all(coreGroups.map((group) => tle.warm(group)));
+    return (async () => {
+      // Every group's disk cache is read before any group fetches, so the
+      // cooldown is checked once for the round, after the reads: a group's
+      // failure never stops a sibling (which one fetched would depend on the
+      // disk), and one from outside the round, during the reads, still holds
+      // it off. Which groups are stale is read after the reads too, so a
+      // refresh that landed meanwhile is not fetched again.
+      await Promise.all(coreGroups.map((group) => tle.restore(group)));
+      if (Date.now() < tle.cooldownUntil()) return;
+      // Fork: the halt latch is the brake for EVERY CelesTrak request, count
+      // warm-ups included. A refused request halts the feed until a human
+      // deletes the halt file; waiting out a cooldown must not re-ask.
+      if (await isHalted()) return;
+      await Promise.all(
+        coreGroups
+          .filter((group) => tle.stale(group))
+          .map((group) => tle.refresh(group)),
+      );
+    })();
   }
 
   // --- SATCAT radar cross-sections (Byrd-IT, Sky view P2b) ----------------

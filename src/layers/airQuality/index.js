@@ -3794,6 +3794,9 @@ export function createAirQualityLayer({
             state.coverage.stale !== true
           );
         });
+      const stale =
+        _lastUpdate !== null &&
+        (coverageStale() || (!emptyAnswer && readingsAreStale(_readings)));
       return {
         recordsRevision: _recordsRevision,
         count: _readings.length,
@@ -3829,9 +3832,7 @@ export function createAirQualityLayer({
         }),
         observedAt: newestObservation(_readings),
         // Only a completed refresh can be stale; before one there is no feed.
-        stale:
-          _lastUpdate !== null &&
-          (coverageStale() || (!emptyAnswer && readingsAreStale(_readings))),
+        stale,
         // When the layer will ask again, in the seconds form the ES-live
         // bridge's Retry-After uses (`retryAt` is this server's ms clock).
         // Null until a provider names one; the fork's status readers (HUD,
@@ -3842,6 +3843,9 @@ export function createAirQualityLayer({
             ? null
             : Math.max(0, Math.ceil((at - Date.now()) / 1000));
         })(),
+        // Stale readings are dated by their newest observation, not by when
+        // they arrived; none at all leaves the age unknown (Cached).
+        ...(stale && { dataAt: newestObservation(_readings) }),
       };
     },
   };

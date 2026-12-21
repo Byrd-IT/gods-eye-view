@@ -12,7 +12,7 @@ import {
   nonCrossingBoxes,
   utcDay,
   validateBox,
-  viirsCandidates,
+  overviewCandidates,
 } from './model.js';
 
 const CMR_ENDPOINT = 'https://cmr.earthdata.nasa.gov/search';
@@ -151,9 +151,11 @@ export function parseCmrUmm(json, product) {
       timeStart,
       timeEnd: isoOrNull(range.EndingDateTime) || timeStart,
       cloud: finiteOrNull(cloud),
-      satellite: archiveSatellite(
-        Array.isArray(umm.Platforms) ? umm.Platforms[0]?.ShortName : null,
-      ),
+      satellite:
+        PRODUCTS[product]?.satelliteOf?.(umm) ??
+        archiveSatellite(
+          Array.isArray(umm.Platforms) ? umm.Platforms[0]?.ShortName : null,
+        ),
       footprint: footprintOf(
         umm.SpatialExtent?.HorizontalSpatialDomain?.Geometry,
       ),
@@ -189,14 +191,30 @@ export function cmrSearchUrl({ product, box, startIso, endIso }) {
 
 /**
  * Search both HLS collections concurrently and fold the results with the
- * VIIRS overview days. One product failing still yields the other's days plus
- * an `errors` entry; an invalid box or clock throws a TypeError.
+ * VIIRS overview days (searchCmr over S30 and L30).
  * @param {{ box: object, days?: number, now?: Date, fetchImpl?: typeof fetch, signal?: AbortSignal, maxRecords?: number }} request
+ */
+export function searchHls(request = {}) {
+  return searchCmr({ ...request, products: ['S30', 'L30'], overview: true });
+}
+
+/** The daily mosaics a search folds in: true is Core's VIIRS overview. */
+const overviewKeys = (overview) =>
+  overview === true ? ['VIIRS'] : Array.isArray(overview) ? overview : [];
+
+/**
+ * Search the CMR collections of `products` concurrently; fold in the days of
+ * the daily mosaics `overview` names (true: Core's VIIRS overview). One
+ * product failing still yields the other's days plus an `errors` entry; an
+ * invalid box or clock throws a TypeError.
+ * @param {{ products?: string[], overview?: boolean | string[], box: object, days?: number, now?: Date, fetchImpl?: typeof fetch, signal?: AbortSignal, maxRecords?: number }} request
  *   maxRecords: most records per collection; default 2,000.
- * @returns {Promise<{ candidates: Array<object>, truncated: boolean, truncatedProducts: Array<'S30'|'L30'>, errors: Array<{ product: string, message: string }> }>}
+ * @returns {Promise<{ candidates: Array<object>, truncated: boolean, truncatedProducts: string[], errors: Array<{ product: string, message: string }> }>}
  *   truncatedProducts names the collections whose read was capped.
  */
-export async function searchHls({
+export async function searchCmr({
+  products = [],
+  overview = false,
   box,
   days = CATALOG_DAYS,
   now = new Date(),
@@ -212,7 +230,6 @@ export async function searchHls({
   if (!Number.isFinite(nowMs)) throw new TypeError('A valid clock is required');
   const endIso = new Date(nowMs).toISOString();
   const startIso = `${utcDay(new Date(nowMs - (days - 1) * DAY_MS))}T00:00:00Z`;
-  const products = ['S30', 'L30'];
   // CMR bounding_box requires west <= east. A dateline box is two searches,
   // one on each side of ±180, merged and deduped by granule id.
   const halves = nonCrossingBoxes(validated.box);
@@ -263,7 +280,12 @@ export async function searchHls({
     coverage: coverageFor(candidate, validated.box),
   }));
   return {
-    candidates: mergeCandidates([hls, viirsCandidates(endIso, days)]),
+    candidates: mergeCandidates([
+      hls,
+      ...overviewKeys(overview).map((key) =>
+        overviewCandidates(key, endIso, days),
+      ),
+    ]),
     truncated: truncatedProducts.length > 0,
     truncatedProducts,
     errors,

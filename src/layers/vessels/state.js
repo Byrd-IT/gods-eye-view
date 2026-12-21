@@ -100,6 +100,10 @@ export function createVesselState({ source, services }) {
     lastFocusUpdate: 0,
     /** Sprites whose animated emphasis remains outside the 1.0 deadband. */
     activeFocusCount: 0,
+    /** Whether the last focus pass left an emphasis still changing: the next
+     * focus pass runs even once nothing is focused, so the hold it took is let
+     * go. */
+    focusTransitioning: false,
     activeLabelCount: 0,
     selectedRecord: null,
     /** GEV history seam (fork card B12a): the next reconcile is a history frame. */

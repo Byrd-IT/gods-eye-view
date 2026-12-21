@@ -53,10 +53,7 @@ import { aircraftRecedeSpec } from './aircraftRecession.js';
 import { recedeFactors, recedeFrame } from '../render/recession.js';
 import { TIMELINE_UNSEEN_MS } from '../time/timelineFixes.js';
 import { fleetColor } from './fleetModelDraw.js';
-import {
-  forgetPlacedAircraft,
-  placeAircraftAt,
-} from '../layers/flights/placed.js';
+import * as ownPlaced from '../layers/flights/placed.js';
 import { fnv1a } from './fnv1a.js';
 import { isEmergency } from './aircraftEmergency.js';
 import {
@@ -264,6 +261,8 @@ export function createContactIcons(drawSet = null, { capabilities } = {}) {
     due: (t) => book.dueIterable(t, thinned),
     /** Where an id is drawn at `t` (into `result` when given), or null. */
     position: (id, t, result) => book.position(id, t, result),
+    /** `position` at a kept clock's time (`iconBook.positionAt`). */
+    positionAt: (id, clock, result) => book.positionAt(id, clock, result),
     course: (id, t) => book.course(id, t),
     shown: (id) =>
       book.item(id)?.show !== false &&
@@ -591,6 +590,9 @@ export function placedPlanSpread(id) {
  *   the history "now" (epoch ms) while a History frame is shown, else NaN.
  * @param {(url: string) => string} [options.resolveAsset] The layer's asset
  *   URL resolver, for the aircraft view sheet's image.
+ * @param {object} [options.placed] Where the layer's aircraft are placed: the
+ *   module whose functions this set calls (layers/flights/placed.js's, by
+ *   default), for a caller that keeps its own placement state.
  */
 export function createAircraftIcons({
   state,
@@ -611,7 +613,9 @@ export function createAircraftIcons({
   farScale = DEFAULT_FAR_SCALE,
   heightShrink = null,
   fleetAlpha = null,
+  placed = ownPlaced,
 }) {
+  const { forgetPlacedAircraft, placeAircraftAt } = placed;
   const { focusPassIsNeeded } = services.focus;
   const resolveFarScale = () => {
     const v = typeof farScale === 'function' ? farScale() : farScale;
@@ -715,12 +719,25 @@ export function createAircraftIcons({
   /** The display time the rows were last checked against. */
   let replannedAt = -Infinity;
 
+  /**
+   * The time the icons move at, on the live clock: the render governor's
+   * last update frame, so they move on those only, as the fleet's own work
+   * does, while the map draws every frame.
+   */
+  const updateFrameTime = services.render?.updateFrameTime
+    ? () => services.render.updateFrameTime(layerId)
+    : null;
   /** The motion clock for whether the layer follows the world clock. */
   const motionClock = (scene, delayMs = _liveDelayMs()) =>
     scene
       ? { kind: 'scene' }
       : // The layer's pace asks for the frames its moving rows need.
-        { kind: 'live', delayMs, frames: 'owner' };
+        {
+          kind: 'live',
+          delayMs,
+          frames: 'owner',
+          ...(updateFrameTime ? { at: updateFrameTime } : {}),
+        };
 
   /**
    * Once a frame: move the display delay on, and put the set's motion on
@@ -941,13 +958,16 @@ export function createAircraftIcons({
    * (`regime.unseen`) is not drawn until its warm-up begins.
    * @param {string} icao24
    * @param {{fromCourseDeg?: number|null, rewound?: boolean,
-   *   handover?: boolean}} [options]
+   *   handover?: boolean, shownAgain?: boolean}} [options]
    *   `fromCourseDeg`: nose to glide from when the row's own motion is not
    *   what was on screen (tracking handoff). `rewound`: the time drawn moved
    *   back before the row's motion; it is drawn where it was then, with no
    *   easing from where it is drawn now. `handover`: the clock came back to
    *   live and this is the contact's first live fix: it eases from where it
    *   is drawn onto its live path, however its last plan ran out.
+   *   `shownAgain`: thinning has just shown the row again, its plan run out
+   *   while it was hidden (the layer's own motion takes no notice; a host's
+   *   planner may start it where it is now).
    */
   function _planIcon(
     icao24,

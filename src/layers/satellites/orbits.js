@@ -468,13 +468,23 @@ export function createOrbits({ state: layerState, services, parts, source }) {
     return shortYear >= 57 ? 1900 + shortYear : 2000 + shortYear;
   }
 
-  /** One cached parse per catalog text (OMM JSON, GP CSV or TLE). */
+  /**
+   * The parsed entries of a whole catalog (OMM JSON, GP CSV or TLE), for
+   * matching mission payloads by name. Held weakly: a roster's lookups in one
+   * task share one parse, and the entries (every satellite in the catalog)
+   * are not kept after it.
+   */
   function lookupElements(catalogText) {
-    if (catalogText !== layerState._lookupGpText) {
-      layerState._lookupGpText = catalogText;
-      layerState._lookupGpEntries = parseTLE(catalogText);
+    let entries =
+      catalogText === layerState._lookupTleText
+        ? layerState._lookupTleEntries?.deref()
+        : undefined;
+    if (!entries) {
+      entries = parseTLE(catalogText);
+      layerState._lookupTleText = catalogText;
+      layerState._lookupTleEntries = new WeakRef(entries);
     }
-    return layerState._lookupGpEntries;
+    return entries;
   }
   // Byrd-IT's name, and upstream's, both read the same cache.
   const lookupGpEntries = lookupElements;
