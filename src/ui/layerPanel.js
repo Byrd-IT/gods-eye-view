@@ -876,9 +876,29 @@ export class LayerPanel {
       let item;
       if (row.heading) item = { key: row.key, heading: t(row.heading) };
       else {
-        if (row.combined)
-          this._rowViews.set(row.id, this._presentCombinedRow(row.combined));
-        else {
+        if (row.combined) {
+          // Byrd-IT: a combined row shows a stale member's age like a plain
+          // row, so it joins the age clock (or the world clock) the same way.
+          const leadStats = this._combinedPresentation(row.combined).layer
+            .stats;
+          const world = Number.isFinite(leadStats?.atMs);
+          const { result, showsAge, dueAt } = collectShownAges(
+            () => this._presentCombinedRow(row.combined),
+            { worldClock: world },
+          );
+          this._rowViews.set(row.id, result);
+          const anyEnabled = this._combinedMembers(row.combined).some(
+            (member) => member.enabled,
+          );
+          if (showsAge && anyEnabled)
+            this._rowAges.set(row.id, {
+              key: result?.key ?? row.id,
+              world,
+              dueAt,
+              stats: leadStats,
+            });
+          else this._rowAges.delete(row.id);
+        } else {
           const layer = layers.get(row.id);
           if (
             layer &&

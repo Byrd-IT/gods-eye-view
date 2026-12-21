@@ -1058,11 +1058,27 @@ test('the voice TOOL SCHEMA matches the pinned contract — the mission mapping 
       .createHash('sha256')
       .update(JSON.stringify(GEV_REALTIME_TOOLS))
       .digest('hex'),
-    // Byrd-IT merge 9ab52d643: the previous live release (50bce20a...) plus
-    // upstream's one new wording, run_workflow's where names drawn ("my area").
+    // Byrd-IT merge 9ab52d643: REPLACED pin 50bce20a... (previous live release
+    // 216856588); upstream's own pin is bdcc29f1.... The only difference from
+    // the replaced pin is upstream's run_workflow `where` wording (drawn:
+    // my area), proved by diffing both payload JSONs; fork tools stay in.
     'f2bedd903c590f9d49ce16d332bbddd87f59ae5d9d50d29828a8debf207080ec',
     'the production voice tool contract changed',
   );
+  // The digest above must still cover the fork's own tools.
+  for (const name of [
+    'control_boats',
+    'control_nav',
+    'control_solunar',
+    'set_search_bar',
+    'set_layer_opacity',
+    'control_overlays',
+    'control_ghostmaps',
+  ])
+    assert.ok(
+      GEV_REALTIME_TOOLS.some((tool) => tool.name === name),
+      `fork tool ${name} is in the voice payload`,
+    );
   const legacyTools = structuredClone(GEV_REALTIME_TOOLS).filter(
     (tool) =>
       ![

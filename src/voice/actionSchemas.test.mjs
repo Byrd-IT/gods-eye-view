@@ -173,8 +173,9 @@ test('the complete Realtime tool payload pins the manifest-generated layer relea
     // find_imagery adds beforeDate: an earlier day beside the pick (A/B).
     // run_workflow's where names drawn ("my area").
     // Byrd-IT merge 9ab52d643: the fork's payload differs from upstream's by the
-    // fork's layers, tools and shortened descriptions; against the previous live
-    // release (518ab7e2...) the one difference is that where wording.
+    // fork's layers, tools and shortened descriptions (upstream pin
+    // c68b920b...); the REPLACED pin 518ab7e2... (previous live release
+    // 216856588) differs only by that where wording.
     '47921cdb35953725fbf7ecd5e7649992d1b3badbb4a704797468646d9bd80fe1',
   );
 });

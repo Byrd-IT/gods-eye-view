@@ -258,6 +258,63 @@ test('the age clock re-words only rows that show an age', async () => {
   }
 });
 
+test('a combined row with a stale member shows its age and joins the age clock', async () => {
+  const { LayerPanel } = await import('./layerPanel.js');
+  document.body.replaceChildren();
+  const container = document.body.appendChild(document.createElement('div'));
+  const layers = [
+    'local-usgs-water',
+    'local-usgs-wells',
+    'local-usgs-lakes',
+    'local-usgs-springs',
+  ].map((id, index) => ({
+    id,
+    name: id,
+    icon: '*',
+    source: 'Source',
+    enabled: index === 0,
+    showInTogglePanel: true,
+    stats:
+      index === 0
+        ? { stale: true, count: 4, lastUpdate: Date.now() - 3 * 60_000 }
+        : {},
+  }));
+  const panel = new LayerPanel({
+    getLayers: () => layers,
+    isEnabled: (id) => layers.find((layer) => layer.id === id)?.enabled,
+    setEnabled: () => {},
+    setLayerParams: () => {},
+    hasRowControls: () => false,
+    getRowControls: () => null,
+  });
+  try {
+    panel.mount(container);
+    // The combined row is the one that ages, never its members.
+    assert.deepEqual([...panel._agedRows], ['usgs-water']);
+    assert.match(
+      panel._rowViews.get('usgs-water').meta,
+      /Updated 3 min ago/,
+      'the stale member is worded by its age in the combined row',
+    );
+    // The member's feed is live again: the row leaves the age clock.
+    layers[0].stats = { count: 4, lastUpdate: Date.now() };
+    panel._paint({ only: new Set(['local-usgs-water']) });
+    assert.deepEqual([...panel._agedRows], []);
+    // Off: a row of members that are all off keeps no age running.
+    layers[0].stats = {
+      stale: true,
+      count: 4,
+      lastUpdate: Date.now() - 60_000,
+    };
+    layers[0].enabled = false;
+    panel._paint({ only: new Set(['local-usgs-water']) });
+    assert.deepEqual([...panel._agedRows], []);
+  } finally {
+    panel.destroy();
+    document.body.replaceChildren();
+  }
+});
+
 test('playing the world clock re-words a row whose age counts to it, only when its count changes', async () => {
   const { LayerPanel } = await import('./layerPanel.js');
   document.body.replaceChildren();

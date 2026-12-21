@@ -649,7 +649,12 @@ export function initGeoFileImport({
   const handle = {
     importFiles,
     reserveIds,
-    /** The `File` the person gave for an imported file, or null. */
+    /**
+     * The `File` the person gave for an imported file, or null, so it can be
+     * saved again as a trip (Byrd-IT). Alias of `source` below: upstream
+     * names the accessor `source`, the fork's trip saving calls
+     * `fileBytes`; both read the same item.source.
+     */
     fileBytes: (id) => find(id)?.source ?? null,
     list: () =>
       imports.map(
