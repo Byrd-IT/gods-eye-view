@@ -15,6 +15,7 @@ import {
   isDoubleTap,
   sessionStore,
 } from './clearView.js';
+import { SECURE_URL } from '../siteAlias.js';
 
 // Clear view (t_aaae5ed7): only the sky. Same small fakes as skyView.test.mjs.
 
@@ -1020,7 +1021,7 @@ test('clear view ACCEPT: denied, insecure and unsupported messages stay visible 
   click(lan.doc.body.find('clear'));
   assert.match(
     lan.doc.body.find('clear-text').textContent,
-    /https:\/\/gev\.example\.com/,
+    new RegExp(SECURE_URL),
   );
 
   const none = setup({ orientationWindow: sensorWindow({ apis: false }) });

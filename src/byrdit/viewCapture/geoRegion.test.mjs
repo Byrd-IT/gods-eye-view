@@ -18,8 +18,8 @@ import {
 
 const VIEW = { width: 2270, height: 1130 };
 // A ground rectangle the fake scene maps the whole view onto, top = north.
-const WEST = -95.16;
-const EAST = -95.15;
+const WEST = -95.66;
+const EAST = -95.65;
 const SOUTH = 32.684;
 const NORTH = 32.692;
 

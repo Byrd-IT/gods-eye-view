@@ -16,7 +16,7 @@ import { metersPerDegree } from './geo.js';
 import { makeGrid } from './surfaceFixtures.mjs';
 import { lonLatToUtm, utmZoneOf } from './utm.js';
 
-const LON = -95.1;
+const LON = -95.6;
 const LAT = 32.55;
 const M = metersPerDegree(LAT);
 
@@ -43,10 +43,10 @@ test('utm: known points and the zone of a longitude', () => {
   const ts = lonLatToUtm(-73.9855, 40.758, 18, true);
   assert.ok(Math.abs(ts.e - 585632.974) < 0.01, String(ts.e));
   assert.ok(Math.abs(ts.n - 4512388.313) < 0.01, String(ts.n));
-  const ranch = lonLatToUtm(-95.1, 32.55, 15, true);
-  assert.ok(Math.abs(ranch.e - 302818.236) < 0.01, String(ranch.e));
-  assert.ok(Math.abs(ranch.n - 3603346.445) < 0.01, String(ranch.n));
-  assert.equal(utmZoneOf(-95.1), 15);
+  const ranch = lonLatToUtm(-95.6, 32.55, 15, true);
+  assert.ok(Math.abs(ranch.e - 255857.841) < 0.01, String(ranch.e));
+  assert.ok(Math.abs(ranch.n - 3604383.347) < 0.01, String(ranch.n));
+  assert.equal(utmZoneOf(-95.6), 15);
   assert.equal(utmZoneOf(-96.1), 14);
   const south = lonLatToUtm(-93, -1, 15, false);
   assert.ok(south.n < 10000000 && south.n > 9880000);

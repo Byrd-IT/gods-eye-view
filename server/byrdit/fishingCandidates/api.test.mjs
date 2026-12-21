@@ -201,6 +201,33 @@ test('data: another login gets 403 and no points in the body', async () => {
   }
 });
 
+test('an unset GEV_FISHING_USERS denies a non-owner login at the handler', async () => {
+  // No allow-list setting at all, and no QA viewers file: the only login left
+  // is the owner's own, so a non-owner gets nothing from either route.
+  const env = {
+    GEV_TRUSTED_PROXIES: PROXY,
+    GEV_FISHING_CANDIDATES_FILE: '/nowhere/points.json',
+    GEV_QA_VIEWERS_FILE: path.join(tmpdir(), 'no-such-qa-viewers.json'),
+  };
+  const h = createFishingCandidatesHandler({ env, readCandidatesImpl });
+  for (const user of ['alice', 'carol']) {
+    const me = await request(h, { user });
+    assert.equal(me.status, 200, user);
+    assert.deepEqual(me.json, { available: false }, user);
+    const data = await request(h, { user, url: PREFIX });
+    assert.equal(data.status, 403, user);
+    assert.deepEqual(data.json, {
+      error: 'forbidden',
+      message: 'Not available for this login',
+    });
+    assert.ok(!('points' in data.json), user);
+  }
+  // The owner is unaffected by the missing setting.
+  const owner = await request(h, { user: 'byrdit', url: PREFIX });
+  assert.equal(owner.status, 200);
+  assert.deepEqual(owner.json, DATA);
+});
+
 test('data: an unproxied LAN caller gets 403 even naming alice', async () => {
   const answer = await request(handler(NO_PROXY_ENV), {
     user: 'alice',

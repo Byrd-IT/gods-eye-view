@@ -22,16 +22,16 @@ function withQaViewers(names, fn) {
   }
 }
 
-test('default allow-list is exactly byrdit and alice', () => {
-  assert.deepEqual([...allowedUsers({})].sort(), ['alice', 'byrdit']);
-  assert.deepEqual([...DEFAULT_ALLOWED_USERS].sort(), ['alice', 'byrdit']);
+test('default allow-list is exactly the owner login, byrdit', () => {
+  assert.deepEqual([...allowedUsers({})], ['byrdit']);
+  assert.deepEqual([...DEFAULT_ALLOWED_USERS], ['byrdit']);
 });
 
-test('isAllowedCaller: null identity, and every non-listed login, is refused', () => {
+test('isAllowedCaller: null identity, and every login not on the default list, is refused', () => {
   assert.equal(isAllowedCaller(null, {}), false);
   assert.equal(isAllowedCaller({ user: 'mallory', admin: false }, {}), false);
+  assert.equal(isAllowedCaller({ user: 'alice', admin: false }, {}), false);
   assert.equal(isAllowedCaller({ user: 'byrdit', admin: true }, {}), true);
-  assert.equal(isAllowedCaller({ user: 'alice', admin: false }, {}), true);
 });
 
 test('env override replaces the default list', () => {
@@ -48,7 +48,7 @@ test('env override is case-insensitive and trims whitespace', () => {
 
 test('a malformed env override (no valid names) falls back to the default, never to "nobody" or "everybody"', () => {
   const env = { [ALLOWED_USERS_ENV]: '../x, , !!!' };
-  assert.deepEqual([...allowedUsers(env)].sort(), ['alice', 'byrdit']);
+  assert.deepEqual([...allowedUsers(env)], ['byrdit']);
 });
 
 test('an env override keeps only the valid names, dropping malformed ones', () => {
@@ -62,9 +62,10 @@ test('a trusted QA viewer (qa-agent) may read, while other logins still may not'
   withQaViewers(['qa-agent'], ({ env }) => {
     assert.equal(isAllowedCaller({ user: 'qa-agent' }, env), true);
     assert.equal(isAllowedCaller({ user: 'mallory' }, env), false);
-    // The default two keep exactly the access they had.
+    // The default login keeps exactly the access it had; a login the file does
+    // not name gains nothing.
     assert.equal(isAllowedCaller({ user: 'byrdit' }, env), true);
-    assert.equal(isAllowedCaller({ user: 'alice' }, env), true);
+    assert.equal(isAllowedCaller({ user: 'alice' }, env), false);
     assert.equal(isAllowedCaller(null, env), false);
   });
 });

@@ -14,10 +14,16 @@
 //   GET  /api/byrdit/coverage/:model/keepsets/:id.json|:id.train_exclude.txt
 //   POST /api/byrdit/coverage/:model/keepsets
 //
-// Upstream is the fixed private origin, one credential path segment, then
-// `/cov/<model>/...`:
+// Upstream is the origin named by GEV_COVERAGE_ORIGIN in the private settings
+// file, one credential path segment, then `/cov/<model>/...`:
 //
-//   http://10.250.0.103:8791/<credential>/cov/<model>/...
+//   <origin>/<credential>/cov/<model>/...
+//
+// The origin is required: unset or malformed, the proxy answers 503
+// `coverage-unavailable`, logs one fixed line and makes no request at all
+// (fail closed — an alias can never quietly become a real destination). The
+// example address in this file (203.0.113.103) is from the documentation range
+// and reaches nothing.
 //
 // The credential is read per request from /etc/gods-eye-view/coverage-token
 // and is never sent to the browser, written to a log, carried in an error,
@@ -90,22 +96,23 @@ import {
 
 export const COVERAGE_API_PREFIX = '/api/byrdit/coverage';
 /**
- * The one private origin this proxy may reach. The value in the code is an alias (an example address);
- * the real origin is read ONCE per handler from the private settings file (`.env`, never committed) under
- * GEV_COVERAGE_ORIGIN. It is never taken from a request, so a browser can still never choose an origin.
+ * An EXAMPLE origin, from the documentation range (TEST-NET-3): it reaches nothing. The real origin is read
+ * ONCE per handler from the private settings file (`.env`, never committed) under GEV_COVERAGE_ORIGIN, and
+ * there is no fallback to this value: with no usable setting the proxy fails closed. The value is never taken
+ * from a request, so a browser can still never choose an origin.
  */
-export const COVERAGE_ORIGIN = 'http://10.250.0.103:8791';
+export const COVERAGE_ORIGIN = 'http://203.0.113.103:8791';
 export const COVERAGE_ORIGIN_ENV = 'GEV_COVERAGE_ORIGIN';
 
 /**
  * The configured origin: a plain `http(s)://host[:port]` with no path, credentials, query or fragment.
- * Anything else (unset, empty, malformed) is the alias default, which reaches nothing real.
+ * Unset, empty or malformed is `null` — the caller must refuse the request rather than pick a destination.
  * @param {Record<string, string|undefined>} [env]
- * @returns {string}
+ * @returns {string|null}
  */
 export function coverageOrigin(env) {
   const raw = env?.[COVERAGE_ORIGIN_ENV];
-  if (typeof raw !== 'string' || !raw.trim()) return COVERAGE_ORIGIN;
+  if (typeof raw !== 'string' || !raw.trim()) return null;
   try {
     const url = new URL(raw.trim());
     const plain =
@@ -115,9 +122,9 @@ export function coverageOrigin(env) {
       !url.search &&
       !url.hash &&
       (url.pathname === '/' || url.pathname === '');
-    return plain ? url.origin : COVERAGE_ORIGIN;
+    return plain ? url.origin : null;
   } catch {
-    return COVERAGE_ORIGIN;
+    return null;
   }
 }
 /** The S4 runtime's credential file. */
@@ -925,14 +932,16 @@ async function discardBody(response) {
 }
 
 /**
- * Fetch one fixed-origin upstream path. Never follows redirects, never copies
+ * Fetch one path from the configured origin. The origin is required and has no
+ * default: a caller with no configured origin gets `coverage-unavailable`
+ * before any request is made. Never follows redirects, never copies
  * an upstream header, and refuses any success body that contains the
  * credential. Every credential `isSafeCoverageToken` accepts is scanned,
  * including short values: a reflection is refused closed rather than risk
  * forwarding one to the browser.
  */
 async function callUpstream({
-  origin: upstreamOrigin = COVERAGE_ORIGIN,
+  origin: upstreamOrigin,
   res,
   method,
   token,
@@ -943,6 +952,8 @@ async function callUpstream({
   fetchImpl,
   timeoutMs,
 }) {
+  if (typeof upstreamOrigin !== 'string' || !upstreamOrigin)
+    throw new CoverageError('coverage-unavailable', 503);
   const url = `${upstreamOrigin}/${token}/${segments.join('/')}`;
   const controller = new AbortController();
   let timedOut = false;
@@ -1265,6 +1276,18 @@ async function route(req, res, rest, options, identity) {
         // Logging must never change the answer.
       }
     }
+  }
+
+  // Fail closed: with no usable GEV_COVERAGE_ORIGIN there is no destination, so
+  // answer 503 without reading the credential and without any request. Exactly
+  // one fixed line is logged and the setting's value never enters it.
+  if (!options.origin) {
+    try {
+      options.logger.error('coverage origin: not configured');
+    } catch {
+      // Logging must never change the answer.
+    }
+    throw new CoverageError('coverage-unavailable', 503);
   }
 
   let token;

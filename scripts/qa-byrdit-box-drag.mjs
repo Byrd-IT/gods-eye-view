@@ -16,14 +16,23 @@
  *
  *   node scripts/qa-byrdit-box-drag.mjs [base-url] [out-dir]
  *
- * Env: GEV_QA_USER (X-GEV-User, default byrdit = the owner), PLAYWRIGHT_MODULE
- * (path to playwright/index.mjs when `playwright` is not resolvable). Nothing
- * is saved or sent: the capture is cancelled before Send and the area draft
- * is discarded. Exit 0 = all pass, 1 = a check failed, 2 = could not run.
+ * Env: GEV_QA_USER (X-GEV-User, default byrdit = the owner), GEV_QA_BASE_URL
+ * (base URL when no argument is given), PLAYWRIGHT_MODULE (path to
+ * playwright/index.mjs when `playwright` is not resolvable). Nothing is saved
+ * or sent: the capture is cancelled before Send and the area draft is
+ * discarded. Exit 0 = all pass, 1 = a check failed, 2 = could not run.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 
-const BASE = process.argv[2] || 'http://10.250.0.104:4173/?welcome=0';
+// The base URL is private (a real host on the real network), so it is never
+// written here: give it as the first argument or in GEV_QA_BASE_URL. The
+// fallback is a documentation-range placeholder. `?welcome=0` skips the
+// first-launch dialog unless the caller gave a query string already.
+const rawBase =
+  process.argv[2] || process.env.GEV_QA_BASE_URL || 'http://203.0.113.101:3000';
+const BASE = /[?&]/.test(rawBase)
+  ? rawBase
+  : `${rawBase.replace(/\/+$/, '')}/?welcome=0`;
 const OUT = process.argv[3] || './qa-artifacts/box-drag';
 const USER = process.env.GEV_QA_USER || 'byrdit';
 mkdirSync(OUT, { recursive: true });
@@ -101,7 +110,7 @@ async function open(kind) {
   // The ranch at street scale looking straight down: ground under every press.
   await page.evaluate(() => {
     const c = window.__godsEyeView.viewer.camera;
-    const lon = (-95.1 * Math.PI) / 180;
+    const lon = (-95.6 * Math.PI) / 180;
     const lat = (32.6 * Math.PI) / 180;
     const h = 3000;
     const e2 = 0.00669437999014;

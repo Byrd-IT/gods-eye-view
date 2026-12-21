@@ -15,6 +15,7 @@ import { readFileSync } from 'node:fs';
 import { createSatWorkerHandler } from './satWorker.js';
 import { isNakedEyeCandidate } from './brightness.js';
 import { ISS_NORAD, STATE } from './satCore.js';
+import { SECURE_URL } from '../siteAlias.js';
 
 // ── a very small DOM ───────────────────────────────────────────────────────
 class FakeElement extends EventTarget {
@@ -1288,7 +1289,7 @@ test('P4 ACCEPT: permission denied (iOS) shows the message and drag still works;
   assert.equal(lan.handle.orientation.state, 'insecure');
   assert.match(
     lan.doc.body.find('orient-status').textContent,
-    /https:\/\/gev\.example\.com/,
+    new RegExp(SECURE_URL),
   );
 });
 

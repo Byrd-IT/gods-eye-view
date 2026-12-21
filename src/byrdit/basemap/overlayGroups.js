@@ -6,8 +6,15 @@ import {
   SPLAT_GROUP_NAME,
   SPLAT_GROUP_PREFIX,
   idPrefixRegExp,
-  withName,
 } from '../siteAlias.js';
+
+// The group titles are translation keys with a placeholder, so a locale can word them in its own order
+// ("Bauten von {site}"): the panel renders t(group.title, group.titleValues). The values are the aliases
+// when nothing private is set, so the title never shows an empty slot.
+const SITE_TITLE_VALUES = Object.freeze({ site: SITE_NAME || SITE_ALIAS });
+const GROUP_TITLE_VALUES = Object.freeze({
+  group: SPLAT_GROUP_NAME || SPLAT_GROUP_ALIAS,
+});
 
 /**
  * Map layers grouping and search. The overlays manifest has no group field,
@@ -30,7 +37,8 @@ export const OVERLAY_GROUPS = Object.freeze([
   // builds the next group takes.
   Object.freeze({
     id: 'ranch',
-    title: withName(msg('Ranch builds'), SITE_ALIAS, SITE_NAME),
+    title: msg('{site} builds'),
+    titleValues: SITE_TITLE_VALUES,
     test: /^odm-(?!sp-)/,
   }),
   // Example Site splat builds: the explicit `odm-sp-example-` prefix, matched
@@ -49,7 +57,8 @@ export const OVERLAY_GROUPS = Object.freeze([
   // manifest and the basemap auth already give them.
   Object.freeze({
     id: 'site-splats',
-    title: withName(msg('Example splats'), SPLAT_GROUP_ALIAS, SPLAT_GROUP_NAME),
+    title: msg('{group} splats'),
+    titleValues: GROUP_TITLE_VALUES,
     test: idPrefixRegExp(SPLAT_GROUP_PREFIX),
   }),
   // Gaussian splat builds published automatically from the splat viewer
@@ -60,7 +69,8 @@ export const OVERLAY_GROUPS = Object.freeze([
   // its own splats out of this one first.
   Object.freeze({
     id: 'ranch-splats',
-    title: withName(msg('Ranch splats'), SITE_ALIAS, SITE_NAME),
+    title: msg('{site} splats'),
+    titleValues: SITE_TITLE_VALUES,
     test: /^odm-sp-/,
   }),
   Object.freeze({

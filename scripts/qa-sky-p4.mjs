@@ -33,7 +33,8 @@
  *   the full credit list over the clear sky; the flat horizon (no tiles)
  *   hides it; the Moon stays centred.
  * This is the synthetic part only; real phones: src/byrdit/skyView/PHONE-TEST.md.
- *   node scripts/qa-sky-p4.mjs --url http://127.0.0.1:4338 --out <dir>
+ *   node scripts/qa-sky-p4.mjs --url <base> --out <dir> [--lan-ip <addr>]
+ *   (or GEV_QA_BASE_URL / GEV_QA_LAN_IP; see docs/PRIVATE-SETTINGS.md)
  */
 import fs from 'node:fs';
 import net from 'node:net';
@@ -47,19 +48,34 @@ import {
   wrap180,
 } from '../src/byrdit/skyView/orientationMath.js';
 import { doubleTapWithRetry } from '../src/byrdit/skyView/qaDoubleTap.js';
+import { SECURE_URL } from '../src/byrdit/siteAlias.js';
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(name);
   return i >= 0 ? process.argv[i + 1] : fallback;
 };
-const BASE = arg('--url', 'http://127.0.0.1:4338');
+// The base URL and the LAN address are private (a real host on the real
+// network), so neither is written here: give them with --url/--lan-ip or in
+// GEV_QA_BASE_URL/GEV_QA_LAN_IP. The fallbacks are documentation-range
+// placeholders and only work if something answers on them.
+const BASE =
+  arg('--url', process.env.GEV_QA_BASE_URL || 'http://203.0.113.101:3000');
 const OUT = path.resolve(arg('--out', 'qa-sky-p4'));
 const SETTLE_MS = Number(arg('--settle-ms', '15000'));
 // H needs a plain-http, non-loopback origin (not a secure context). Vite only
 // accepts IP or localhost Host headers, so a short-lived TCP proxy on the
 // host's LAN address forwards to the dev server for that one check.
-const LAN_IP = arg('--lan-ip', '10.250.0.104');
+const LAN_IP = arg(
+  '--lan-ip',
+  process.env.GEV_QA_LAN_IP || '203.0.113.101',
+);
 const LAN_PORT = Number(arg('--lan-port', '4339'));
+// The insecure-address message names the secure address; the app takes it from
+// the same private setting (src/byrdit/siteAlias.js), so match that value
+// literally instead of writing an address here.
+const SECURE_URL_RE = new RegExp(
+  SECURE_URL.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+);
 fs.mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = [];
@@ -1092,7 +1108,7 @@ let hiddenList = [];
     'H: http LAN address -> "insecure" message naming the https address',
     secure === false &&
       insecure.state === 'insecure' &&
-      /https:\/\/gev\.example\.com/.test(insecure.status),
+      SECURE_URL_RE.test(insecure.status),
     { secure, ...insecure },
   );
   await page.screenshot({ path: path.join(OUT, '05-insecure-lan.png') });
@@ -1102,7 +1118,7 @@ let hiddenList = [];
   check(
     'L: insecure-address message stays visible over the clear sky',
     onlySky(lanClear) &&
-      /https:\/\/gev\.example\.com/.test(lanClear.note),
+      SECURE_URL_RE.test(lanClear.note),
     { note: lanClear.note, notAllowed: lanClear.notAllowed },
   );
   await page.screenshot({ path: path.join(OUT, '05b-insecure-clear.png') });

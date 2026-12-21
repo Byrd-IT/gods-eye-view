@@ -157,7 +157,7 @@ export function createOverlaysPanel({
         cls: 'gev-ov-group',
         attrs: { 'data-group': group.id },
       });
-      const title = t(group.title);
+      const title = t(group.title, group.titleValues);
       const head = el(doc, 'button', section, {
         cls: 'gev-ov-group-head',
         attrs: { type: 'button', 'aria-expanded': 'false' },

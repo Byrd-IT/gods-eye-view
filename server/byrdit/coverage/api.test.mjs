@@ -84,6 +84,9 @@ async function boot({
   const handler = createCoverageHandler({
     env: {
       GEV_TRUSTED_PROXIES: trusted,
+      // The origin is required; every case gets the documentation-range example
+      // unless it names its own (or unsets it on purpose).
+      GEV_COVERAGE_ORIGIN: COVERAGE_ORIGIN,
       // The two manifests a case does not name must not be the machine's own:
       // this checkout's host has live files at the default paths, and a case
       // that asserts the static body (or the absence of a listing) would read
@@ -207,8 +210,9 @@ function direct(handler, url, { method = 'GET', headers = {} } = {}) {
   });
 }
 
-test('the fixed origin, credential file and static model list are explicit', () => {
-  assert.equal(COVERAGE_ORIGIN, 'http://10.250.0.103:8791');
+test('the example origin, credential file and static model list are explicit', () => {
+  // An alias from the documentation range: it reaches nothing.
+  assert.equal(COVERAGE_ORIGIN, 'http://203.0.113.103:8791');
   assert.equal(COVERAGE_TOKEN_PATH, '/etc/gods-eye-view/coverage-token');
   assert.deepEqual(COVERAGE_MODEL_IDS, ['s4_today', 's6_shop800', 'nov16plus']);
   assert.deepEqual(
@@ -894,6 +898,7 @@ test('unrelated targets fall through; malformed coverage targets are 400', async
   const handler = createCoverageHandler({
     env: {
       GEV_TRUSTED_PROXIES: '127.0.0.1',
+      GEV_COVERAGE_ORIGIN: COVERAGE_ORIGIN,
       GEV_COVERAGE_BUILDS_FILE: path.join(tmpdir(), 'no-such-coverage-builds.json'),
     },
     // This case is about target parsing, so it stays on the S3 proxy path; the
@@ -2540,30 +2545,76 @@ test('nas-then-proxy never falls back for a keep set save', async () => {
   }
 });
 
-test('the origin is an alias in the code; the private settings file names the real one', async () => {
+test('the origin is an alias in the code; the private settings file names the real one, or nothing is served', async () => {
   assert.equal(COVERAGE_ORIGIN_ENV, 'GEV_COVERAGE_ORIGIN');
-  // unset, empty, malformed, with a path, credentials, query or another scheme: the alias default
+  // unset, empty, malformed, with a path, credentials, query or another scheme: no origin at all
   for (const env of [
     {},
     { GEV_COVERAGE_ORIGIN: '' },
     { GEV_COVERAGE_ORIGIN: 'not a url' },
-    { GEV_COVERAGE_ORIGIN: 'http://u:p@10.250.0.9:1' },
-    { GEV_COVERAGE_ORIGIN: 'http://10.250.0.9:1/x' },
-    { GEV_COVERAGE_ORIGIN: 'http://10.250.0.9:1/?a=b' },
-    { GEV_COVERAGE_ORIGIN: 'ftp://10.250.0.9:1' },
+    { GEV_COVERAGE_ORIGIN: 'http://u:p@203.0.113.9:1' },
+    { GEV_COVERAGE_ORIGIN: 'http://203.0.113.9:1/x' },
+    { GEV_COVERAGE_ORIGIN: 'http://203.0.113.9:1/?a=b' },
+    { GEV_COVERAGE_ORIGIN: 'ftp://203.0.113.9:1' },
   ])
-    assert.equal(coverageOrigin(env), COVERAGE_ORIGIN, JSON.stringify(env));
-  assert.equal(coverageOrigin({ GEV_COVERAGE_ORIGIN: ' http://10.250.0.9:1/ ' }), 'http://10.250.0.9:1');
+    assert.equal(coverageOrigin(env), null, JSON.stringify(env));
+  assert.equal(
+    coverageOrigin({ GEV_COVERAGE_ORIGIN: ' http://203.0.113.9:1/ ' }),
+    'http://203.0.113.9:1',
+  );
   // the handler really calls the configured origin, and only it
   const s = await boot({
-    env: { GEV_COVERAGE_ORIGIN: 'http://10.250.0.9:8791' },
+    env: { GEV_COVERAGE_ORIGIN: 'http://203.0.113.9:8791' },
     fetchImpl: async () => jsonResponse({ ok: true }),
   });
   try {
     const r = await s.call('GET', '/s4_today/model.json');
     assert.equal(r.status, 200);
-    assert.equal(s.calls[0].url, `http://10.250.0.9:8791/${TOKEN}/cov/s4_today/model.json`);
+    assert.equal(s.calls[0].url, `http://203.0.113.9:8791/${TOKEN}/cov/s4_today/model.json`);
   } finally {
     await s.close();
+  }
+});
+
+test('an unset origin fails closed: 503, no credential read, no request, one fixed log line', async () => {
+  let reads = 0;
+  const s = await boot({
+    env: { GEV_COVERAGE_ORIGIN: undefined },
+    readToken: () => {
+      reads += 1;
+      return TOKEN;
+    },
+  });
+  try {
+    // The local listing needs no origin and still answers.
+    const models = await s.call('GET', '/models');
+    assert.equal(models.status, 200);
+    const r = await s.call('GET', '/s4_today/model.json');
+    assert.equal(r.status, 503);
+    assert.equal(r.json.error, 'coverage-unavailable');
+    assert.equal(s.calls.length, 0, 'nothing is fetched');
+    assert.equal(reads, 0, 'the credential is not touched');
+    assert.deepEqual(s.logs, [['coverage origin: not configured']]);
+    assert.ok(!r.text.includes('203.0.113'));
+  } finally {
+    await s.close();
+  }
+});
+
+test('a malformed origin fails closed: 503 and no request, value never logged', async () => {
+  for (const value of ['not a url', 'ftp://203.0.113.9:1']) {
+    const s = await boot({ env: { GEV_COVERAGE_ORIGIN: value } });
+    try {
+      const r = await s.call('GET', '/s4_today/model.json');
+      assert.equal(r.status, 503, value);
+      assert.equal(r.json.error, 'coverage-unavailable', value);
+      assert.equal(s.calls.length, 0, value);
+      assert.equal(s.logs.length, 1, value);
+      assert.equal(s.logs[0][0], 'coverage origin: not configured', value);
+      assert.ok(!JSON.stringify(s.logs).includes(value), 'the setting is never logged');
+      assert.ok(!r.text.includes(value));
+    } finally {
+      await s.close();
+    }
   }
 });

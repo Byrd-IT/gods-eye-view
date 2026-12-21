@@ -198,7 +198,7 @@ test('globe: one see-through column and one handle per obstacle, labelled "<kind
     {
       id: 'b',
       kind: 'tree',
-      lon: -95.1,
+      lon: -95.6,
       lat: 32.5,
       radiusM: 12,
       heightM: 18,

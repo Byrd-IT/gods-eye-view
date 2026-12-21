@@ -1,10 +1,12 @@
 // Byrd-IT: who may see the AIS loiter-point candidate layer.
 //
-// Card t_7224d971 (owner go, Brandon, Telegram DM 2026-11-29): "mark them
-// with the boat name on the map under alice's login and make it where I can
-// see them under my login also". This is a FIXED 2-account allow-list, not a
-// general sharing feature like trips/sharedWith — the data never belongs to
-// a user, so there is no owner/recipient split, only "can see it or not".
+// Card t_7224d971 (owner go, Brandon, Telegram DM 2026-11-29): the loiter
+// points are marked with the boat name on the map, visible under the owner's
+// login. This is a CLOSED allow-list whose default is the owner's own login
+// only; any second login comes from the private settings file
+// (GEV_LOITER_USERS), never from the code. It is not a general sharing feature
+// like trips/sharedWith — the data never belongs to a user, so there is no
+// owner/recipient split, only "can see it or not".
 //
 // Identity is the same rule as planLibrary/boats/trips: the X-GEV-User header
 // NPM sets from the basic-auth login, honoured only from a trusted proxy
@@ -19,15 +21,15 @@ import { isQaViewer } from '../planLibrary/qaViewers.js';
 
 const USER_NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 
-/** Env var naming the allowed logins (comma list). Unset = the default two. */
+/** Env var naming the allowed logins (comma list). Unset = the default one. */
 export const ALLOWED_USERS_ENV = 'GEV_LOITER_USERS';
-/** Brandon's own login (byrdit) and Alice's login — the owner's exact ask. */
-export const DEFAULT_ALLOWED_USERS = Object.freeze(['byrdit', 'alice']);
+/** The owner's own login (byrdit) alone; more logins live in the private file. */
+export const DEFAULT_ALLOWED_USERS = Object.freeze(['byrdit']);
 
 /**
  * The configured allow-list, lower-cased and validated. A malformed entry in
  * the env override is dropped (never widens access by accident); an override
- * that leaves zero valid names falls back to the default two, so a typo in
+ * that leaves zero valid names falls back to the default one, so a typo in
  * the env cannot accidentally make the layer unreachable by everyone either
  * way round — it simply does not take effect.
  * @param {Record<string, string|undefined>} [env]

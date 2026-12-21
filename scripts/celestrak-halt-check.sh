@@ -13,7 +13,7 @@ set -u
 GEV_DIR="${GEV_DIR:-$HOME/gods-eye-view}"
 HALT="${GEV_CELESTRAK_HALT_FILE:-$GEV_DIR/.gev-cache/celestrak-HALT.json}"
 # A wrong folder must be loud: a missing file means "all clear", so a typo here would hide a stop.
-[ -d "$(dirname "$HALT")" ] || { echo "celestrak check: cache folder $(dirname "$HALT") not found; set GEV_DIR"; exit 2; }
+[ -d "$(dirname "$HALT")" ] || { echo "celestrak check: cache folder $(dirname "$HALT") not found; set GEV_DIR" >&2; exit 2; }
 [ -e "$HALT" ] || exit 0
 INFO="$(python3 - "$HALT" 2>/dev/null <<'PY' || echo "halt file unreadable"
 import datetime, json, sys

@@ -66,7 +66,13 @@ test('byrdit (Brandon) and alice both get the data; a third login gets next() wi
       generatedFrom: 'al.json',
     });
     const load = () => loadCandidates(root);
-    const handler = createLoiterCandidatesHandler({ env: env(), load });
+    // The default is the owner's login alone; the second login in this case's
+    // title comes from the private-settings override, exactly as production
+    // would supply it.
+    const handler = createLoiterCandidatesHandler({
+      env: env({ GEV_LOITER_USERS: 'byrdit,alice' }),
+      load,
+    });
 
     for (const user of ['byrdit', 'alice']) {
       let nextCalled = false;

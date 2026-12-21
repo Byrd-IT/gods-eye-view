@@ -76,7 +76,7 @@ function scene({
     },
   };
   const at = (x, y) =>
-    fromDegrees(-95.16 + (x / VIEW.width) * 0.01, 32.692 - (y / VIEW.height) * 0.008, 110);
+    fromDegrees(-95.66 + (x / VIEW.width) * 0.01, 32.692 - (y / VIEW.height) * 0.008, 110);
   const query = {
     pickPosition(x, y) {
       state.picksWithOverlay = overlay.show;

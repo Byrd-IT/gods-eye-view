@@ -14,7 +14,7 @@ export function makeGrid({
   size = 200,
   topAt = () => 0,
   groundAt = () => 0,
-  origin = { lon: -95.1, lat: 32.55 },
+  origin = { lon: -95.6, lat: 32.55 },
 } = {}) {
   const M = metersPerDegree(origin.lat);
   const ll = (x, y) => ({

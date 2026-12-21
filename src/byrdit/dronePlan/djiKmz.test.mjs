@@ -24,10 +24,10 @@ const load = (id) => new Uint8Array(readFileSync(new URL(`${id}.kmz`, dir)));
 const mini5 = getPreset('dji-mini-5-pro');
 const codes = (list) => list.map((x) => x.code);
 
-test('the fixtures are the real DJI Fly files (sha256)', () => {
+test('the fixtures are the DJI Fly files, longitudes moved 0.5 degree west (sha256)', () => {
   const sha = (id) => createHash('sha256').update(load(id)).digest('hex');
-  assert.match(sha(A), /^674137ca.*6608$/);
-  assert.match(sha(B), /^ba616447.*a4a3$/);
+  assert.match(sha(A), /^46db1c46.*12d3$/);
+  assert.match(sha(B), /^28c099b6.*2c60$/);
 });
 
 test('missionIdFromFileName: UUID, browser suffixes stripped', () => {
@@ -60,7 +60,7 @@ test('DJI Fly file 9560 (3 waypoints) is read from waylines.wpml', async () => {
   assert.equal(m.wayline.executeHeightMode, 'relativeToStartPoint');
   const w0 = m.waypoints[0];
   assert.equal(w0.index, 0);
-  assert.ok(Math.abs(w0.lon - -95.1526365616652) < 1e-9);
+  assert.ok(Math.abs(w0.lon - -95.6526365616652) < 1e-9);
   assert.ok(Math.abs(w0.lat - 32.6907613486555) < 1e-9);
   assert.equal(w0.heightM, 50);
   assert.equal(w0.speedMs, 2.5);
@@ -83,7 +83,7 @@ test('DJI Fly file 8A05 (2 waypoints, towardPOI): POI is LAT,LON,ALT', async () 
   assert.equal(w0.heading.mode, 'towardPOI');
   assert.deepEqual(w0.heading.poi, {
     lat: 32.203121,
-    lon: -95.728449,
+    lon: -96.228449,
     altM: 50,
   });
   assert.equal(m.waypoints[1].heading.mode, 'followWayline');

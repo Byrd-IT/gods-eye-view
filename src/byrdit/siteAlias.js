@@ -31,10 +31,14 @@ const siteName =
 const groupName =
   clean(META.VITE_GEV_SPLAT_GROUP_NAME) ||
   clean(PROC.VITE_GEV_SPLAT_GROUP_NAME);
-const groupPrefix =
+// Lower-cased: layer ids are compared lower-case (overlayGroups' groupOfOverlay), so a prefix written
+// in capitals in the settings file still selects its group.
+const groupPrefix = (
   clean(META.VITE_GEV_SPLAT_GROUP_PREFIX) ||
-  clean(PROC.VITE_GEV_SPLAT_GROUP_PREFIX);
-const accountSite =
+  clean(PROC.VITE_GEV_SPLAT_GROUP_PREFIX) ||
+  ''
+).toLowerCase();
+const accountSiteName =
   clean(META.VITE_GEV_ACCOUNT_SITE) || clean(PROC.VITE_GEV_ACCOUNT_SITE);
 const secureUrl =
   clean(META.VITE_GEV_SECURE_URL, 200) || clean(PROC.VITE_GEV_SECURE_URL, 200);
@@ -49,14 +53,23 @@ export const SECURE_URL_ALIAS = 'https://gev.example.com';
 export const SITE_NAME = siteName;
 export const SPLAT_GROUP_NAME = groupName;
 export const SPLAT_GROUP_PREFIX = groupPrefix || SPLAT_GROUP_PREFIX_ALIAS;
-export const ACCOUNT_SITE = accountSite || ACCOUNT_SITE_ALIAS;
+export const ACCOUNT_SITE = accountSiteName || ACCOUNT_SITE_ALIAS;
 export const SECURE_URL = secureUrl.startsWith('https://')
   ? secureUrl
   : SECURE_URL_ALIAS;
 
-/** `text` with the alias word swapped for the real name, when a real name is set. */
-export function withName(text, alias, real) {
-  return real && real !== alias ? String(text).replace(alias, real) : text;
+/**
+ * The account site as it stands when the server asks: the same setting the page reads, taken from the
+ * environment at call time rather than at import time, so a server started or tested with the value set
+ * later still words its message with it. Lazy on purpose: server code that mounts this module early
+ * (server/byrdit/viewCapture/api.js) must not freeze the alias in place.
+ * @param {Record<string, string|undefined>} [env]
+ * @returns {string} The account site, or its alias when nothing usable is set.
+ */
+export function accountSite(
+  env = typeof process !== 'undefined' && process.env ? process.env : {},
+) {
+  return clean(env.VITE_GEV_ACCOUNT_SITE) || ACCOUNT_SITE_ALIAS;
 }
 
 /** A regular expression that matches ids starting with `prefix` (the prefix is matched literally). */

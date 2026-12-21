@@ -24,7 +24,7 @@
 import { libraryIdentity } from '../planLibrary/identity.js';
 import { admitsStateChange } from '../planLibrary/api.js';
 import { LibraryError } from '../planLibrary/store.js';
-import { ACCOUNT_SITE } from '../../../src/byrdit/siteAlias.js';
+import { accountSite } from '../../../src/byrdit/siteAlias.js';
 import {
   MAX_CONTEXT_BYTES,
   MAX_IMAGE_BYTES,
@@ -294,7 +294,7 @@ export function createViewCaptureHandler({ store, env = process.env } = {}) {
     if (!who) {
       return send(res, 401, {
         error: 'no-identity',
-        message: `Sign in through ${ACCOUNT_SITE} to use captures`,
+        message: `Sign in through ${accountSite()} to use captures`,
       });
     }
     if (!who.admin) {

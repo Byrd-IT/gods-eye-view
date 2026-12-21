@@ -55,6 +55,13 @@ import { MAX_OBSTACLES } from './obstacles.js';
 import { readZip, readZipAsync } from './zip.js';
 import { checkMission, parseDjiKmz } from './djiKmz.js';
 import { makeGrid } from './surfaceFixtures.mjs';
+import { ACCOUNT_SITE } from '../siteAlias.js';
+
+// The sign-in note names the account site (siteAlias): a test that hard-coded the alias would pass here
+// and fail wherever the private settings are in the environment.
+const SIGN_IN_NOTE = new RegExp(
+  `Sign in through ${ACCOUNT_SITE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`,
+);
 
 // ---------------------------------------------------------------- DOM stub --
 class El {
@@ -3173,7 +3180,7 @@ test('with no library (not signed in) the panel says so and import still works',
   const note = w.find(
     (n) => n.getAttribute?.('data-role') === 'library-note',
   )[0];
-  assert.match(note.textContent, /Sign in through the main site/);
+  assert.match(note.textContent, SIGN_IN_NOTE);
   w.handle.destroy();
 });
 
@@ -3407,7 +3414,7 @@ test('a request with no trusted identity gives the sign-in note and no list', as
     assert.match(
       w.find((n) => n.getAttribute?.('data-role') === 'library-note')[0]
         .textContent,
-      /Sign in through the main site/,
+      SIGN_IN_NOTE,
     );
     assert.equal(btn(w, 'library-save')[0].disabled, true);
     w.handle.destroy();

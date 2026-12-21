@@ -12,7 +12,9 @@
  *      arrow keys move it; the Compare slider moves the right-side year
  *   C. the same at a phone size (412 x 915, touch)
  * Page errors and failed requests are listed, not failed on.
- *   node scripts/qa-naip-compare.mjs --url http://127.0.0.1:4392 --out <dir>
+ *   node scripts/qa-naip-compare.mjs --url http://127.0.0.1:4392 --out <dir> \
+ *     --place "lat,lon"        (or GEV_QA_PLACE="lat,lon"; the place must be
+ *                               covered by a historic aerial and recent NAIP)
  * It only reads and toggles UI state in a fresh browser context, so it is safe
  * against a live server too.
  */
@@ -29,6 +31,45 @@ const BASE = arg('--url', 'http://127.0.0.1:4392').replace(/\/+$/, '');
 const { scrub, redact } = makeNaipRedactors(BASE);
 const OUT = path.resolve(arg('--out', 'qa-naip-compare'));
 const SETTLE_MS = Number(arg('--settle-ms', '9000'));
+
+/**
+ * The place the map is pointed at must be covered by the historic aerial and
+ * by the recent imagery; that is a private location, so it is never written
+ * here. Give it as "lat,lon" with --place or in GEV_QA_PLACE.
+ */
+function readPlace() {
+  const raw = String(
+    arg('--place', process.env.GEV_QA_PLACE ?? '') ?? '',
+  ).trim();
+  if (!raw) {
+    throw new Error(
+      'no place given: pass --place "lat,lon" or set GEV_QA_PLACE="lat,lon" ' +
+        '(a place covered by the historic aerial and the recent NAIP imagery)',
+    );
+  }
+  const parts = raw.split(',').map((s) => Number(s.trim()));
+  const [lat, lon] = parts;
+  if (
+    parts.length !== 2 ||
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lon) ||
+    Math.abs(lat) > 85 ||
+    Math.abs(lon) > 180
+  ) {
+    // The value itself is not echoed: it is a private location.
+    throw new Error(
+      'bad place: expected "lat,lon" in degrees (e.g. "0,0") from --place or GEV_QA_PLACE',
+    );
+  }
+  return { lat, lon, height: 2500 };
+}
+let PLACE;
+try {
+  PLACE = readPlace();
+} catch (e) {
+  console.error(`qa-naip-compare: ${e.message}`);
+  process.exit(2);
+}
 fs.mkdirSync(OUT, { recursive: true });
 
 for (const ev of ['uncaughtException', 'unhandledRejection']) {
@@ -58,9 +99,8 @@ const VIEWPORTS = {
     hasTouch: true,
   },
 };
-// Big Sandy, TX: covered by the Upshur 1939 historic aerial and by NAIP 2024.
-const PLACE = { lat: 32.5826, lon: -95.6075, height: 2500 };
-const HIST_TILE = /\/basemap\/naip\/regional\/hist-upshur-[^/]+\/\d+\/\d+\/\d+/;
+// Historic tiles come from the regional historic layer of the requested place.
+const HIST_TILE = /\/basemap\/naip\/regional\/hist-[^/]+\/\d+\/\d+\/\d+/;
 
 const browser = await puppeteer.launch({
   headless: true,

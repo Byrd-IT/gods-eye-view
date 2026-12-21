@@ -70,7 +70,7 @@ function makeTiff({ width, height, values, originE, originN, cell, zone, nodata 
   return Buffer.concat([head, data, ...tail, ifd]);
 }
 
-const ORIGIN = lonLatToUtm(-95.1, 32.55, 15, true);
+const ORIGIN = lonLatToUtm(-95.6, 32.55, 15, true);
 
 test('geotiff: reads size, corner, zone and values', () => {
   const t = readGeoTiff(
@@ -124,7 +124,7 @@ test('builder: top over ground, holes stay holes, coarser cells keep the highest
 
 test('builder: utm back to lon/lat agrees with the forward maths', () => {
   const p = utmToLonLat(ORIGIN.e, ORIGIN.n, 15, true);
-  assert.ok(Math.abs(p.lon - -95.1) < 1e-7 && Math.abs(p.lat - 32.55) < 1e-7);
+  assert.ok(Math.abs(p.lon - -95.6) < 1e-7 && Math.abs(p.lat - 32.55) < 1e-7);
 });
 
 function fakeRes() {
