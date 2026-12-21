@@ -24,7 +24,7 @@ const load = (id) => new Uint8Array(readFileSync(new URL(`${id}.kmz`, dir)));
 const mini5 = getPreset('dji-mini-5-pro');
 const codes = (list) => list.map((x) => x.code);
 
-test('the fixtures are the DJI Fly files, longitudes moved 0.5 degree west (sha256)', () => {
+test('the fixtures are the DJI Fly sample files (sha256)', () => {
   const sha = (id) => createHash('sha256').update(load(id)).digest('hex');
   assert.match(sha(A), /^46db1c46.*12d3$/);
   assert.match(sha(B), /^28c099b6.*2c60$/);

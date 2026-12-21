@@ -29,8 +29,8 @@ function groupSites(docs) {
 }
 
 const doc = (over) => ({
-  site_id: 'USGS-08019500',
-  site_name: 'Big Sandy Ck nr Big Sandy, TX',
+  site_id: 'USGS-00000001',
+  site_name: 'Example Ck nr Example Town, TX',
   site_type_code: 'ST',
   state_name: 'Texas',
   location: { lat: 32.604, lon: -95.5916 },
@@ -65,7 +65,7 @@ test(
     ]);
     assert.equal(features.length, 2);
     const big = features.find(
-      (f) => f.properties.usgs_site_id === 'USGS-08019500',
+      (f) => f.properties.usgs_site_id === 'USGS-00000001',
     );
     assert.deepEqual(big.geometry.coordinates, [-95.5916, 32.604]);
     assert.deepEqual(

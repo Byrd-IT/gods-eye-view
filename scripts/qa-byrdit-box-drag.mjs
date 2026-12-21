@@ -107,7 +107,7 @@ async function open(kind) {
     .getByRole('button', { name: 'NOT NOW' })
     .click({ timeout: 2000 })
     .catch(() => {});
-  // The ranch at street scale looking straight down: ground under every press.
+  // The example site at street scale looking straight down: ground under every press.
   await page.evaluate(() => {
     const c = window.__godsEyeView.viewer.camera;
     const lon = (-95.6 * Math.PI) / 180;

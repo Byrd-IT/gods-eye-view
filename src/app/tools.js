@@ -493,8 +493,8 @@ export function createApplicationTools({
   }
 
   // DISPLAY ▸ AIS LOITER CANDIDATES (Byrd-IT, card t_7224d971): a private
-  // map layer visible only to the two accounts the server answers for
-  // (byrdit, alice). No panel, no toggle, no error toast for anyone else --
+  // map layer visible only to the logins the server answers for
+  // (the owner login by default). No panel, no toggle, no error toast for anyone else --
   // an unauthorized caller's fetch answers null and nothing is ever drawn.
   // Built on createLocalGeoJsonLayer (same factory oceanLayers/usgsWater
   // use), called directly rather than registered as a Data Layers catalog

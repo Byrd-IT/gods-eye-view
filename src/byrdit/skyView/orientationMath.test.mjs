@@ -259,7 +259,7 @@ test('states, messages, accuracy and align helpers', () => {
   for (const state of ORIENTATION_STATES.slice(1))
     assert.ok(orientationMessage(state).length > 10, state);
   assert.equal(orientationMessage('off'), '');
-  assert.match(orientationMessage('insecure'), new RegExp(SECURE_URL));
+  assert.match(orientationMessage('insecure'), new RegExp(SECURE_URL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   assert.match(orientationMessage('denied'), /Drag still works/);
   assert.match(orientationMessage('unsupported'), /Drag/);
   assert.match(orientationMessage('calibrating'), /figure 8/);

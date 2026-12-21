@@ -294,7 +294,7 @@ export function createViewCaptureHandler({ store, env = process.env } = {}) {
     if (!who) {
       return send(res, 401, {
         error: 'no-identity',
-        message: `Sign in through ${accountSite()} to use captures`,
+        message: `Sign in through ${accountSite(env)} to use captures`,
       });
     }
     if (!who.admin) {

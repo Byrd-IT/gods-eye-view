@@ -6,11 +6,11 @@ read from the private settings file (the checkout's `.env`, which is never commi
 
 | Setting key | Alias in the code (the default) | What it does | Restart |
 |---|---|---|---|
-| `VITE_GEV_SITE_NAME` | `Ranch` | name in the map-layer group titles "<name> builds" and "<name> splats" | yes |
-| `VITE_GEV_SPLAT_GROUP_NAME` | `Example` | name of the second splat group, "<name> splats" | yes |
-| `VITE_GEV_SPLAT_GROUP_PREFIX` | `odm-sp-example-` | layer-id prefix (lower-cased before matching) that files a splat build under that group | yes |
-| `VITE_GEV_ACCOUNT_SITE` | `the main site` | "Sign in through <site> to ..." messages (read at call time on the server by `accountSite(env)`) | yes |
-| `VITE_GEV_SECURE_URL` | `https://gev.example.com` | the secure address the "point at the sky" message asks for | yes |
+| `VITE_GEV_SITE_NAME` | `Ranch` | name in the map-layer group titles "<name> builds" and "<name> splats" | rebuild (build-time values; a restart alone is not enough) |
+| `VITE_GEV_SPLAT_GROUP_NAME` | `Example` | name of the second splat group, "<name> splats" | rebuild (build-time values; a restart alone is not enough) |
+| `VITE_GEV_SPLAT_GROUP_PREFIX` | `odm-sp-example-` | layer-id prefix (lower-cased before matching) that files a splat build under that group | rebuild (build-time values; a restart alone is not enough) |
+| `VITE_GEV_ACCOUNT_SITE` | `the main site` | "Sign in through <site> to ..." messages (read at call time on the server by `accountSite(env)`) | rebuild (build-time values; a restart alone is not enough) |
+| `VITE_GEV_SECURE_URL` | `https://gev.example.com` | the secure address the "point at the sky" message asks for | rebuild (build-time values; a restart alone is not enough) |
 | `GEV_COVERAGE_ORIGIN` | unset = nothing served (503 `coverage-unavailable`, no fetch); example `http://203.0.113.103:8791` | required private origin of the coverage proxy (never taken from a request) | yes |
 | `GEV_COVERAGE_NAS_ROOT` | `/mnt/example_share/map_builds` | NAS folder of the coverage models (key already existed) | yes |
 | `GEV_WAYBACK_CONTACT` | `+https://gev.example.com; admin@example.com` | contact part of the User-Agent sent to the imagery provider | yes |

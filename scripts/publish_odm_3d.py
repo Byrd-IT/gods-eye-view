@@ -72,10 +72,11 @@ def _origin() -> str:
                         value = rest.strip().strip("\"'")
         except OSError:
             pass
-    return value.rstrip("/") if re.fullmatch(r"https?://[A-Za-z0-9._:\[\]-]+(/[A-Za-z0-9._/-]*)?/?", value) else "http://10.250.0.101:8480/hires"
+    return value.rstrip("/") if re.fullmatch(r"https?://[A-Za-z0-9._:\[\]-]+(/[A-Za-z0-9._/-]*)?/?", value) else ""
 
 
-ORIGIN = _origin()
+ORIGIN = _origin() or "http://10.250.0.101:8480/hires"
+ORIGIN_CONFIGURED = bool(_origin())
 GDAL_PY = "/opt/gev-basemap/gdalenv/bin/python3"
 # The GEV relay (overlaysProxy.js ODM3D_FILE_ROUTE) serves only these file names.
 TILE_URI_RE = re.compile(r"^(?:[A-Za-z0-9_-]{1,64}/){0,2}[A-Za-z0-9_-]{1,96}\.(?:json|b3dm|glb|i3dm|pnts|cmpt|jpg|png)$")
@@ -323,6 +324,8 @@ def parse_source(value: str):
 
 
 def check_args(args) -> None:
+    if not ORIGIN_CONFIGURED and not args.dry_run:
+        raise Fail("GEV_ODM_ORIGIN is not set (or is not a http(s) address): set it in the environment or in ~/.config/gev/publish_odm_3d.env before publishing; nothing was copied")
     if not ID_RE.fullmatch(args.id):
         raise Fail("--id must look like odm-3d-<8 hex>: lower case, starts with odm- (that prefix files it under Ranch builds)")
     if not NAME_RE.fullmatch(args.name):

@@ -1021,7 +1021,7 @@ test('clear view ACCEPT: denied, insecure and unsupported messages stay visible 
   click(lan.doc.body.find('clear'));
   assert.match(
     lan.doc.body.find('clear-text').textContent,
-    new RegExp(SECURE_URL),
+    new RegExp(SECURE_URL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
   );
 
   const none = setup({ orientationWindow: sensorWindow({ apis: false }) });

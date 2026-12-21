@@ -1282,10 +1282,13 @@ async function route(req, res, rest, options, identity) {
   // answer 503 without reading the credential and without any request. Exactly
   // one fixed line is logged and the setting's value never enters it.
   if (!options.origin) {
-    try {
-      options.logger.error('coverage origin: not configured');
-    } catch {
-      // Logging must never change the answer.
+    if (!options.originLogged) {
+      options.originLogged = true; // one line per handler, not one per request
+      try {
+        options.logger.error('coverage origin: not configured');
+      } catch {
+        // Logging must never change the answer.
+      }
     }
     throw new CoverageError('coverage-unavailable', 503);
   }

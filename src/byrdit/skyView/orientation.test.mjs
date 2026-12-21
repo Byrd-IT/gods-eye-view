@@ -146,7 +146,7 @@ test('insecure page (LAN http): state insecure with the https address; nothing i
   const { c } = controller(win, { isSecureContext: false });
   assert.equal(await c.start(), 'insecure');
   assert.equal(win.calls.length, 0, 'no permission prompt on http');
-  assert.match(c.info.message, new RegExp(SECURE_URL));
+  assert.match(c.info.message, new RegExp(SECURE_URL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   assert.equal(win.listeners.size, 0);
 });
 
