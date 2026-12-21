@@ -73,6 +73,7 @@ const LAN_PORT = Number(arg('--lan-port', '4339'));
 // The insecure-address message names the secure address; the app takes it from
 // the same private setting (src/byrdit/siteAlias.js), so match that value
 // literally instead of writing an address here.
+// This script does not read .env: export VITE_GEV_SECURE_URL first when you run it against a real build.
 const SECURE_URL_RE = new RegExp(
   SECURE_URL.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
 );

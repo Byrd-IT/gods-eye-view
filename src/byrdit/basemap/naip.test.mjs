@@ -260,7 +260,7 @@ test('naip: years and regions are discovered from config (live only, sorted)', (
   assert.deepEqual(
     NAIP.regional.map((r) => [r.id, r.year]),
     [
-      ['hist-upshur-1939', 1939],
+      ['hist-example-1939', 1939],
       ['hires-2018', 2018],
       ['hires-2024', 2024],
     ],
@@ -348,7 +348,7 @@ test('naip: a regional-only year uses the nearest statewide NAIP outside the cou
   assert.equal(p.nearest, true);
   assert.deepEqual(
     p.layers.map((l) => l.key),
-    ['naip-2024', 'regional-hist-upshur-1939'],
+    ['naip-2024', 'regional-hist-example-1939'],
   );
   assert.match(
     p.label,

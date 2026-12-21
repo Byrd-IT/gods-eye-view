@@ -10,7 +10,8 @@
 //   VITE_GEV_ACCOUNT_SITE        alias "the main site"       "Sign in through <site> to ..." messages
 //   VITE_GEV_SECURE_URL          alias "https://gev.example.com"  address the sensor message asks for
 //
-// A change needs a restart of the service (vite reads `.env` once at start). The same names are read from
+// A change needs a restart of the service when it runs the dev server (vite reads `.env` once at start) and a
+// rebuild when the page is served from a build (`vite preview`). The same names are read from
 // process.env on the server and in tests, so one setting serves both sides.
 
 const META =

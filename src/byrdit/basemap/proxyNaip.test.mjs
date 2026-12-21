@@ -147,7 +147,7 @@ test('composeNaip: live entries only, field by field, no upstream detail', () =>
   assert.deepEqual(
     browser.regional.map((r) => [r.id, r.year, r.credit, r.minzoom, r.maxzoom]),
     [
-      ['hist-upshur-1939', 1939, 'TxGIO / USDA 1939', 12, 16],
+      ['hist-example-1939', 1939, 'TxGIO / USDA 1939', 12, 16],
       ['hires-2018', 2018, 'TxGIO / StratMap East Texas 2018', 14, 20],
       ['hires-2024', 2024, 'TxGIO / ETCOG 2024', 14, 20],
     ],
@@ -160,7 +160,7 @@ test('composeNaip: live entries only, field by field, no upstream detail', () =>
   assert.deepEqual(routes.years.get(2024), { archive: '2024/naip-tx-2024' });
   assert.equal(routes.years.has(2022), false); // building, not live
   assert.deepEqual(routes.regional.get('hires-2024'), {
-    archive: '2024/hires-wood-upshur-2024',
+    archive: '2024/hires-example-2024',
     port: 12353,
   });
   assert.equal(routes.regional.has('hist-wood-1949'), false); // staged
@@ -209,7 +209,7 @@ test('resolveNaipTile: strict routes, unknown year/id = null, edge port applied'
     ),
     {
       bases: ['http://127.0.0.1:12353', 'http://10.250.0.105:12353'],
-      path: '/2024/hires-wood-upshur-2024/20/1/2.webp',
+      path: '/2024/hires-example-2024/20/1/2.webp',
     },
   );
   for (const bad of [
@@ -314,7 +314,7 @@ test('proxy: regional tiles go to the hires server on its edge port', async () =
     );
     assert.deepEqual(
       up.seen.filter((s) => s.who === 'hires').map((s) => s.url),
-      ['/2024/hires-wood-upshur-2024/20/250000/400000.webp'],
+      ['/2024/hires-example-2024/20/250000/400000.webp'],
     );
   } finally {
     await front.close();
