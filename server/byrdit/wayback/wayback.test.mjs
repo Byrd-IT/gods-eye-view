@@ -8,7 +8,9 @@ import {
   createReleaseStore,
   normalizeReleases,
   WaybackConfigError,
+  WAYBACK_CONTACT_ENV,
   WAYBACK_USER_AGENT,
+  waybackUserAgent,
   RELEASE_TTL_MS,
 } from './releases.js';
 import {
@@ -1178,4 +1180,17 @@ test('handler: /info goes through the shared rate limiter (cap holds)', async ()
   assert.ok(rs.every((r) => r.status === 200));
   assert.ok(peak <= 2, `peak concurrency ${peak} <= 2`);
   assert.ok(peak >= 1);
+});
+
+test('user agent: the contact in the code is an alias; the private setting names the real one', () => {
+  assert.equal(WAYBACK_CONTACT_ENV, 'GEV_WAYBACK_CONTACT');
+  assert.match(WAYBACK_USER_AGENT, /example\.com/);
+  assert.equal(waybackUserAgent({}), WAYBACK_USER_AGENT);
+  assert.equal(
+    waybackUserAgent({ GEV_WAYBACK_CONTACT: '+https://gev.example.net; ops@example.net' }),
+    'GodsEyeView-Byrd-IT/1.0 (+https://gev.example.net; ops@example.net) wayback-viewer',
+  );
+  // empty, too long, parentheses, control characters or non-ASCII: the alias default, never a broken header
+  for (const bad of ['', '   ', 'x'.repeat(161), 'a (b)', 'a\r\nX-Evil: 1', 'caf\u00e9'])
+    assert.equal(waybackUserAgent({ GEV_WAYBACK_CONTACT: bad }), WAYBACK_USER_AGENT, JSON.stringify(bad));
 });

@@ -4,10 +4,10 @@
 // through the HTTP proxy in ./api.js. They are published to the NAS now, so
 // this module reads them straight off the mount instead:
 //
-//   <root>/byrd_ranch/<version>/cov/<model>/model.json …
+//   <root>/ranch_site/<version>/cov/<model>/model.json …
 //   <root>/_coverage/<model>/model.json …
 //
-// `<root>` is GEV_COVERAGE_NAS_ROOT, /mnt/byrd_it_public_share/map_builds by
+// `<root>` is GEV_COVERAGE_NAS_ROOT, /mnt/example_share/map_builds by
 // default. Nothing here is reachable from a browser: the model id is already
 // allow-listed by matchCoverageRoute(), the folder comes from the validated
 // manifest `nas` value or from the fixed `_coverage/<id>` shape, and every
@@ -47,7 +47,7 @@ import { COVERAGE_ASSET_LIMITS, CoverageError } from './api.js';
 import { expandCompact, validateCompactEnvelope } from '../../../src/byrdit/photoCoverage/compactCodec.js';
 
 export const COVERAGE_NAS_ROOT_ENV = 'GEV_COVERAGE_NAS_ROOT';
-export const DEFAULT_COVERAGE_NAS_ROOT = '/mnt/byrd_it_public_share/map_builds';
+export const DEFAULT_COVERAGE_NAS_ROOT = '/mnt/example_share/map_builds';
 export const COVERAGE_SOURCE_ENV = 'GEV_COVERAGE_SOURCE';
 /** Largest compact sidecar this reader will hand out. */
 export const COVERAGE_COMPACT_MAX_BYTES = 64 * 1024 * 1024;
@@ -76,7 +76,7 @@ const KEEPSET_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.json$/;
 const KEEPSET_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,59}$/;
 /** Any coverage model id: static, splat camera or cm_ build. */
 const COVERAGE_MODEL_ID = /^[a-z0-9][a-z0-9_-]{0,40}$/;
-/** SPEC: `byrd_ranch/<version>/cov/<id>` or `_coverage/<id>`. */
+/** SPEC: `ranch_site/<version>/cov/<id>` or `_coverage/<id>`. */
 const NAS_PUBLISHED = /^[A-Za-z0-9][A-Za-z0-9_-]{0,40}\/[A-Za-z0-9][A-Za-z0-9._-]{0,80}\/cov\/([a-z0-9][a-z0-9_-]{0,40})$/;
 const NAS_FLAT = /^_coverage\/([a-z0-9][a-z0-9_-]{0,40})$/;
 

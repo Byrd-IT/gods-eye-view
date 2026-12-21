@@ -53,8 +53,8 @@ test('codes: M7, M7-2 for flight 2 of several, padded for files', () => {
   assert.equal(flightCodePadded(7), 'M07');
   assert.equal(flightCodePadded(12, 0, 2), 'M12-1');
   assert.equal(
-    flightTitle({ no: 7, name: 'Byrd Ranch ring A' }),
-    'M07 Byrd Ranch ring A',
+    flightTitle({ no: 7, name: 'Example Ranch ring A' }),
+    'M07 Example Ranch ring A',
   );
   assert.equal(
     flightTitle({ no: 7, name: 'ring A' }, 1, 3),
@@ -262,7 +262,7 @@ test('cheat sheet: M numbers, flown state and date, trash left out', () => {
       missionNo: 1,
       name: 'Ring A',
       status: 'planned',
-      site: 'Byrd Ranch',
+      site: 'Example Ranch',
     },
     { id: 'c', missionNo: 3, name: 'Gone', status: 'planned', deletedAt: 5 },
     { id: 'd', name: 'no number yet', status: 'planned' },
@@ -275,7 +275,7 @@ test('cheat sheet: M numbers, flown state and date, trash left out', () => {
     when: new Date(2026, 10, 3),
     user: 'brandon',
   });
-  assert.match(text, /\[ \] M1 +Ring A @ Byrd Ranch +- not flown/);
+  assert.match(text, /\[ \] M1 +Ring A @ Example Ranch +- not flown/);
   assert.match(text, /\[x\] M2 +Shop <roof> +- FLOWN 2026-11-0[34]/);
   assert.doesNotMatch(text, /Gone|no number yet/);
   assert.match(text, /Placeholders to create: M1, M2/);
@@ -288,7 +288,7 @@ test('cheat sheet: M numbers, flown state and date, trash left out', () => {
 
 test("export with a label: M07 file names, picture, README; still DJI Fly's form", async () => {
   const result = build();
-  const label = { no: 7, name: 'Byrd Ranch ring A' };
+  const label = { no: 7, name: 'Example Ranch ring A' };
   const pic = new Uint8Array([0xff, 0xd8, 1, 2, 0xff, 0xd9]);
   const files = readZip(
     buildBundleZip(result, {

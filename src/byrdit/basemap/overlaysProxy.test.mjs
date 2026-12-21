@@ -112,11 +112,11 @@ test('overlays flag: off unless GEV_BASEMAP_OVERLAYS=1', () => {
   assert.equal(overlaysEnabled({ GEV_BASEMAP_OVERLAYS: '1' }), true);
   const s = basemapSettingsFromEnv({
     GEV_BASEMAP_OVERLAYS: '1',
-    GEV_BASEMAP_OVERLAYS_CONFIG: 'http://10.10.99.101:8480/hires/m2/overlays.json, /x.json',
+    GEV_BASEMAP_OVERLAYS_CONFIG: 'http://10.250.0.101:8480/hires/m2/overlays.json, /x.json',
   });
   assert.equal(s.overlays, true);
   assert.deepEqual(s.overlaysConfig, [
-    'http://10.10.99.101:8480/hires/m2/overlays.json',
+    'http://10.250.0.101:8480/hires/m2/overlays.json',
     '/x.json',
   ]);
   assert.equal(basemapSettingsFromEnv({}).overlays, false);
@@ -145,7 +145,7 @@ test('composeOverlays: live layers only, field by field, no upstream detail', ()
   ]);
   assert.equal(basemapConfigLeakCount({ overlays: browser }), 0);
   const text = JSON.stringify(browser);
-  for (const secretish of ['10.10.99', 'sha256', 'pmtiles', '12353', 'archive', 'm2/'])
+  for (const secretish of ['10.250.0', 'sha256', 'pmtiles', '12353', 'archive', 'm2/'])
     assert.ok(!text.includes(secretish), secretish);
   assert.equal(routes.has('staged'), false);
   assert.deepEqual(routes.get('contours'), {
@@ -175,11 +175,11 @@ test('composeOverlays: bad entries dropped; nothing usable = unavailable', () =>
 /** A published Gaussian splat, as the M2 sync now writes it. */
 const SPLAT_3D = {
   id: 'odm-sp-0a1b2c3d',
-  name: 'Splat (test) Byrd Ranch north',
+  name: 'Splat (test) Example Ranch north',
   kind: 'overlay-3d',
   format: '3dtiles',
   archive: 'odm3d/odm-sp-0a1b2c3d',
-  bounds: [-95.1545, 32.6896, -95.1511, 32.6918],
+  bounds: [-95.6545, 32.6896, -95.6511, 32.6918],
   ground_m: 112,
   status: 'live-data',
   splat: true,

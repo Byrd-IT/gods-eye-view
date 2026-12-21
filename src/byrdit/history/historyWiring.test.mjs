@@ -92,12 +92,12 @@ test('server composition: Vite allowedHosts decide the Host rule', async () => {
   const server = fakeServer([
     'localhost',
     '127.0.0.1',
-    'godseyeview.byrd-it.com',
+    'gev.example.com',
   ]);
   plugin.configureServer(server);
   const [mw] = server.stack;
-  assert.equal(await hit(mw, { host: 'godseyeview.byrd-it.com' }), 404);
-  assert.equal(await hit(mw, { host: '10.10.99.104:4173' }), 404); // IP literal
+  assert.equal(await hit(mw, { host: 'gev.example.com' }), 404);
+  assert.equal(await hit(mw, { host: '10.250.0.104:4173' }), 404); // IP literal
   assert.equal(await hit(mw, { host: 'rebind.attacker.example' }), 403);
 });
 
@@ -118,21 +118,21 @@ test('server composition: GEV_RATELIMIT_HISTORY_PER_MIN caps per client', async 
 });
 
 test('client key: X-Real-IP only from a trusted proxy, malformed falls back', () => {
-  const key = historyClientKey({ GEV_TRUSTED_PROXIES: '10.10.99.102' });
+  const key = historyClientKey({ GEV_TRUSTED_PROXIES: '10.250.0.102' });
   const req = (ip, real) => ({
     socket: { remoteAddress: ip },
     headers: real === undefined ? {} : { 'x-real-ip': real },
   });
-  assert.equal(key(req('10.10.99.102', '203.0.113.9')), 'proxied:203.0.113.9');
+  assert.equal(key(req('10.250.0.102', '203.0.113.9')), 'proxied:203.0.113.9');
   assert.equal(
-    key(req('::ffff:10.10.99.102', '203.0.113.9')),
+    key(req('::ffff:10.250.0.102', '203.0.113.9')),
     'proxied:203.0.113.9',
   );
-  assert.equal(key(req('10.10.99.102', 'x'.repeat(80))), '10.10.99.102');
-  assert.equal(key(req('10.10.99.102')), '10.10.99.102');
+  assert.equal(key(req('10.250.0.102', 'x'.repeat(80))), '10.250.0.102');
+  assert.equal(key(req('10.250.0.102')), '10.250.0.102');
   assert.equal(key(req('198.51.100.1', '203.0.113.9')), '198.51.100.1');
   assert.equal(
-    historyClientKey({})(req('10.10.99.102', '1.2.3.4')),
-    '10.10.99.102',
+    historyClientKey({})(req('10.250.0.102', '1.2.3.4')),
+    '10.250.0.102',
   );
 });

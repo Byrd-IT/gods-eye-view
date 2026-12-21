@@ -59,7 +59,7 @@ const VIEWPORTS = {
   },
 };
 // Big Sandy, TX: covered by the Upshur 1939 historic aerial and by NAIP 2024.
-const PLACE = { lat: 32.5826, lon: -95.1075, height: 2500 };
+const PLACE = { lat: 32.5826, lon: -95.6075, height: 2500 };
 const HIST_TILE = /\/basemap\/naip\/regional\/hist-upshur-[^/]+\/\d+\/\d+\/\d+/;
 
 const browser = await puppeteer.launch({

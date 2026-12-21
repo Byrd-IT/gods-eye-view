@@ -9,7 +9,7 @@ whose `node_modules` links to the live checkout.
 ## What changes
 
 As inspected, `gods-eye-view.service` runs the Vite **dev** server from
-`/home/brandonabyrd/gods-eye-view`, on `0.0.0.0:4173` with `--strictPort`.
+`/home/gev/gods-eye-view`, on `0.0.0.0:4173` with `--strictPort`.
 Do not assume loopback-only binding: preserve the current bind during cutover
 unless the proxy/network path is separately verified and a bind change approved.
 The preview command runs a Node/Vite server and the API plugins, not just static
@@ -126,7 +126,7 @@ existing unit/drop-ins and use a systemd drop-in to replace only `ExecStart`:
 ```ini
 [Service]
 ExecStart=
-ExecStart=/home/brandonabyrd/gods-eye-view/node_modules/.bin/vite preview --host 0.0.0.0 --port 4173 --strictPort
+ExecStart=/home/gev/gods-eye-view/node_modules/.bin/vite preview --host 0.0.0.0 --port 4173 --strictPort
 ```
 
 This assumes the reviewed matching source, dependencies, build and original
@@ -147,7 +147,7 @@ created solely for this change, removing it restores the prior unit only if no
 other drop-ins were changed. The observed original unit's exact command is:
 
 ```ini
-ExecStart=/home/brandonabyrd/gods-eye-view/node_modules/.bin/vite --host 0.0.0.0 --port 4173 --strictPort
+ExecStart=/home/gev/gods-eye-view/node_modules/.bin/vite --host 0.0.0.0 --port 4173 --strictPort
 ```
 
 Record the outcome and do not retry until the cause is understood.

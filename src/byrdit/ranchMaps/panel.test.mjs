@@ -14,7 +14,7 @@ const SPLAT = {
 };
 const SPLAT2 = {
   id: 'odm-3d-splat-s4-nov16',
-  name: 'Byrd Ranch splat (Nov 16, S4)',
+  name: 'Example Ranch splat (Nov 16, S4)',
   kind: '3d',
   splat: true,
   enabled: false,
@@ -442,7 +442,7 @@ test('each panel has its own search box and On only, and they filter only their 
   assert.equal(row(h.splatRoot, SPLAT.id).hidden, false);
   assert.equal(row(h.splatRoot, SPLAT2.id).hidden, true);
 
-  splatSearch.value = 'byrd ranch';
+  splatSearch.value = 'example ranch';
   splatSearch.dispatch('input');
   assert.equal(row(h.splatRoot, SPLAT2.id).hidden, false);
   assert.equal(row(h.splatRoot, SPLAT.id).hidden, true);
@@ -1182,7 +1182,7 @@ test('one shared splat detail host: A then B, and a COLMAP switch takes it back'
       builds: [],
       splats: [
         { layer: SPLAT.id, model: 'box9_t2_w9o00', label: 'Box 9', photos: 3 },
-        { layer: SPLAT2.id, model: 'byrd_ranch', label: 'Byrd', photos: 5 },
+        { layer: SPLAT2.id, model: 'ranch_site', label: 'Byrd', photos: 5 },
       ],
     },
   });
@@ -1243,7 +1243,7 @@ test('a new splat row does not hide the open splat tools host', async () => {
       builds: [],
       splats: [
         { layer: SPLAT.id, model: 'box9_t2_w9o00', label: 'Box 9', photos: 3 },
-        { layer: SPLAT2.id, model: 'byrd_ranch', label: 'Byrd', photos: 5 },
+        { layer: SPLAT2.id, model: 'ranch_site', label: 'Byrd', photos: 5 },
       ],
     },
   });

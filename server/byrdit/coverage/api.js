@@ -17,7 +17,7 @@
 // Upstream is the fixed private origin, one credential path segment, then
 // `/cov/<model>/...`:
 //
-//   http://10.10.99.103:8791/<credential>/cov/<model>/...
+//   http://10.250.0.103:8791/<credential>/cov/<model>/...
 //
 // The credential is read per request from /etc/gods-eye-view/coverage-token
 // and is never sent to the browser, written to a log, carried in an error,
@@ -59,14 +59,14 @@
 // NAS source (default). The overlays are published to the NAS by a separate
 // publisher, so the assets are read off the mount instead of proxied:
 //
-//   GEV_COVERAGE_NAS_ROOT  /mnt/byrd_it_public_share/map_builds by default
+//   GEV_COVERAGE_NAS_ROOT  /mnt/example_share/map_builds by default
 //   GEV_COVERAGE_SOURCE    `nas` (default, and any unknown value),
 //                          `nas-then-proxy` (NAS first, old proxy when the
 //                          overlay is not on the NAS or the NAS is down),
 //                          `proxy` (the old behaviour only)
 //
 // An overlay folder is
-// `<root>/byrd_ranch/<version>/cov/<model>` or `<root>/_coverage/<model>`.
+// `<root>/ranch_site/<version>/cov/<model>` or `<root>/_coverage/<model>`.
 // The first shape comes from the validated `nas` value a builds manifest row
 // may carry (never from a request); `_coverage/<model>` is the fixed fallback
 // for every other model. A folder is served only when it holds the
@@ -89,8 +89,37 @@ import {
 } from './nasStore.js';
 
 export const COVERAGE_API_PREFIX = '/api/byrdit/coverage';
-/** The one private origin this proxy may reach. Never configurable. */
-export const COVERAGE_ORIGIN = 'http://10.10.99.103:8791';
+/**
+ * The one private origin this proxy may reach. The value in the code is an alias (an example address);
+ * the real origin is read ONCE per handler from the private settings file (`.env`, never committed) under
+ * GEV_COVERAGE_ORIGIN. It is never taken from a request, so a browser can still never choose an origin.
+ */
+export const COVERAGE_ORIGIN = 'http://10.250.0.103:8791';
+export const COVERAGE_ORIGIN_ENV = 'GEV_COVERAGE_ORIGIN';
+
+/**
+ * The configured origin: a plain `http(s)://host[:port]` with no path, credentials, query or fragment.
+ * Anything else (unset, empty, malformed) is the alias default, which reaches nothing real.
+ * @param {Record<string, string|undefined>} [env]
+ * @returns {string}
+ */
+export function coverageOrigin(env) {
+  const raw = env?.[COVERAGE_ORIGIN_ENV];
+  if (typeof raw !== 'string' || !raw.trim()) return COVERAGE_ORIGIN;
+  try {
+    const url = new URL(raw.trim());
+    const plain =
+      (url.protocol === 'http:' || url.protocol === 'https:') &&
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash &&
+      (url.pathname === '/' || url.pathname === '');
+    return plain ? url.origin : COVERAGE_ORIGIN;
+  } catch {
+    return COVERAGE_ORIGIN;
+  }
+}
 /** The S4 runtime's credential file. */
 export const COVERAGE_TOKEN_PATH = '/etc/gods-eye-view/coverage-token';
 
@@ -903,6 +932,7 @@ async function discardBody(response) {
  * forwarding one to the browser.
  */
 async function callUpstream({
+  origin: upstreamOrigin = COVERAGE_ORIGIN,
   res,
   method,
   token,
@@ -913,7 +943,7 @@ async function callUpstream({
   fetchImpl,
   timeoutMs,
 }) {
-  const url = `${COVERAGE_ORIGIN}/${token}/${segments.join('/')}`;
+  const url = `${upstreamOrigin}/${token}/${segments.join('/')}`;
   const controller = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => {
@@ -961,7 +991,7 @@ async function callUpstream({
       } catch {
         origin = null;
       }
-      if (origin !== COVERAGE_ORIGIN) {
+      if (origin !== upstreamOrigin) {
         await discardBody(response);
         throw new CoverageError('upstream-redirect', 502);
       }
@@ -1252,6 +1282,7 @@ async function route(req, res, rest, options, identity) {
     ? await readRequestBody(req, options.postBodyLimit)
     : undefined;
   const upstream = await callUpstream({
+    origin: options.origin,
     res,
     method,
     token,
@@ -1332,6 +1363,7 @@ export function createCoverageHandler({
   }),
 } = {}) {
   const options = {
+    origin: coverageOrigin(env),
     readBuilds,
     readSplats,
     readRanchMaps,

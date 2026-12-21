@@ -866,7 +866,7 @@ test('the private copy names no allow-list group or account', async () => {
     .map((node) => `${node.textContent} ${JSON.stringify(node.attrs)}`)
     .join(' ')
     .toLowerCase();
-  for (const leaked of ['byrdit/audis', 'audis', 'allow-list', 'allowlist'])
+  for (const leaked of ['byrdit/alice', 'alice', 'allow-list', 'allowlist'])
     assert.ok(!text.includes(leaked), `private copy leaks ${leaked}`);
 });
 

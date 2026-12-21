@@ -1,7 +1,7 @@
 /**
  * Golden test: the Baker 40 on 2026-12-01, against the finished plan.
  *
- * The inputs are Audis's own boat numbers (relayed 2026-11-28) and the marks
+ * The inputs are Alice's own boat numbers (relayed 2026-11-28) and the marks
  * are the example plan's own seven primaries, so the only thing being tested
  * is the planner: given the same boat, the same day and the same marks, does
  * it produce the example's route, its distances and its shape?

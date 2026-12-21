@@ -9,8 +9,8 @@
 // the app only reads it, fresh, on every request.
 //
 // Access: fishingCandidatesIdentity() (identity.js) — the plan library's
-// proxy-header rule, then a HARDCODED three-login allow-list
-// ('audis', 'byrdit', 'phil').
+// proxy-header rule, then the allow-list of logins read from the private
+// settings file (GEV_FISHING_USERS; unset means the owner's login only).
 // Everyone else, and every unmapped/LAN peer that cannot prove a login, gets
 // 403 with a flat "Not available for this login": no reason, no allow-list, no
 // point count. Only /me answers at all without the allow-list, and it answers

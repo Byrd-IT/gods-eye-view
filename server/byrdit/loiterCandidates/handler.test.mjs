@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createLoiterCandidatesHandler } from './handler.js';
 import { atomicWriteJson, loadCandidates } from './store.js';
 
-const PROXY_IP = '10.10.99.103';
+const PROXY_IP = '10.250.0.103';
 
 function makeReq({ url = '/api/byrdit/loiter-candidates', method = 'GET', headers = {} } = {}) {
   return {
@@ -57,7 +57,7 @@ function withTempRoot(fn) {
   }
 }
 
-test('byrdit (Brandon) and audis both get the data; a third login gets next() with no answer at all', () => {
+test('byrdit (Brandon) and alice both get the data; a third login gets next() with no answer at all', () => {
   withTempRoot((root) => {
     atomicWriteJson(path.join(root, 'al.json'), {
       points: [{ id: 'al.json#0', lat: 30.1, lon: -87.5, label: 'Loiter point' }],
@@ -68,7 +68,7 @@ test('byrdit (Brandon) and audis both get the data; a third login gets next() wi
     const load = () => loadCandidates(root);
     const handler = createLoiterCandidatesHandler({ env: env(), load });
 
-    for (const user of ['byrdit', 'audis']) {
+    for (const user of ['byrdit', 'alice']) {
       let nextCalled = false;
       const res = captured();
       handler(makeReq({ headers: { 'x-gev-user': user } }), res, () => {
@@ -83,7 +83,7 @@ test('byrdit (Brandon) and audis both get the data; a third login gets next() wi
 
     let nextCalled = false;
     const resOther = captured();
-    handler(makeReq({ headers: { 'x-gev-user': 'todd' } }), resOther, () => {
+    handler(makeReq({ headers: { 'x-gev-user': 'mallory' } }), resOther, () => {
       nextCalled = true;
     });
     assert.equal(
@@ -223,7 +223,7 @@ test('qa: a trusted qa-agent gets the layer; another login and no identity still
     assert.equal(resQa.statusCode, 200);
     assert.equal(JSON.parse(resQa.body).points.length, 1);
 
-    for (const headers of [{ 'x-gev-user': 'todd' }, {}]) {
+    for (const headers of [{ 'x-gev-user': 'mallory' }, {}]) {
       let fellThrough = false;
       const res = captured();
       handler(makeReq({ headers }), res, () => {

@@ -16,7 +16,7 @@ import {
 } from './skyUrl.js';
 
 const BASE =
-  'https://godseyeview.byrd-it.com/?debug=1#v=2&lat=29.7604&lon=-95.3698&alt=500&l=abc';
+  'https://gev.example.com/?debug=1#v=2&lat=29.7604&lon=-95.3698&alt=500&l=abc';
 
 test('sv round trip: lat/lon/az/el/fov/time/flags survive encode -> URL -> decode', () => {
   const cases = [

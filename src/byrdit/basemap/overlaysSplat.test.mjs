@@ -13,12 +13,12 @@ import { stackOrder } from './overlays.js';
 
 const SPLAT = {
   id: 'odm-3d-splat001',
-  name: 'Byrd Ranch splat',
+  name: 'Example Ranch splat',
   kind: 'overlay-3d',
   format: '3dtiles',
   archive: 'odm3d/odm-3d-splat001',
   phone_archive: 'odm3d/odm-3d-splat001-phone',
-  bounds: [-95.1545, 32.6896, -95.1511, 32.6918],
+  bounds: [-95.6545, 32.6896, -95.6511, 32.6918],
   ground_m: 112,
   status: 'live-data',
   splat: true,
@@ -26,7 +26,7 @@ const SPLAT = {
 const ODM = {
   ...SPLAT,
   id: 'odm-3d-9be42b4f',
-  name: 'Byrd Ranch shop area 3D',
+  name: 'Example Ranch shop area 3D',
   archive: 'odm3d/odm-3d-9be42b4f',
   phone_archive: undefined,
   canopy_options_ft: [90, 120],

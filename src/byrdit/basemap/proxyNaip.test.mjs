@@ -114,18 +114,18 @@ test('naip flag: off unless GEV_BASEMAP_NAIP=1', () => {
   const s = basemapSettingsFromEnv({
     GEV_BASEMAP_NAIP: '1',
     GEV_BASEMAP_NAIP_CONFIG:
-      'http://10.10.99.101:8480/naip/config.json, /var/x.json',
-    GEV_BASEMAP_NAIP_URLS: 'http://127.0.0.1:12352/,http://10.10.99.105:12352',
+      'http://10.250.0.101:8480/naip/config.json, /var/x.json',
+    GEV_BASEMAP_NAIP_URLS: 'http://127.0.0.1:12352/,http://10.250.0.105:12352',
     GEV_BASEMAP_HIRES_URLS: 'http://127.0.0.1:12353',
   });
   assert.equal(s.naip, true);
   assert.deepEqual(s.naipConfig, [
-    'http://10.10.99.101:8480/naip/config.json',
+    'http://10.250.0.101:8480/naip/config.json',
     '/var/x.json',
   ]);
   assert.deepEqual(s.naipUrls, [
     'http://127.0.0.1:12352',
-    'http://10.10.99.105:12352',
+    'http://10.250.0.105:12352',
   ]);
   assert.equal(basemapSettingsFromEnv({}).naip, false);
 });
@@ -155,7 +155,7 @@ test('composeNaip: live entries only, field by field, no upstream detail', () =>
   assert.equal(browser.regional[0].greyscale, true);
   assert.equal(basemapConfigLeakCount({ naip: browser }), 0);
   const text = JSON.stringify(browser);
-  for (const secretish of ['10.10.99', 'sha256', 'pmtiles', '12353', 'archive'])
+  for (const secretish of ['10.250.0', 'sha256', 'pmtiles', '12353', 'archive'])
     assert.ok(!text.includes(secretish), secretish);
   assert.deepEqual(routes.years.get(2024), { archive: '2024/naip-tx-2024' });
   assert.equal(routes.years.has(2022), false); // building, not live
@@ -191,8 +191,8 @@ test('composeNaip: bad entries dropped; nothing usable = unavailable', () => {
 test('resolveNaipTile: strict routes, unknown year/id = null, edge port applied', () => {
   const { routes } = composeNaip(NAIP_PUBLISH);
   const settings = {
-    naipUrls: ['http://127.0.0.1:12352', 'http://10.10.99.105:12352'],
-    hiresUrls: ['http://127.0.0.1:9999', 'http://10.10.99.105:9999'],
+    naipUrls: ['http://127.0.0.1:12352', 'http://10.250.0.105:12352'],
+    hiresUrls: ['http://127.0.0.1:9999', 'http://10.250.0.105:9999'],
   };
   assert.deepEqual(
     resolveNaipTile('/basemap/naip/2024/17/30074/53392.webp', routes, settings),
@@ -208,7 +208,7 @@ test('resolveNaipTile: strict routes, unknown year/id = null, edge port applied'
       settings,
     ),
     {
-      bases: ['http://127.0.0.1:12353', 'http://10.10.99.105:12353'],
+      bases: ['http://127.0.0.1:12353', 'http://10.250.0.105:12353'],
       path: '/2024/hires-wood-upshur-2024/20/1/2.webp',
     },
   );

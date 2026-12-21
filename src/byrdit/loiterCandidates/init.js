@@ -23,7 +23,7 @@ import { candidatesToFeatures } from './export.js';
 
 export const LAYER_ID = 'byrdit-loiter-candidates';
 export const LAYER_NAME = 'AIS loiter candidates (private)';
-export const LAYER_SOURCE = 'Private research (byrdit/audis only)';
+export const LAYER_SOURCE = 'Private research (restricted access)';
 
 /**
  * @param {{

@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { modelLatLon, cellCorners, modelHeight } from './coordinates.js';
 test('matches published model photo coordinates at ranch origin', () => {
-  const v = modelLatLon({ lat: 32.690664, lon: -95.1527088 }, -0.076, 1.948);
+  const v = modelLatLon({ lat: 32.690664, lon: -95.6527088 }, -0.076, 1.948);
   assert(Math.abs(v.lat - 32.6906815) < 1e-7);
-  assert(Math.abs(v.lon - -95.1527096) < 1e-7);
+  assert(Math.abs(v.lon - -95.6527096) < 1e-7);
 });
 test('cell corners follow sparse row-major index and reject out of bounds', () => {
   const g = { nx: 2, ny: 2, x0: 0, y0: 0, cell_m: 10 },

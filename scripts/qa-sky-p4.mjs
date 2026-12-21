@@ -58,7 +58,7 @@ const SETTLE_MS = Number(arg('--settle-ms', '15000'));
 // H needs a plain-http, non-loopback origin (not a secure context). Vite only
 // accepts IP or localhost Host headers, so a short-lived TCP proxy on the
 // host's LAN address forwards to the dev server for that one check.
-const LAN_IP = arg('--lan-ip', '10.10.99.104');
+const LAN_IP = arg('--lan-ip', '10.250.0.104');
 const LAN_PORT = Number(arg('--lan-port', '4339'));
 fs.mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1092,7 +1092,7 @@ let hiddenList = [];
     'H: http LAN address -> "insecure" message naming the https address',
     secure === false &&
       insecure.state === 'insecure' &&
-      /https:\/\/godseyeview\.byrd-it\.com/.test(insecure.status),
+      /https:\/\/gev\.example\.com/.test(insecure.status),
     { secure, ...insecure },
   );
   await page.screenshot({ path: path.join(OUT, '05-insecure-lan.png') });
@@ -1102,7 +1102,7 @@ let hiddenList = [];
   check(
     'L: insecure-address message stays visible over the clear sky',
     onlySky(lanClear) &&
-      /https:\/\/godseyeview\.byrd-it\.com/.test(lanClear.note),
+      /https:\/\/gev\.example\.com/.test(lanClear.note),
     { note: lanClear.note, notAllowed: lanClear.notAllowed },
   );
   await page.screenshot({ path: path.join(OUT, '05b-insecure-clear.png') });

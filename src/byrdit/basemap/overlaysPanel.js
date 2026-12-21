@@ -28,7 +28,7 @@ import {
 export const OVERLAYS_PANEL_ID = 'gev-overlays-panel';
 
 /** Groups that start expanded in the card; the others open on demand. */
-const DEFAULT_OPEN_GROUPS = Object.freeze(['lakes', 'byrd-ranch']);
+const DEFAULT_OPEN_GROUPS = Object.freeze(['lakes', 'ranch']);
 
 // All look and layout is CSS (src/ui/styles/map-layers.css, .gev-ov-*) on the
 // shared tokens; raise/lower are the shared .data-toggle-chip (chipGroup.js)

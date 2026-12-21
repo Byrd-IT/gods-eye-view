@@ -860,7 +860,7 @@ test('groups: every live overlay lands in a named group, Lakes holds all lake an
   assert.equal(total, 63);
 });
 
-test('groups: splat builds (odm-sp-*) get their own group right after Byrd Ranch builds', () => {
+test('groups: splat builds (odm-sp-*) get their own group right after Ranch builds', () => {
   for (const id of [
     'odm-3d-9be42b4f',
     'odm-3d-7055ca6b',
@@ -871,35 +871,35 @@ test('groups: splat builds (odm-sp-*) get their own group right after Byrd Ranch
     'odm-spx',
     'odm-sp',
   ])
-    assert.equal(groupOfOverlay(id).id, 'byrd-ranch', id);
+    assert.equal(groupOfOverlay(id).id, 'ranch', id);
   for (const id of [
     'odm-sp-t2-w9o00-10k',
     'odm-sp-shop-2026-11',
     'ODM-SP-upper',
   ])
-    assert.equal(groupOfOverlay(id).id, 'byrd-ranch-splats', id);
+    assert.equal(groupOfOverlay(id).id, 'ranch-splats', id);
   const ids = ALL_OVERLAY_GROUPS.map((g) => g.id);
   // Under the builds, and after any site-specific splat group that claims its
-  // own builds first (Poco Loco).
+  // own builds first (Example Site).
   assert.deepEqual(
-    ids.slice(ids.indexOf('byrd-ranch'), ids.indexOf('byrd-ranch') + 3),
-    ['byrd-ranch', 'poco-loco-splats', 'byrd-ranch-splats'],
+    ids.slice(ids.indexOf('ranch'), ids.indexOf('ranch') + 3),
+    ['ranch', 'site-splats', 'ranch-splats'],
     'the splats are listed right under the builds',
   );
   assert.equal(ALL_OVERLAY_GROUPS.at(-1).id, 'other');
 });
 
-test('grouped panel: the splat builds show in their own section, collapsed, under Byrd Ranch builds', () => {
+test('grouped panel: the splat builds show in their own section, collapsed, under Ranch builds', () => {
   const layers = [
     {
       id: 'odm-3d-splat-s4-nov16',
-      name: 'Byrd Ranch shop area splat',
+      name: 'Example Ranch shop area splat',
       enabled: false,
       opacity: 1,
     },
     {
       id: 'odm-sp-t2-w9o00-10k',
-      name: 'Byrd Ranch T2 splat (10k)',
+      name: 'Example Ranch T2 splat (10k)',
       enabled: false,
       opacity: 1,
     },
@@ -918,8 +918,8 @@ test('grouped panel: the splat builds show in their own section, collapsed, unde
   const sections = panel.element.find((n) => n.attrs['data-group']);
   const order = sections.map((n) => n.attrs['data-group']);
   assert.deepEqual(
-    order.slice(order.indexOf('byrd-ranch'), order.indexOf('byrd-ranch') + 3),
-    ['byrd-ranch', 'poco-loco-splats', 'byrd-ranch-splats'],
+    order.slice(order.indexOf('ranch'), order.indexOf('ranch') + 3),
+    ['ranch', 'site-splats', 'ranch-splats'],
     'the splat section sits right under the builds',
   );
   const part = (g, pattern) =>
@@ -931,55 +931,55 @@ test('grouped panel: the splat builds show in their own section, collapsed, unde
       .find((n) => n.attrs['data-group'] === g)
       .find((n) => n.attrs['data-overlay'])
       .map((n) => n.attrs['data-overlay']);
-  assert.deepEqual(rowIds('byrd-ranch'), ['odm-3d-splat-s4-nov16']);
-  assert.deepEqual(rowIds('byrd-ranch-splats'), ['odm-sp-t2-w9o00-10k']);
-  assert.equal(part('byrd-ranch', /gev-ov-group-body/).hidden, false);
+  assert.deepEqual(rowIds('ranch'), ['odm-3d-splat-s4-nov16']);
+  assert.deepEqual(rowIds('ranch-splats'), ['odm-sp-t2-w9o00-10k']);
+  assert.equal(part('ranch', /gev-ov-group-body/).hidden, false);
   assert.equal(
-    part('byrd-ranch-splats', /gev-ov-group-body/).hidden,
+    part('ranch-splats', /gev-ov-group-body/).hidden,
     true,
     'collapsed by default',
   );
-  assert.equal(part('byrd-ranch-splats', /gev-ov-group-head/).attrs['aria-expanded'], 'false');
+  assert.equal(part('ranch-splats', /gev-ov-group-head/).attrs['aria-expanded'], 'false');
 });
 
-test('groups: Poco Loco splats (odm-sp-pocoloco-*) get their own group, matched before the general splat group', () => {
+test('groups: Example splats (odm-sp-example-*) get their own group, matched before the general splat group', () => {
   // The live build, and the ids it will grow into (another budget of the same
   // build, a later build of the same site).
   for (const id of [
-    'odm-sp-pocoloco-8f750e-50k',
-    'odm-sp-pocoloco-8f750e-100k',
-    'odm-sp-pocoloco-4c7a12-50k',
-    // The word `ranch` must not hand a Poco Loco build to the Byrd Ranch groups.
-    'odm-sp-pocoloco-ranch-barn',
+    'odm-sp-example-8f750e-50k',
+    'odm-sp-example-8f750e-100k',
+    'odm-sp-example-4c7a12-50k',
+    // The word `ranch` must not hand a Example Site build to the Example Ranch groups.
+    'odm-sp-example-ranch-barn',
     // Ids are lower-cased before matching.
-    'ODM-SP-POCOLOCO-8F750E-50K',
+    'ODM-SP-EXAMPLE-8F750E-50K',
   ])
-    assert.equal(groupOfOverlay(id).id, 'poco-loco-splats', id);
+    assert.equal(groupOfOverlay(id).id, 'site-splats', id);
   // Anchored near misses stay with the general splats.
   for (const id of [
-    'odm-sp-xpocoloco-8f750e-50k', // the prefix merely ends in `pocoloco`
-    'odm-sp-pocoloco', // no build suffix
-    'odm-sp-pocoloco8f750e', // no hyphen after the site name
-    'odm-sp-ranch-pocoloco-8f750e', // `pocoloco` not at the id start
+    'odm-sp-xexample-8f750e-50k', // the prefix merely ends in `example`
+    'odm-sp-example', // no build suffix
+    'odm-sp-example8f750e', // no hyphen after the site name
+    'odm-sp-ranch-example-8f750e', // `example` not at the id start
   ])
-    assert.equal(groupOfOverlay(id).id, 'byrd-ranch-splats', id);
+    assert.equal(groupOfOverlay(id).id, 'ranch-splats', id);
   const ids = ALL_OVERLAY_GROUPS.map((g) => g.id);
   assert.equal(
-    ids.indexOf('poco-loco-splats'),
-    ids.indexOf('byrd-ranch') + 1,
+    ids.indexOf('site-splats'),
+    ids.indexOf('ranch') + 1,
     'listed right after the builds',
   );
   assert.ok(
-    ids.indexOf('poco-loco-splats') < ids.indexOf('byrd-ranch-splats'),
-    'first match wins: the explicit Poco Loco rule is listed before the general splat rule',
+    ids.indexOf('site-splats') < ids.indexOf('ranch-splats'),
+    'first match wins: the explicit Example Site rule is listed before the general splat rule',
   );
 });
 
-test('grouped panel: Poco Loco splats list in their own section above the Byrd Ranch splats, and every layer is still shown', () => {
+test('grouped panel: Example splats list in their own section above the Ranch splats, and every layer is still shown', () => {
   const layers = [
     {
-      id: 'odm-sp-pocoloco-8f750e-50k',
-      name: 'Poco Loco barn splat (50k)',
+      id: 'odm-sp-example-8f750e-50k',
+      name: 'Example Site barn splat (50k)',
       kind: '3d',
       splat: true,
       model: { splat: true, groundM: 150 },
@@ -987,8 +987,8 @@ test('grouped panel: Poco Loco splats list in their own section above the Byrd R
       opacity: 1,
     },
     {
-      id: 'odm-sp-pocoloco-4c7a12-50k',
-      name: 'Poco Loco corral splat (50k)',
+      id: 'odm-sp-example-4c7a12-50k',
+      name: 'Example Site corral splat (50k)',
       kind: '3d',
       splat: true,
       model: { splat: true, groundM: 148 },
@@ -997,14 +997,14 @@ test('grouped panel: Poco Loco splats list in their own section above the Byrd R
     },
     {
       id: 'odm-sp-t2-w9o00-10k',
-      name: 'Byrd Ranch T2 splat (10k)',
+      name: 'Example Ranch T2 splat (10k)',
       kind: '3d',
       splat: true,
       model: { splat: true, groundM: 112 },
       enabled: false,
       opacity: 1,
     },
-    { id: 'odm-preview-687d2c64', name: 'Byrd Ranch shop flat', enabled: false, opacity: 1 },
+    { id: 'odm-preview-687d2c64', name: 'Example Ranch shop flat', enabled: false, opacity: 1 },
   ];
   const panel = createOverlaysPanel({
     container: new Node('div'),
@@ -1022,12 +1022,12 @@ test('grouped panel: Poco Loco splats list in their own section above the Byrd R
   const sections = panel.element.find((n) => n.attrs['data-group']);
   const order = sections.map((n) => n.attrs['data-group']);
   assert.equal(
-    order.indexOf('poco-loco-splats'),
-    order.indexOf('byrd-ranch') + 1,
-    'the Poco Loco section sits under the builds',
+    order.indexOf('site-splats'),
+    order.indexOf('ranch') + 1,
+    'the Example Site section sits under the builds',
   );
   assert.ok(
-    order.indexOf('poco-loco-splats') < order.indexOf('byrd-ranch-splats'),
+    order.indexOf('site-splats') < order.indexOf('ranch-splats'),
     'and above the general splat section',
   );
   const rowIds = (g) =>
@@ -1035,24 +1035,24 @@ test('grouped panel: Poco Loco splats list in their own section above the Byrd R
       .find((n) => n.attrs['data-group'] === g)
       .find((n) => n.attrs['data-overlay'])
       .map((n) => n.attrs['data-overlay']);
-  assert.deepEqual(rowIds('poco-loco-splats'), [
-    'odm-sp-pocoloco-8f750e-50k',
-    'odm-sp-pocoloco-4c7a12-50k',
+  assert.deepEqual(rowIds('site-splats'), [
+    'odm-sp-example-8f750e-50k',
+    'odm-sp-example-4c7a12-50k',
   ]);
-  assert.deepEqual(rowIds('byrd-ranch-splats'), ['odm-sp-t2-w9o00-10k']);
-  assert.deepEqual(rowIds('byrd-ranch'), ['odm-preview-687d2c64']);
-  // Like the other sections below Lakes, the Poco Loco section starts closed.
+  assert.deepEqual(rowIds('ranch-splats'), ['odm-sp-t2-w9o00-10k']);
+  assert.deepEqual(rowIds('ranch'), ['odm-preview-687d2c64']);
+  // Like the other sections below Lakes, the Example Site section starts closed.
   const part = (g, pattern) =>
     sections
       .find((n) => n.attrs['data-group'] === g)
       .find((n) => pattern.test(n.className))[0];
   assert.equal(
-    part('poco-loco-splats', /gev-ov-group-body/).hidden,
+    part('site-splats', /gev-ov-group-body/).hidden,
     true,
     'collapsed by default',
   );
   assert.equal(
-    part('poco-loco-splats', /gev-ov-group-head/).attrs['aria-expanded'],
+    part('site-splats', /gev-ov-group-head/).attrs['aria-expanded'],
     'false',
   );
   // Grouping is a section, not a filter: every layer the state carries is
@@ -1066,7 +1066,7 @@ test('grouped panel: Poco Loco splats list in their own section above the Byrd R
     all.filter((n) => n.hidden).map((n) => n.attrs['data-overlay']),
     [],
   );
-  // No Poco Loco layer in the state, no Poco Loco section on screen.
+  // No Example Site layer in the state, no Example Site section on screen.
   const bare = createOverlaysPanel({
     container: new Node('div'),
     doc: fakeDoc(),
@@ -1078,7 +1078,7 @@ test('grouped panel: Poco Loco splats list in their own section above the Byrd R
     onMove() {},
   });
   assert.equal(
-    bare.element.find((n) => n.attrs['data-group'] === 'poco-loco-splats')[0]
+    bare.element.find((n) => n.attrs['data-group'] === 'site-splats')[0]
       .hidden,
     true,
     'an empty section is not listed',
@@ -1158,9 +1158,9 @@ test('grouped panel: Lakes open first, other groups collapsed, 63 rows, search b
     .map((n) => n.attrs['data-group']);
   assert.deepEqual(order, [
     'lakes',
-    'byrd-ranch',
-    'poco-loco-splats',
-    'byrd-ranch-splats',
+    'ranch',
+    'site-splats',
+    'ranch-splats',
     'topo',
     'hillshade',
     'relief',

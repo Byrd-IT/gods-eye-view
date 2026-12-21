@@ -3,12 +3,12 @@
 The example trip is not added by any code path: it is uploaded once through the
 API, as any other client would. Copy the file, never modify the original:
 
-    cp /home/brandonabyrd/.hermes/profiles/audis_assistant/workspace/\
+    cp /home/gev/.hermes/profiles/example_profile/workspace/\
        Orange_Beach_Dec1_2026_Baker40_RunA_GEV.geojson /tmp/OrangeBeach.geojson
 
 ## Through the public proxy (a real login, so it gets an owner)
 
-    curl -sS -X POST https://gev.byrd-it.com/api/byrdit/trips \
+    curl -sS -X POST https://gev.example.com/api/byrdit/trips \
       -u '<user>:<password>' \
       -H 'X-Requested-With: gev' \
       -H 'Content-Type: application/json' \
@@ -32,7 +32,7 @@ API, as any other client would. Copy the file, never modify the original:
       --data-binary @/tmp/trip-body.json
 
 A write needs `X-Requested-With: gev` (and, from a browser, a same-origin
-`Origin`). From a directly addressed LAN client (http://10.10.99.104:4173) the
+`Origin`). From a directly addressed LAN client (http://10.250.0.104:4173) the
 proxy sends no login header, so the trip is owned by `local`; only `local` may
 later rename or delete it. Check the result with:
 

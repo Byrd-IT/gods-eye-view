@@ -1,7 +1,7 @@
 const edge = (ext) => ({
   port: 12353,
   tile_url: `/{archive}/{z}/{x}/{y}.${ext}`,
-  origin: 'http://10.10.99.101:8480/hires',
+  origin: 'http://10.250.0.101:8480/hires',
 });
 const raster = (id, name, archive, opacity, credit, extra = {}) => ({
   id,

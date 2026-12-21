@@ -201,20 +201,20 @@ test('flag ON: one plugin that marks index.html for the browser', () => {
 test('settings: URL lists in order, junk dropped, switch from env', () => {
   const s = basemapSettingsFromEnv({
     GEV_BASEMAP_TERRAIN_URLS:
-      'http://127.0.0.1:12350/, file:///etc, http://10.10.99.105:12350',
+      'http://127.0.0.1:12350/, file:///etc, http://10.250.0.105:12350',
     GEV_BASEMAP_IMAGERY_URLS: 'http://127.0.0.1:12351',
     GEV_BASEMAP_IMAGERY_CONFIG:
-      '/srv/x/config.json, http://10.10.99.101:8480/imagery/config.json',
+      '/srv/x/config.json, http://10.250.0.101:8480/imagery/config.json',
     GEV_BASEMAP_ENTER_M: '4000',
     GEV_BASEMAP_AUTO: '0',
   });
   assert.deepEqual(s.terrainUrls, [
     'http://127.0.0.1:12350',
-    'http://10.10.99.105:12350',
+    'http://10.250.0.105:12350',
   ]);
   assert.deepEqual(s.imageryConfig, [
     '/srv/x/config.json',
-    'http://10.10.99.101:8480/imagery/config.json',
+    'http://10.250.0.101:8480/imagery/config.json',
   ]);
   assert.equal(s.switch.enterM, 4000);
   assert.equal(s.switch.leaveM, 8000);

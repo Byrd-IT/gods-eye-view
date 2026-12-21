@@ -1474,11 +1474,11 @@ test('cache LRU: byte cap evicts least recently used; TTL expires entries', () =
 // -------------------------------------------------------------- health
 function collectorHealth(role, feeds, extra = {}) {
   return {
-    instance: 'server5:1427098:1791920338',
+    instance: 'host5:1427098:1791920338',
     startedAt: NOW - 86_400_000,
     now: NOW,
     role,
-    lease: { holder: 'server5:1427098:1791920338', peer: { up: true } },
+    lease: { holder: 'host5:1427098:1791920338', peer: { up: true } },
     esWritable: true,
     spool: { files: 0, bytes: 0, droppedFiles: 0 },
     feeds,
@@ -1606,7 +1606,7 @@ test('health: first ACTIVE collector, N5 lastOK/staleSince/reason per feed, noth
   assert.equal(h.historyStore, 'ok');
   const text = r.body;
   for (const secret of [
-    'server5',
+    'host5',
     '1427098',
     'secret upstream text',
     'TimeoutError',

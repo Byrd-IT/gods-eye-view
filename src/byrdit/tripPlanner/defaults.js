@@ -1,7 +1,7 @@
 /**
  * Boat presets and the pinned planning constants.
  *
- * The Baker 40 numbers are Audis's own (relayed 2026-11-28): 40 mph cruise at
+ * The Baker 40 numbers are Alice's own (relayed 2026-11-28): 40 mph cruise at
  * 0.75 mpg (= 53.33 gal/h), 740 gal usable, 4 gal/h idle (provisional),
  * no-go above 2.5 ft or under 4 s, 15% fuel margin, 10 mph inside the pass.
  * Every one of them is a form field: a preset only fills the form in.
@@ -77,7 +77,7 @@ export const BAKER_40 = Object.freeze({
   insideSpeedMph: 10,
 });
 
-/** Launch defaults: the Perdido Pass dock Audis starts from. */
+/** Launch defaults: the Perdido Pass dock Alice starts from. */
 export const LAUNCH_DEFAULTS = Object.freeze({
   inlet: 'perdido',
   name: 'Barrancas Key dock (Baker start)',
@@ -95,7 +95,7 @@ export const GO_BANDS = Object.freeze([
 
 /**
  * The pinning constants of spec R4 that the skill leaves open. They are v1
- * decisions, not Audis's rules, so the card labels the score an
+ * decisions, not Alice's rules, so the card labels the score an
  * approximation.
  */
 export const GO_SCORE_CONSTANTS = Object.freeze({

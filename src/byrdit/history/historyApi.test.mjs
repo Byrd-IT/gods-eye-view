@@ -496,10 +496,10 @@ test('Host allowlist: a foreign Host header -> 403 before anything else', async 
   assert.equal(fake.calls.length, 0);
   const { api: api2 } = makeApi(
     {},
-    { isAllowedHost: (h) => h === 'godseyeview.byrd-it.com' },
+    { isAllowedHost: (h) => h === 'gev.example.com' },
   );
   assert.equal(
-    (await call(api2, '/api/history/x', { host: 'godseyeview.byrd-it.com' }))
+    (await call(api2, '/api/history/x', { host: 'gev.example.com' }))
       .status,
     404,
   );
@@ -530,7 +530,7 @@ test('other paths pass through untouched', async () => {
 test('store errors -> 503 history_unavailable, ES text never leaks', async () => {
   for (const fail of [
     () => {
-      throw new TypeError('fetch failed ECONNREFUSED 10.10.99.106:9200');
+      throw new TypeError('fetch failed ECONNREFUSED 10.250.0.106:9200');
     },
     () => new Response(SECRET_ERROR, { status: 500 }),
     () => new Response('{not json', { status: 200 }),

@@ -2,10 +2,10 @@
 //
 // Upstream's `admitSameSiteRequest` (src/localRequestGate.mjs) refuses every
 // request that carries a reverse-proxy header (X-Forwarded-*, X-Real-IP, ...).
-// GEV is served publicly through Nginx Proxy Manager on S2 (10.10.99.102),
+// GEV is served publicly through Nginx Proxy Manager on S2 (10.250.0.102),
 // which always adds those headers, so every key-brokered route (Mapillary,
 // Cesium ion, Google tiles key, Realtime token) answered 403 through
-// https://godseyeview.byrd-it.com.
+// https://gev.example.com.
 //
 // GEV_TRUSTED_PROXIES is a comma list of EXACT proxy IP addresses (no CIDR, no
 // hostnames). Unset or empty = upstream behaviour, byte for byte. When the TCP

@@ -32,7 +32,7 @@ const browser = await puppeteer.launch({
 const page = await browser.newPage();
 await page.setViewport({ width: 1280, height: 800 });
 // The Google key is restricted to the public hostname. QA_GOOGLE_REFERER (e.g.
-// https://gev.byrd-it.com/) makes Google requests carry it, as they do for a real visitor.
+// https://gev.example.com/) makes Google requests carry it, as they do for a real visitor.
 if (process.env.QA_GOOGLE_REFERER) {
   await page.setRequestInterception(true);
   page.on("request", (req) => {

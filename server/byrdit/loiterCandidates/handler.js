@@ -4,7 +4,7 @@
 //   GET /api/byrdit/loiter-candidates   { points, caveats, sources }
 //
 // Visibility rule (the owner's exact ask): ONLY the two named logins in
-// access.js (byrdit = Brandon, audis) ever get an answer. Every other
+// access.js (byrdit = Brandon, alice) ever get an answer. Every other
 // caller — no identity, a different login, or a request from an untrusted
 // peer — falls through to `next()` UNCHANGED, so the response is byte-for-
 // byte what hitting a route that was never registered looks like. This is

@@ -126,12 +126,12 @@ async function gev(settings) {
 test('settings: buildings URL list and threshold from env, defaults otherwise', () => {
   const s = basemapSettingsFromEnv({
     GEV_BASEMAP_BUILDINGS_URLS:
-      'http://127.0.0.1:12354/, ftp://x, http://10.10.99.105:12354',
+      'http://127.0.0.1:12354/, ftp://x, http://10.250.0.105:12354',
     GEV_BASEMAP_BUILDINGS_BELOW_M: '6000',
   });
   assert.deepEqual(s.buildingsUrls, [
     'http://127.0.0.1:12354',
-    'http://10.10.99.105:12354',
+    'http://10.250.0.105:12354',
   ]);
   assert.equal(s.buildings.showBelowM, 6000);
   assert.equal(s.buildings.hideAboveM, 7500);

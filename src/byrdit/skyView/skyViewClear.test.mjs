@@ -1020,7 +1020,7 @@ test('clear view ACCEPT: denied, insecure and unsupported messages stay visible 
   click(lan.doc.body.find('clear'));
   assert.match(
     lan.doc.body.find('clear-text').textContent,
-    /https:\/\/godseyeview\.byrd-it\.com/,
+    /https:\/\/gev\.example\.com/,
   );
 
   const none = setup({ orientationWindow: sensorWindow({ apis: false }) });

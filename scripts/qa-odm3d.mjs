@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * Rendered proof for the Byrd Ranch 3D builds (OpenDroneMap 3D Tiles layers).
+ * Rendered proof for the Example Ranch 3D builds (OpenDroneMap 3D Tiles layers).
  *
  * QA_BASE_URL must serve the app with GEV_BASEMAP_OVERLAYS=1 and an
  * overlays.json that lists at least one overlay-3d layer (QA_3D_ID, default
  * odm-3d-9be42b4f). The script
- *   1. checks the layer list: "Byrd Ranch builds" holds the flat and the 3D
+ *   1. checks the layer list: "Ranch builds" holds the flat and the 3D
  *      ODM layers and "Other layers" holds none of them;
  *   2. flies to the build, switches it on, waits for the model, reports the
  *      ground alignment (lift) and the terrain under it;
@@ -87,8 +87,8 @@ const groups = await page.evaluate(() => {
   return out;
 });
 console.log("groups", JSON.stringify(Object.fromEntries(Object.entries(groups).map(([k, v]) => [k, v.rows.filter((r) => r.startsWith("odm-"))]))));
-check("Byrd Ranch builds group exists and lists the 3D layer", groups["byrd-ranch"] && groups["byrd-ranch"].rows.includes(id));
-check("Byrd Ranch builds lists the flat ODM layers too", groups["byrd-ranch"]?.rows.some((r) => r.startsWith("odm-preview-")));
+check("Ranch builds group exists and lists the 3D layer", groups["ranch"] && groups["ranch"].rows.includes(id));
+check("Ranch builds lists the flat ODM layers too", groups["ranch"]?.rows.some((r) => r.startsWith("odm-preview-")));
 check("no ODM layer is left in Other layers", !(groups.other?.rows ?? []).some((r) => r.startsWith("odm-")));
 
 // 2. fly to the build and switch it on (Byrd-IT Open is the map that carries overlays)

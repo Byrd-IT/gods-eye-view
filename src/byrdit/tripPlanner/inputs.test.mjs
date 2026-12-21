@@ -9,7 +9,7 @@ import {
   validateInputs,
 } from './inputs.js';
 
-test('the form starts on Audis’s Baker 40 numbers', () => {
+test('the form starts on Alice’s Baker 40 numbers', () => {
   const form = defaultForm({ date: '2026-12-01' });
   assert.equal(form.boatName, 'Baker40');
   assert.equal(form.cruiseMph, 40);

@@ -20,6 +20,7 @@
  * .angle (0 portrait, 90 landscape with the top to the left, 270 top to the
  * right, 180 upside down), so landscape needs no special case.
  */
+import { SECURE_URL as SECURE_ADDRESS } from '../siteAlias.js';
 import { DEG, azElFromEnu, normalizeAz } from './skyMath.js';
 
 // ── quaternions [x, y, z, w] ───────────────────────────────────────────────
@@ -343,7 +344,8 @@ export const ORIENTATION_STATES = Object.freeze([
   'calibrating',
 ]);
 
-export const SECURE_URL = 'https://godseyeview.byrd-it.com';
+/** The secure address of the viewer (an alias here; the real one is in the private settings file). */
+export const SECURE_URL = SECURE_ADDRESS;
 
 /** The status-line text for a state (and calibrating reason). */
 export function orientationMessage(state, reason) {

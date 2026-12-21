@@ -1,4 +1,13 @@
 import { msg } from '../../i18n/index.js';
+import {
+  SITE_ALIAS,
+  SITE_NAME,
+  SPLAT_GROUP_ALIAS,
+  SPLAT_GROUP_NAME,
+  SPLAT_GROUP_PREFIX,
+  idPrefixRegExp,
+  withName,
+} from '../siteAlias.js';
 
 /**
  * Map layers grouping and search. The overlays manifest has no group field,
@@ -7,6 +16,8 @@ import { msg } from '../../i18n/index.js';
  * Order is the order the groups are listed in; Lakes comes first because the
  * lake depth contours are what people look for.
  */
+// The site name, the private splat group name and its id prefix are aliases here; the real values come from the
+// private settings file (see ../siteAlias.js).
 export const OVERLAY_GROUPS = Object.freeze([
   Object.freeze({
     id: 'lakes',
@@ -18,38 +29,38 @@ export const OVERLAY_GROUPS = Object.freeze([
   // publish scripts name every build layer `odm-...`, apart from the splat
   // builds the next group takes.
   Object.freeze({
-    id: 'byrd-ranch',
-    title: msg('Byrd Ranch builds'),
+    id: 'ranch',
+    title: withName(msg('Ranch builds'), SITE_ALIAS, SITE_NAME),
     test: /^odm-(?!sp-)/,
   }),
-  // Poco Loco splat builds: the explicit `odm-sp-pocoloco-` prefix, matched
+  // Example Site splat builds: the explicit `odm-sp-example-` prefix, matched
   // BEFORE the general splat group below, because this list is also the match
-  // order and the first match wins. So `odm-sp-pocoloco-<hash>-<budget>`
-  // (e.g. `odm-sp-pocoloco-8f750e-50k`) and any later build of that site land
+  // order and the first match wins. So `odm-sp-example-<hash>-<budget>`
+  // (e.g. `odm-sp-example-8f750e-50k`) and any later build of that site land
   // here even though they are `odm-sp-*` too — including ids that also carry
   // the word `ranch`. Anchored at the id start and to the trailing hyphen, so
-  // near misses stay with the general splats: `odm-sp-xpocoloco-...`,
-  // `odm-sp-pocoloco` (no build suffix) and `odm-sp-ranch-pocoloco-...`
-  // (`pocoloco` not at the id start).
+  // near misses stay with the general splats: `odm-sp-xexample-...`,
+  // `odm-sp-example` (no build suffix) and `odm-sp-ranch-example-...`
+  // (`example` not at the id start).
   // A grouping rule only: it decides the sidebar section a layer is listed
   // under, never whether the layer is published, offered or reachable. The
   // proxy's allow-list (composeOverlays) drops nothing here and nothing gains
-  // an id, so the private Poco Loco builds keep exactly the visibility the
+  // an id, so the private Example Site builds keep exactly the visibility the
   // manifest and the basemap auth already give them.
   Object.freeze({
-    id: 'poco-loco-splats',
-    title: msg('Poco Loco splats'),
-    test: /^odm-sp-pocoloco-/,
+    id: 'site-splats',
+    title: withName(msg('Example splats'), SPLAT_GROUP_ALIAS, SPLAT_GROUP_NAME),
+    test: idPrefixRegExp(SPLAT_GROUP_PREFIX),
   }),
   // Gaussian splat builds published automatically from the splat viewer
   // (S3 gev_splat_sync); ids odm-sp-*. Next in the list, so the splats show
   // right under the builds they came from: this one list is both the match
   // order (first match wins) and the display order, and the builds' test
-  // skips `odm-sp-` ids to leave them here. The Poco Loco group above takes
+  // skips `odm-sp-` ids to leave them here. The Example Site group above takes
   // its own splats out of this one first.
   Object.freeze({
-    id: 'byrd-ranch-splats',
-    title: msg('Byrd Ranch splats'),
+    id: 'ranch-splats',
+    title: withName(msg('Ranch splats'), SITE_ALIAS, SITE_NAME),
     test: /^odm-sp-/,
   }),
   Object.freeze({

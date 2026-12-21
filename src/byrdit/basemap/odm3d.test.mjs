@@ -26,11 +26,11 @@ import { BYRDIT_OPEN_STACK_ID } from './stack.js';
 
 const THREE_D = {
   id: 'odm-3d-9be42b4f',
-  name: 'Byrd Ranch shop area 3D (2026-10-31)',
+  name: 'Example Ranch shop area 3D (2026-10-31)',
   kind: 'overlay-3d',
   format: '3dtiles',
   archive: 'odm3d/odm-3d-9be42b4f',
-  bounds: [-95.1545, 32.6896, -95.1511, 32.6918],
+  bounds: [-95.6545, 32.6896, -95.6511, 32.6918],
   ground_m: 112,
   height_offset_m: 0,
   canopy_default_ft: 90,
@@ -46,14 +46,14 @@ const publish = (...extra) => ({
   layers: [...OVERLAYS_PUBLISH.layers, ...extra],
 });
 
-test('group: every odm- layer (flat and 3D) is in "Byrd Ranch builds", ids unchanged, others untouched', () => {
+test('group: every odm- layer (flat and 3D) is in "Ranch builds", ids unchanged, others untouched', () => {
   for (const id of [
     'odm-preview-687d2c64',
     'odm-preview-4582cb96',
     'odm-preview-1b9a76bd',
     'odm-3d-9be42b4f',
   ])
-    assert.equal(groupOfOverlay(id).id, 'byrd-ranch', id);
+    assert.equal(groupOfOverlay(id).id, 'ranch', id);
   for (const id of [
     'ustopo',
     'hillshade-wu',
@@ -61,10 +61,10 @@ test('group: every odm- layer (flat and 3D) is in "Byrd Ranch builds", ids uncha
     'parcels',
     'my-odm-x',
   ])
-    assert.notEqual(groupOfOverlay(id).id, 'byrd-ranch', id);
+    assert.notEqual(groupOfOverlay(id).id, 'ranch', id);
   const ids = ALL_OVERLAY_GROUPS.map((g) => g.id);
   assert.equal(ids[0], 'lakes');
-  assert.equal(ids[1], 'byrd-ranch');
+  assert.equal(ids[1], 'ranch');
   assert.equal(ids.at(-1), 'other');
 });
 
@@ -269,8 +269,8 @@ test('resolveOdm3dFile: only plain files inside an offered build; no traversal, 
 
 test('odm3dBases: derived from the overlays.json folder, explicit wins, file paths ignored', () => {
   assert.deepEqual(
-    odm3dBases(['http://10.10.99.101:8480/hires/m2/overlays.json']),
-    ['http://10.10.99.101:8480/hires'],
+    odm3dBases(['http://10.250.0.101:8480/hires/m2/overlays.json']),
+    ['http://10.250.0.101:8480/hires'],
   );
   assert.deepEqual(odm3dBases(['/var/lib/x/overlays.json']), []);
   assert.deepEqual(
@@ -541,9 +541,9 @@ test('Odm3dLayer: loads, lifts the model onto the terrain, cuts the canopy at gr
   assert.equal(tileset.style, undefined);
   layer.flyTo();
   assert.deepEqual(calls.flown[0].destination, {
-    w: -95.1545,
+    w: -95.6545,
     s: 32.6896,
-    e: -95.1511,
+    e: -95.6511,
     n: 32.6918,
   });
   layer.destroy();
@@ -643,7 +643,7 @@ function setup3d({ session = { tileset: null }, realFactory = false } = {}) {
     overlays: normalizeOverlays(composeOverlays(publish(THREE_D)).browser),
     session,
     heightOf: () => 3000,
-    viewOf: () => ({ viewBounds: [-95.2, 32.6, -95.1, 32.7], lat: 32.69 }),
+    viewOf: () => ({ viewBounds: [-95.7, 32.6, -95.6, 32.7], lat: 32.69 }),
     createProvider: (entry) => ({ entry }),
     create3d: realFactory
       ? undefined
@@ -844,9 +844,9 @@ test('panel: a 3D row has Full model / Cut above 90 ft / Cut above 120 ft / Fly 
     onFlyTo: (id) => calls.push(['fly', id]),
   });
   const group = panel.element.find(
-    (n) => n.attrs['data-group'] === 'byrd-ranch',
+    (n) => n.attrs['data-group'] === 'ranch',
   )[0];
-  assert.ok(group, 'the Byrd Ranch builds section exists');
+  assert.ok(group, 'the Ranch builds section exists');
   assert.equal(group.hidden, false);
   const rows = group
     .find((n) => n.attrs['data-overlay'])
@@ -1131,9 +1131,9 @@ test('attachOverlays: Fly to on a layer that is on but has no model (another map
   await new Promise((r) => setImmediate(r));
   assert.equal(b.calls.flown.length, 1);
   assert.deepEqual(b.calls.flown[0].destination, {
-    w: -95.1545,
+    w: -95.6545,
     s: 32.6896,
-    e: -95.1511,
+    e: -95.6511,
     n: 32.6918,
   });
 

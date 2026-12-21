@@ -1,6 +1,6 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { safeReason, WAYBACK_USER_AGENT } from './releases.js';
+import { safeReason, waybackUserAgent } from './releases.js';
 
 /**
  * Perpetual view-through tile cache for Esri Wayback (owner decision
@@ -370,7 +370,7 @@ export function createTileCache({
 
   async function upstreamGet(url) {
     const response = await fetchImpl(url, {
-      headers: { 'user-agent': WAYBACK_USER_AGENT, accept: 'image/*' },
+      headers: { 'user-agent': waybackUserAgent(), accept: 'image/*' },
       redirect: 'manual',
       signal: AbortSignal.timeout(timeoutMs),
     });

@@ -22,16 +22,16 @@ function withQaViewers(names, fn) {
   }
 }
 
-test('default allow-list is exactly byrdit and audis', () => {
-  assert.deepEqual([...allowedUsers({})].sort(), ['audis', 'byrdit']);
-  assert.deepEqual([...DEFAULT_ALLOWED_USERS].sort(), ['audis', 'byrdit']);
+test('default allow-list is exactly byrdit and alice', () => {
+  assert.deepEqual([...allowedUsers({})].sort(), ['alice', 'byrdit']);
+  assert.deepEqual([...DEFAULT_ALLOWED_USERS].sort(), ['alice', 'byrdit']);
 });
 
 test('isAllowedCaller: null identity, and every non-listed login, is refused', () => {
   assert.equal(isAllowedCaller(null, {}), false);
-  assert.equal(isAllowedCaller({ user: 'todd', admin: false }, {}), false);
+  assert.equal(isAllowedCaller({ user: 'mallory', admin: false }, {}), false);
   assert.equal(isAllowedCaller({ user: 'byrdit', admin: true }, {}), true);
-  assert.equal(isAllowedCaller({ user: 'audis', admin: false }, {}), true);
+  assert.equal(isAllowedCaller({ user: 'alice', admin: false }, {}), true);
 });
 
 test('env override replaces the default list', () => {
@@ -42,13 +42,13 @@ test('env override replaces the default list', () => {
 });
 
 test('env override is case-insensitive and trims whitespace', () => {
-  const env = { [ALLOWED_USERS_ENV]: ' Byrdit , AUDIS ' };
-  assert.deepEqual([...allowedUsers(env)].sort(), ['audis', 'byrdit']);
+  const env = { [ALLOWED_USERS_ENV]: ' Byrdit , ALICE ' };
+  assert.deepEqual([...allowedUsers(env)].sort(), ['alice', 'byrdit']);
 });
 
 test('a malformed env override (no valid names) falls back to the default, never to "nobody" or "everybody"', () => {
   const env = { [ALLOWED_USERS_ENV]: '../x, , !!!' };
-  assert.deepEqual([...allowedUsers(env)].sort(), ['audis', 'byrdit']);
+  assert.deepEqual([...allowedUsers(env)].sort(), ['alice', 'byrdit']);
 });
 
 test('an env override keeps only the valid names, dropping malformed ones', () => {
@@ -61,10 +61,10 @@ test('an env override keeps only the valid names, dropping malformed ones', () =
 test('a trusted QA viewer (qa-agent) may read, while other logins still may not', () => {
   withQaViewers(['qa-agent'], ({ env }) => {
     assert.equal(isAllowedCaller({ user: 'qa-agent' }, env), true);
-    assert.equal(isAllowedCaller({ user: 'todd' }, env), false);
+    assert.equal(isAllowedCaller({ user: 'mallory' }, env), false);
     // The default two keep exactly the access they had.
     assert.equal(isAllowedCaller({ user: 'byrdit' }, env), true);
-    assert.equal(isAllowedCaller({ user: 'audis' }, env), true);
+    assert.equal(isAllowedCaller({ user: 'alice' }, env), true);
     assert.equal(isAllowedCaller(null, env), false);
   });
 });

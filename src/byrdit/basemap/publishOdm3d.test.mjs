@@ -110,7 +110,7 @@ test('publish_odm_3d: a failing step and a token-like source path leak nothing t
   noLeak(text, 'failing local source');
 });
 
-test('publish_odm_3d: ids must start with odm- (that prefix files the layer under Byrd Ranch builds)', () => {
+test('publish_odm_3d: ids must start with odm- (that prefix files the layer under Ranch builds)', () => {
   const { rc, text } = run([
     '--source',
     '/x/y',

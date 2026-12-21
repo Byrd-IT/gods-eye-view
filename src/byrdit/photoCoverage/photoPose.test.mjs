@@ -22,7 +22,7 @@ const PHOTO = {
   name: 'DJI_20261116114418_0001_D.JPG',
   placed: true,
   lat: 32.6906815,
-  lon: -95.1527096,
+  lon: -95.6527096,
   x: -0.076,
   y: 1.948,
   z: 1.153,
@@ -38,7 +38,7 @@ const PHOTO = {
 };
 
 test('enuBasis is orthonormal and up is the ellipsoid normal direction', () => {
-  const b = enuBasis(-95.15, 32.69);
+  const b = enuBasis(-95.65, 32.69);
   const e = { x: b.east[0], y: b.east[1], z: b.east[2] };
   const n = { x: b.north[0], y: b.north[1], z: b.north[2] };
   const u = { x: b.up[0], y: b.up[1], z: b.up[2] };
@@ -48,7 +48,7 @@ test('enuBasis is orthonormal and up is the ellipsoid normal direction', () => {
   // East x north = up (right-handed).
   close(e.y * n.z - e.z * n.y, u.x, 1e-12);
   // Up points away from the Earth's centre, like the position itself.
-  const p = fromDegrees(-95.15, 32.69, 0);
+  const p = fromDegrees(-95.65, 32.69, 0);
   assert.ok(dot(u, p) > 0.99 * len(p));
   const v = enuToEcef([0, 0, 2], b);
   close(len(v), 2, 1e-12);

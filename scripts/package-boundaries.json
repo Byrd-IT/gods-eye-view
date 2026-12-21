@@ -1790,6 +1790,7 @@
   "ui-shell": {
     "exports": ["./ui/shell"],
     "modules": [
+      "src/byrdit/siteAlias.js",
       "src/data/flightLevelRule.js",
       "src/app/openingState.js",
       "src/data/bytesKey.js",
@@ -5464,6 +5465,7 @@
       "./voice/actions"
     ],
     "modules": [
+      "src/byrdit/siteAlias.js",
       "src/data/flightLevelRule.js",
       "src/app/openingState.js",
       "src/data/floorPins.js",

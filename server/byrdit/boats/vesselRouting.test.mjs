@@ -18,7 +18,7 @@ import { createBoatsHandler } from './handler.js';
 import { createStore } from './store.js';
 import { vesselRoutingFromEnv, VESSEL_ROUTING_ENV } from '../../../src/byrdit/history/vesselRouting.js';
 
-const TRUSTED = '10.10.99.102';
+const TRUSTED = '10.250.0.102';
 const NOW = Date.UTC(2026, 11, 4, 6, 0, 0);
 const CUT = '2020-04-05T16:13:46.000Z';
 const ENV = { [VESSEL_ROUTING_ENV]: CUT };

@@ -3,7 +3,7 @@ import path from 'node:path';
 import {
   createReleaseStore,
   WaybackConfigError,
-  WAYBACK_USER_AGENT,
+  waybackUserAgent,
 } from './releases.js';
 import {
   createBreaker,
@@ -336,7 +336,7 @@ export function createWaybackHandler(settings, deps = {}) {
       response = await limiter.run(() =>
         fetchImpl(target, {
           headers: {
-            'user-agent': WAYBACK_USER_AGENT,
+            'user-agent': waybackUserAgent(),
             accept: 'application/json',
           },
           redirect: 'error',

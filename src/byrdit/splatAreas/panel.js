@@ -17,6 +17,7 @@ import { initPolygonTool } from '../dronePlan/polygonTool.js';
 import { initAreaEditTool } from '../dronePlan/areaEditTool.js';
 import { createSplatAreasClient } from './client.js';
 import { createSplatAreasLayer } from './layer.js';
+import { ACCOUNT_SITE } from '../siteAlias.js';
 import { registerCleanViewHider } from '../viewCapture/cleanView.js';
 
 /** Panels attached so far: each registers its clean-view hider apart. */
@@ -47,7 +48,9 @@ export const MIN_ACRES = 0.01;
 export function errorText(code) {
   switch (code) {
     case 'no-identity':
-      return t('Sign in through byrd-it.com to save build areas');
+      return t('Sign in through {site} to save build areas', {
+        site: ACCOUNT_SITE,
+      });
     case 'forbidden':
       return t('Only the person who saved an area can change it');
     case 'too-small':
@@ -156,7 +159,7 @@ export function attachSplatAreasPanel({
   controls.hidden = true;
   const signIn = el(
     'p',
-    t('Sign in through byrd-it.com to save build areas'),
+    t('Sign in through {site} to save build areas', { site: ACCOUNT_SITE }),
     controls,
     'gev-splat-areas-signin',
   );

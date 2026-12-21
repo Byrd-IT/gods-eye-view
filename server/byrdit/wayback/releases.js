@@ -24,9 +24,33 @@ const METADATA_PREFIX =
 const TITLE_DATE = /\(Wayback (\d{4})-(\d{2})-(\d{2})\)\s*$/;
 const MAX_RELEASES = 1000;
 
-/** Identify ourselves to Esri. No cookies or other headers are sent. */
+/**
+ * Identify ourselves to Esri. No cookies or other headers are sent.
+ * The contact part in the code is an alias; the real contact (public address and mailbox) is read from the
+ * private settings file under GEV_WAYBACK_CONTACT when it is set (see waybackUserAgent).
+ */
+export const WAYBACK_CONTACT_ENV = 'GEV_WAYBACK_CONTACT';
 export const WAYBACK_USER_AGENT =
-  'GodsEyeView-Byrd-IT/1.0 (+https://godseyeview.byrd-it.com; admin@byrd-it.com) wayback-viewer';
+  'GodsEyeView-Byrd-IT/1.0 (+https://gev.example.com; admin@example.com) wayback-viewer';
+
+/**
+ * The User-Agent to send. Read at call time (the settings file is loaded after this module). A contact that is
+ * not plain printable text without parentheses or line breaks is ignored and the alias default is used.
+ * @param {Record<string, string|undefined>} [env]
+ * @returns {string}
+ */
+export function waybackUserAgent(env = process.env) {
+  const raw = env?.[WAYBACK_CONTACT_ENV];
+  const contact = typeof raw === 'string' ? raw.trim() : '';
+  if (
+    !contact ||
+    contact.length > 160 ||
+    !/^[\x20-\x7e]+$/.test(contact) ||
+    /[()]/.test(contact)
+  )
+    return WAYBACK_USER_AGENT;
+  return `GodsEyeView-Byrd-IT/1.0 (${contact}) wayback-viewer`;
+}
 
 /**
  * A log-safe reason for an error: our own fixed messages as they are; for
@@ -152,7 +176,7 @@ export function createReleaseStore({
   async function fetchRaw() {
     upstreamFetches += 1;
     const response = await fetchImpl(url, {
-      headers: { 'user-agent': WAYBACK_USER_AGENT, accept: 'application/json' },
+      headers: { 'user-agent': waybackUserAgent(), accept: 'application/json' },
       redirect: 'error',
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });

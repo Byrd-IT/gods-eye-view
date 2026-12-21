@@ -87,7 +87,7 @@ const FLAT = [
 
 const WITH_MODEL = [
   ...FLAT,
-  { id: 'odm-barn', name: 'Byrd Ranch barn', kind: '3d' },
+  { id: 'odm-barn', name: 'Example Ranch barn', kind: '3d' },
 ];
 
 test('the adapter exposes exactly the actions the voice tool declares', () => {

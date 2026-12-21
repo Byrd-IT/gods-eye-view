@@ -205,6 +205,7 @@ import {
   writeStepsOpen,
 } from './prefs.js';
 import { cesiumViewerFor } from '../cesiumViewer.js';
+import { ACCOUNT_SITE } from '../siteAlias.js';
 
 export const PANEL_ID = 'drone-plan-panel';
 export const BODY_ID = 'drone-plan-panel-body';
@@ -4488,7 +4489,9 @@ export function initDronePlan({
               },
             )
           : s.status === 'signin'
-            ? t('Sign in through byrd-it.com to use surface models.')
+            ? t('Sign in through {site} to use surface models.', {
+                site: ACCOUNT_SITE,
+              })
             : s.status === 'error'
               ? t(
                   'The surface models could not be read. The tree / obstacle height setting is used.',

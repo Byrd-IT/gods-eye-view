@@ -1,8 +1,8 @@
-# Byrd Ranch 3D builds (OpenDroneMap) in the Map layers card
+# Example Ranch 3D builds (OpenDroneMap) in the Map layers card
 
 Our own drone maps, built with OpenDroneMap (ODM), show up as 3D layers next
 to the flat orthophoto layers. Every layer whose id starts with `odm-` (flat
-`odm-preview-*` and 3D `odm-3d-*`) is listed in the **Byrd Ranch builds**
+`odm-preview-*` and 3D `odm-3d-*`) is listed in the **Ranch builds**
 section of the Map layers card (`src/byrdit/basemap/overlayGroups.js`).
 
 Each 3D layer has a toggle, an opacity slider, its version name (the layer
@@ -27,7 +27,7 @@ manifest on its own.
     python3 scripts/publish_odm_3d.py \
         --source S4:/srv/odm/data/<build-uuid> \
         --id odm-3d-<first 8 of uuid> \
-        --name "Byrd Ranch shop area 3D (2026-10-31, 574 photos)" \
+        --name "Example Ranch shop area 3D (2026-10-31, 574 photos)" \
         --canopy-default-ft 90          # small shop-area builds; none for big ones
 
 `--dry-run` prints the manifest entry and writes nothing to the map store (the
@@ -58,7 +58,7 @@ splat export, so the ground height must be given explicitly:
         --splat S4:/srv/splats/shop-2026-11/tileset \
         --ground-m 112.4 \
         --id odm-3d-9be42b4f \
-        --name "Byrd Ranch shop area splat"
+        --name "Example Ranch shop area splat"
 
 `--phone-splat` (also `--splat-phone` / `--phone-tileset`) publishes a second,
 lighter tileset as `<id>-phone` and records `phone_archive`; the existing

@@ -50,7 +50,7 @@ const PHOTOS = {
 };
 const STAMP = JSON.stringify({ schema: 'gev-cov-publish/1', id: 'x' });
 const BUILD_ID = 'cm_s6_abcdefabcd';
-const RANCH_REL = `byrd_ranch/ranch-grow-1127-235038-a04b91/cov/${BUILD_ID}`;
+const RANCH_REL = `ranch_site/ranch-grow-1127-235038-a04b91/cov/${BUILD_ID}`;
 
 async function writeAsset(dir, rel, bytes) {
   const file = path.join(dir, ...rel.split('/'));
@@ -174,7 +174,7 @@ test('NAS settings are exported and an unknown source means nas', () => {
   assert.equal(COVERAGE_SOURCE_ENV, 'GEV_COVERAGE_SOURCE');
   assert.equal(
     DEFAULT_COVERAGE_NAS_ROOT,
-    '/mnt/byrd_it_public_share/map_builds',
+    '/mnt/example_share/map_builds',
   );
   assert.equal(coverageSource({}), 'nas');
   assert.equal(coverageSource({ GEV_COVERAGE_SOURCE: '' }), 'nas');
@@ -194,14 +194,14 @@ test('isCoverageNasRel accepts only the two published shapes for that id', () =>
   assert.equal(isCoverageNasRel('_coverage/s4_today', 's4_today'), true);
   for (const [rel, id] of [
     // a folder for another model, or a relative path that names its own id
-    [`byrd_ranch/v1/cov/${BUILD_ID}`, 'cm_s6_ffffffffff'],
+    [`ranch_site/v1/cov/${BUILD_ID}`, 'cm_s6_ffffffffff'],
     [`_coverage/${BUILD_ID}`, 's4_today'],
     [`_coverage/${BUILD_ID}/extra`, BUILD_ID],
-    [`byrd_ranch/v1/${BUILD_ID}`, BUILD_ID],
-    [`byrd_ranch/v1/cov/cov/${BUILD_ID}`, BUILD_ID],
-    [`/byrd_ranch/v1/cov/${BUILD_ID}`, BUILD_ID],
+    [`ranch_site/v1/${BUILD_ID}`, BUILD_ID],
+    [`ranch_site/v1/cov/cov/${BUILD_ID}`, BUILD_ID],
+    [`/ranch_site/v1/cov/${BUILD_ID}`, BUILD_ID],
     [`_coverage/../${BUILD_ID}`, BUILD_ID],
-    [`byrd_ranch/v1/cov/../../${BUILD_ID}`, BUILD_ID],
+    [`ranch_site/v1/cov/../../${BUILD_ID}`, BUILD_ID],
     [`_coverage/${BUILD_ID} `, BUILD_ID],
     ['_coverage/S4_TODAY', 'S4_TODAY'],
     [null, BUILD_ID],
@@ -232,7 +232,7 @@ test('resolveModelDir serves a published overlay and caches one log line', async
   const flat = await publish(root, `_coverage/${BUILD_ID}`);
   const other = await reader.resolveModelDir(
     BUILD_ID,
-    `byrd_ranch/v1/cov/${BUILD_ID}`,
+    `ranch_site/v1/cov/${BUILD_ID}`,
   );
   assert.equal(other, await nodeFs.realpath(flat));
   assert.equal(logs.length, 2);
@@ -244,7 +244,7 @@ test('resolveModelDir falls back to _coverage and ignores an invalid nas value',
   const reader = createNasReader({ root, logger: { info() {}, error() {} } });
   assert.equal(await reader.resolveModelDir('s4_today', null), flat);
   assert.equal(
-    await reader.resolveModelDir('s4_today', 'byrd_ranch/v1/cov/s6_shop800'),
+    await reader.resolveModelDir('s4_today', 'ranch_site/v1/cov/s6_shop800'),
     flat,
   );
   assert.equal(await reader.resolveModelDir('s4_today', undefined), flat);

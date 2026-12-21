@@ -9,12 +9,12 @@ import { createCoverageLayer } from './layer.js';
 import { beginScreenSelection } from './screenSelection.js';
 
 const state = () => ({
-  meta: { origin: { lat: 32.6907, lon: -95.1527 }, ground_z: 0 },
+  meta: { origin: { lat: 32.6907, lon: -95.6527 }, ground_z: 0 },
   photos: [
     {
       name: 'a.jpg',
       lat: 32.6907,
-      lon: -95.1527,
+      lon: -95.6527,
       x: 0,
       y: 0,
       z: 40,
@@ -25,7 +25,7 @@ const state = () => ({
     {
       name: 'gps.jpg',
       lat: 32.6909,
-      lon: -95.1529,
+      lon: -95.6529,
       z: 40,
       placed: false,
     },
@@ -66,7 +66,7 @@ test('stub renderer: the layer draws its contract sets and gives them back', asy
 test('stub renderer: a placed camera projects on screen; the GPS-only one never does', async () => {
   const { renderer, viewer } = scene();
   renderer.camera.setView({
-    destination: { lon: -95.1527, lat: 32.6907, height: 1500 },
+    destination: { lon: -95.6527, lat: 32.6907, height: 1500 },
   });
   const layer = await createCoverageLayer({ viewer, state: state() });
   const points = layer.screenPoints();
@@ -94,7 +94,7 @@ test('a viewer with no renderer, or none at all, is "Coverage map unavailable"',
 test('stub renderer: a click on the camera marker picks that photo through the dispatcher', async () => {
   const { renderer, viewer } = scene();
   renderer.camera.setView({
-    destination: { lon: -95.1527, lat: 32.6907, height: 1500 },
+    destination: { lon: -95.6527, lat: 32.6907, height: 1500 },
   });
   const picks = [];
   const layer = await createCoverageLayer({
@@ -119,7 +119,7 @@ test('stub renderer: a click on the camera marker picks that photo through the d
 test('stub renderer: a box drag selects the camera and holds the camera only mid-drag', async () => {
   const { renderer, viewer } = scene();
   renderer.camera.setView({
-    destination: { lon: -95.1527, lat: 32.6907, height: 1500 },
+    destination: { lon: -95.6527, lat: 32.6907, height: 1500 },
   });
   const layer = await createCoverageLayer({ viewer, state: state() });
   const selected = [];

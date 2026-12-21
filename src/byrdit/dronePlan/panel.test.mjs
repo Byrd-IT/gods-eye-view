@@ -3173,7 +3173,7 @@ test('with no library (not signed in) the panel says so and import still works',
   const note = w.find(
     (n) => n.getAttribute?.('data-role') === 'library-note',
   )[0];
-  assert.match(note.textContent, /Sign in through byrd-it\.com/);
+  assert.match(note.textContent, /Sign in through the main site/);
   w.handle.destroy();
 });
 
@@ -3407,7 +3407,7 @@ test('a request with no trusted identity gives the sign-in note and no list', as
     assert.match(
       w.find((n) => n.getAttribute?.('data-role') === 'library-note')[0]
         .textContent,
-      /Sign in through byrd-it\.com/,
+      /Sign in through the main site/,
     );
     assert.equal(btn(w, 'library-save')[0].disabled, true);
     w.handle.destroy();
@@ -4520,10 +4520,10 @@ test('mission labels: a saved plan exports as M01_<name>.kmz with a picture, REA
       'no picture without a number',
     );
 
-    field(w, 'name').value = 'Byrd Ranch ring A';
+    field(w, 'name').value = 'Example Ranch ring A';
     btn(w, 'library-save')[0].click();
     await settleUntil(() => rows(w)[0]);
-    assert.match(rows(w)[0].textContent, /^M1 · Byrd Ranch ring A/);
+    assert.match(rows(w)[0].textContent, /^M1 · Example Ranch ring A/);
     assert.match(note(), /labelled M1/);
     await w.handle.replan();
     await settleUi();
@@ -4534,10 +4534,10 @@ test('mission labels: a saved plan exports as M01_<name>.kmz with a picture, REA
     const one = w.downloads.at(-1);
     assert.equal(
       one.name,
-      total > 1 ? 'M01-1_Byrd-Ranch-ring-A.kmz' : 'M01_Byrd-Ranch-ring-A.kmz',
+      total > 1 ? 'M01-1_Example-Ranch-ring-A.kmz' : 'M01_Example-Ranch-ring-A.kmz',
     );
     const parsed = await parseDjiKmz(one.bytes, { fileName: one.name });
-    assert.match(parsed.meta.author, /^M01(-1)? Byrd Ranch ring A/);
+    assert.match(parsed.meta.author, /^M01(-1)? Example Ranch ring A/);
     assert.deepEqual(
       checkMission(parsed, { droneEnumValue: 68 }).filter(
         (f) => f.code === 'template-shape',
@@ -4559,7 +4559,7 @@ test('mission labels: a saved plan exports as M01_<name>.kmz with a picture, REA
     w.buttons('data-download')[0].click();
     await settleUi();
     const zip = w.downloads.at(-1);
-    assert.match(zip.name, /^M01_Byrd-Ranch-ring-A-all\.zip$/);
+    assert.match(zip.name, /^M01_Example-Ranch-ring-A-all\.zip$/);
     const files = readZip(zip.bytes);
     assert.ok([...files.keys()].some((n) => n.endsWith('_preview.jpg')));
     assert.match(
@@ -4575,7 +4575,7 @@ test('mission labels: a saved plan exports as M01_<name>.kmz with a picture, REA
     await settleUi();
     const lines = rows(w).map((r) => r.textContent);
     assert.ok(
-      lines.some((l) => /^M1 · Byrd Ranch ring A/.test(l)),
+      lines.some((l) => /^M1 · Example Ranch ring A/.test(l)),
       lines.join('|'),
     );
     assert.ok(
@@ -4596,7 +4596,7 @@ test('mission labels: a saved plan exports as M01_<name>.kmz with a picture, REA
     btn(w, 'library-cheat-copy')[0].click();
     await settleUi();
     assert.match(copied[0], /\[x\] M2 +Shop +- FLOWN \d{4}-\d{2}-\d{2}/);
-    assert.match(copied[0], /\[ \] M1 +Byrd Ranch ring A +- not flown/);
+    assert.match(copied[0], /\[ \] M1 +Example Ranch ring A +- not flown/);
     btn(w, 'library-cheat-print')[0].click();
     await settleUi();
     assert.equal(w.downloads.at(-1).name, 'GEV-mission-cheat-sheet.html');

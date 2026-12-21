@@ -132,7 +132,7 @@ test('splat dry run: explicit ground, no ODM Y-up correction, unchanged entry sc
       '--id',
       'odm-3d-splat001',
       '--name',
-      'Byrd Ranch splat',
+      'Example Ranch splat',
       '--dry-run',
     ]);
     assert.equal(rc, 0, text);
@@ -169,7 +169,7 @@ const splatArgs = (dir) => [
   '--id',
   'odm-3d-splat001',
   '--name',
-  'Byrd Ranch splat',
+  'Example Ranch splat',
   '--dry-run',
 ];
 
@@ -313,7 +313,7 @@ test('splat phone variant: dry run records phone_archive and its file count', ()
       '--id',
       'odm-3d-splat001',
       '--name',
-      'Byrd Ranch splat',
+      'Example Ranch splat',
       '--dry-run',
     ]);
     assert.equal(rc, 0, text);

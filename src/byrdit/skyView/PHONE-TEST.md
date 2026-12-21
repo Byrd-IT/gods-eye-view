@@ -36,8 +36,8 @@ way is what the steps below check (not yet done: see the device card).
 
 ## Before you start
 
-- Use the public HTTPS address: https://godseyeview.byrd-it.com (Basic Auth).
-  Sensors need a secure context; the LAN http://10.10.99.104:4173 address
+- Use the public HTTPS address: https://gev.example.com (Basic Auth).
+  Sensors need a secure context; the LAN http://10.250.0.104:4173 address
   cannot read them (that is step 12).
 - Stand outside, away from cars, steel railings and buildings' steel frames
   (they bend the compass by tens of degrees). Take the phone out of a
@@ -58,7 +58,7 @@ way is what the steps below check (not yet done: see the device card).
 
 ## iPhone (Safari)
 
-1. Tap "Point at the sky". iOS asks "godseyeview.byrd-it.com would like to
+1. Tap "Point at the sky". iOS asks "gev.example.com would like to
    access motion and orientation": tap Allow. SHOT of the prompt.
 2. Hold the phone upright in portrait for 2-3 seconds (the compass heading is
    read in that pose). If the status says "Compass needs calibrating" and
@@ -94,7 +94,7 @@ way is what the steps below check (not yet done: see the device card).
 
 ### iPhone denied path
 
-8. Settings > Safari > Advanced > Website Data: remove godseyeview.byrd-it.com
+8. Settings > Safari > Advanced > Website Data: remove gev.example.com
    (or use a fresh Private tab), open the page, Sky, "Point at the sky", tap
    "Don't Allow". The status must say "Motion access is blocked..." and
    dragging must still work. SHOT.
@@ -119,9 +119,9 @@ way is what the steps below check (not yet done: see the device card).
 
 ## Both
 
-12. LAN address: open http://10.10.99.104:4173 on the phone (on the Wi-Fi),
+12. LAN address: open http://10.250.0.104:4173 on the phone (on the Wi-Fi),
     Sky, "Point at the sky": the status says pointing needs
-    https://godseyeview.byrd-it.com and drag works. SHOT.
+    https://gev.example.com and drag works. SHOT.
 13. Battery sanity (optional): leave pointing on, phone still on a table for
     5 minutes; the view must not keep redrawing (no visible shimmer) and the
     phone must not get warm.

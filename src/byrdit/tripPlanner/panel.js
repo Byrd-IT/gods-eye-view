@@ -6,7 +6,7 @@
  * came back, and hands the finished plan to the map (the same file-import path
  * a saved trip uses) or to the saved-trips store.
  *
- * Mark source is chosen before a run (Audis's answer, 2026-11-28): a person's
+ * Mark source is chosen before a run (Alice's answer, 2026-11-28): a person's
  * own GPX waypoints, the bundled Alabama public structure list, or
  * boat-watch spots — which have no data yet and are shown disabled.
  *

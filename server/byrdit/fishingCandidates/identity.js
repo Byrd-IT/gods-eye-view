@@ -5,10 +5,11 @@
 // points say where commercial fishing boats linger near bottom structure, so
 // the set is deliberately not for every GEV login.
 //
-// The allow-list below is HARDCODED: exactly three logins (phil added by card
-// t_a29f4a2b, owner go 2026-11-30), and adding another takes a code change
-// and a review. It is not read from an env var or a config
-// file on purpose -- a file can be edited in a hurry, a commit cannot.
+// The allow-list is read ONCE per call from the private settings file (`.env`, never committed) under
+// GEV_FISHING_USERS (comma list of logins). It is deliberately not widened by anything else: unset or with no
+// valid name it is just the owner's own login, so a missing setting can only narrow access, never widen it.
+// Adding a person is an edit of the private settings file followed by a service restart, not a code change
+// (owner rule 2026-12-21: names of people stay out of the public repository).
 //
 // Identity itself is not invented here. libraryIdentity() (the plan library's
 // rule) is asked, and it honours the X-GEV-User header that Nginx Proxy Manager
@@ -28,11 +29,30 @@
 import { libraryIdentity } from '../planLibrary/identity.js';
 import { isQaViewer } from '../planLibrary/qaViewers.js';
 
+const USER_NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+
+/** Env var naming the allowed logins (comma list), set in the private settings file. */
+export const ALLOWED_USERS_ENV = 'GEV_FISHING_USERS';
+/** What an unset or unusable setting means: the owner's own login only. */
+export const DEFAULT_ALLOWED_USERS = Object.freeze(['byrdit']);
+
 /**
- * The only logins this feature answers to. Hardcoded on purpose: this is the
- * access control, not a default that a config file may widen.
+ * The configured allow-list, lower-cased and validated. A malformed entry is dropped (never widens access); a
+ * setting with no valid name is the default.
+ * @param {Record<string, string|undefined>} [env]
+ * @returns {readonly string[]}
  */
-export const ALLOWED_USERS = Object.freeze(['audis', 'byrdit', 'phil']);
+export function allowedUsers(env = process.env) {
+  const raw = env?.[ALLOWED_USERS_ENV];
+  if (typeof raw !== 'string' || !raw.trim()) return DEFAULT_ALLOWED_USERS;
+  const names = raw
+    .split(',')
+    .map((part) => part.trim().toLowerCase())
+    .filter((name) => USER_NAME.test(name));
+  return names.length
+    ? Object.freeze([...new Set(names)])
+    : DEFAULT_ALLOWED_USERS;
+}
 
 /**
  * Who is asking, and whether this feature is offered to them.
@@ -48,6 +68,6 @@ export function fishingCandidatesIdentity(req, env = process.env) {
   if (!who) return { user: null, allowed: false };
   return {
     user: who.user,
-    allowed: ALLOWED_USERS.includes(who.user) || isQaViewer(who.user, env),
+    allowed: allowedUsers(env).includes(who.user) || isQaViewer(who.user, env),
   };
 }

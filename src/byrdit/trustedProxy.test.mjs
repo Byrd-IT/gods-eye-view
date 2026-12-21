@@ -1,5 +1,5 @@
 // Byrd-IT: GEV_TRUSTED_PROXIES lets the same-site gate admit requests that
-// arrive through our own reverse proxy (NPM on S2, 10.10.99.102) while every
+// arrive through our own reverse proxy (NPM on S2, 10.250.0.102) while every
 // other peer keeps upstream's "proxy headers -> 403" behaviour. Pins the
 // parser, the transport facts fed to admitSameSiteRequest, the gate verdicts
 // through sameSiteGated, and a real-socket run (IPv4 and IPv4-mapped IPv6).
@@ -17,10 +17,10 @@ import {
   sameSiteGated,
 } from '../../server/providers/common/same-site.js';
 
-const NPM = '10.10.99.102';
-const PUBLIC = 'https://godseyeview.byrd-it.com';
+const NPM = '10.250.0.102';
+const PUBLIC = 'https://gev.example.com';
 const npmHeaders = {
-  host: 'godseyeview.byrd-it.com',
+  host: 'gev.example.com',
   'x-forwarded-for': '203.0.113.9',
   'x-forwarded-proto': 'https',
   'x-forwarded-scheme': 'https',
@@ -70,9 +70,9 @@ function gate(req, trusted) {
 }
 
 test('normalizeProxyAddress reduces IPv4-mapped IPv6 and lower-cases', () => {
-  assert.equal(normalizeProxyAddress('::ffff:10.10.99.102'), NPM);
-  assert.equal(normalizeProxyAddress('::FFFF:10.10.99.102'), NPM);
-  assert.equal(normalizeProxyAddress(' 10.10.99.102 '), NPM);
+  assert.equal(normalizeProxyAddress('::ffff:10.250.0.102'), NPM);
+  assert.equal(normalizeProxyAddress('::FFFF:10.250.0.102'), NPM);
+  assert.equal(normalizeProxyAddress(' 10.250.0.102 '), NPM);
   assert.equal(normalizeProxyAddress('FE80::1'), 'fe80::1');
   assert.equal(normalizeProxyAddress(undefined), '');
 });
@@ -82,14 +82,14 @@ test('parseTrustedProxies keeps exact IP literals only', () => {
   assert.deepEqual([...parseTrustedProxies(undefined)], []);
   assert.deepEqual([...parseTrustedProxies(' , ,')], []);
   assert.deepEqual(
-    [...parseTrustedProxies('10.10.99.102, ::ffff:10.10.99.103,fd00::5')],
-    [NPM, '10.10.99.103', 'fd00::5'],
+    [...parseTrustedProxies('10.250.0.102, ::ffff:10.250.0.103,fd00::5')],
+    [NPM, '10.250.0.103', 'fd00::5'],
   );
   // CIDR, hostnames, wildcards and out-of-range octets are ignored, never widened.
   assert.deepEqual(
     [
       ...parseTrustedProxies(
-        '10.10.99.0/24,npm.lan,*,0.0.0.0/0,256.1.1.1,10.10.99',
+        '10.250.0.0/24,npm.lan,*,0.0.0.0/0,256.1.1.1,10.250.0',
       ),
     ],
     [],
@@ -179,7 +179,7 @@ test('trusted proxy: the Origin must match the forwarded scheme and Host exactly
   for (const [label, h] of [
     [
       'http origin over https',
-      { ...headers, origin: 'http://godseyeview.byrd-it.com' },
+      { ...headers, origin: 'http://gev.example.com' },
     ],
     ['origin with port', { ...headers, origin: `${PUBLIC}:8443` }],
     ['other host', { ...headers, host: 'evil.example' }],
@@ -188,7 +188,7 @@ test('trusted proxy: the Origin must match the forwarded scheme and Host exactly
       {
         ...headers,
         host: 'evil.example',
-        'x-forwarded-host': 'godseyeview.byrd-it.com',
+        'x-forwarded-host': 'gev.example.com',
       },
     ],
     [
@@ -230,8 +230,8 @@ test('trusted proxy + Sec-Fetch-Site cross-site / same-site is refused', () => {
 test('untrusted socket + proxy headers is refused even with the setting on', () => {
   // The spoofing case: another LAN host sends X-Forwarded-* straight to :4173.
   for (const remoteAddress of [
-    '10.10.99.50',
-    '::ffff:10.10.99.50',
+    '10.250.0.50',
+    '::ffff:10.250.0.50',
     '127.0.0.1',
     null,
     '',
@@ -256,9 +256,9 @@ test('spoofed X-Forwarded-Proto from an untrusted socket is ignored', () => {
   // Without trust the header is a proxy signal (refused); and the protocol fed
   // to the gate stays the socket protocol.
   const req = fakeReq({
-    remoteAddress: '10.10.99.50',
+    remoteAddress: '10.250.0.50',
     headers: {
-      host: 'godseyeview.byrd-it.com',
+      host: 'gev.example.com',
       'x-forwarded-proto': 'https',
       origin: PUBLIC,
     },
@@ -281,7 +281,7 @@ test('IPv4-mapped IPv6 peer matches an IPv4 entry (and vice versa)', () => {
     true,
   );
   assert.equal(
-    gate(fakeReq({ remoteAddress: NPM, headers: h }), `10.10.99.103,${NPM}`).ok,
+    gate(fakeReq({ remoteAddress: NPM, headers: h }), `10.250.0.103,${NPM}`).ok,
     true,
   );
 });

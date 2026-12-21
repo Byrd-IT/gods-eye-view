@@ -23,7 +23,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 
-const BASE = process.argv[2] || 'http://10.10.99.104:4173/?welcome=0';
+const BASE = process.argv[2] || 'http://10.250.0.104:4173/?welcome=0';
 const OUT = process.argv[3] || './qa-artifacts/box-drag';
 const USER = process.env.GEV_QA_USER || 'byrdit';
 mkdirSync(OUT, { recursive: true });

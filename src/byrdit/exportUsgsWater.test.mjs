@@ -33,7 +33,7 @@ const doc = (over) => ({
   site_name: 'Big Sandy Ck nr Big Sandy, TX',
   site_type_code: 'ST',
   state_name: 'Texas',
-  location: { lat: 32.604, lon: -95.0916 },
+  location: { lat: 32.604, lon: -95.5916 },
   ...over,
 });
 
@@ -67,7 +67,7 @@ test(
     const big = features.find(
       (f) => f.properties.usgs_site_id === 'USGS-08019500',
     );
-    assert.deepEqual(big.geometry.coordinates, [-95.0916, 32.604]);
+    assert.deepEqual(big.geometry.coordinates, [-95.5916, 32.604]);
     assert.deepEqual(
       big.properties.readings.map((r) => [r.parameter_name, r.value, r.unit]),
       [

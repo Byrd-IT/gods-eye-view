@@ -30,7 +30,7 @@ const WHEN = {
   when: new Date('2026-01-01T12:00:00Z'),
   createdMs: 1767268800000,
 };
-const BOX = { west: -95.158, east: -95.15, south: 32.687, north: 32.693 };
+const BOX = { west: -95.658, east: -95.65, south: 32.687, north: 32.693 };
 const CENTRE = {
   lon: (BOX.west + BOX.east) / 2,
   lat: (BOX.south + BOX.north) / 2,

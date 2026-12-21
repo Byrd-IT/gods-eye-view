@@ -1288,7 +1288,7 @@ test('P4 ACCEPT: permission denied (iOS) shows the message and drag still works;
   assert.equal(lan.handle.orientation.state, 'insecure');
   assert.match(
     lan.doc.body.find('orient-status').textContent,
-    /https:\/\/godseyeview\.byrd-it\.com/,
+    /https:\/\/gev\.example\.com/,
   );
 });
 

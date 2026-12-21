@@ -131,7 +131,7 @@ export function isFetchWind(
 /**
  * The go score, 0–10, in the pinned form of spec R4.
  *
- * The number is an approximation of Audis's ladder, not his rule: "peak" is
+ * The number is an approximation of Alice's ladder, not his rule: "peak" is
  * the one value typed for the trip, the fetch sector is a named constant, and
  * the height map is interpolated. The hard gates (wave over the boat's limit,
  * period under its minimum) are answered separately and override the score

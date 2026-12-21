@@ -39,6 +39,8 @@ import {
   COVERAGE_MODEL_IDS,
   COVERAGE_MODELS,
   COVERAGE_ORIGIN,
+  COVERAGE_ORIGIN_ENV,
+  coverageOrigin,
   COVERAGE_TOKEN_PATH,
   createCoverageHandler,
   coveragePlugins,
@@ -206,7 +208,7 @@ function direct(handler, url, { method = 'GET', headers = {} } = {}) {
 }
 
 test('the fixed origin, credential file and static model list are explicit', () => {
-  assert.equal(COVERAGE_ORIGIN, 'http://10.10.99.103:8791');
+  assert.equal(COVERAGE_ORIGIN, 'http://10.250.0.103:8791');
   assert.equal(COVERAGE_TOKEN_PATH, '/etc/gods-eye-view/coverage-token');
   assert.deepEqual(COVERAGE_MODEL_IDS, ['s4_today', 's6_shop800', 'nov16plus']);
   assert.deepEqual(
@@ -2135,7 +2137,7 @@ test('nas mode serves compact cells/photos only to an opted-in client', async ()
 
 test('a builds row nas value picks the ranch folder; an invalid one falls back', async () => {
   const root = nasRoot();
-  const rel = `byrd_ranch/ranch-grow-1127-235038-a04b91/cov/${GOOD.id}`;
+  const rel = `ranch_site/ranch-grow-1127-235038-a04b91/cov/${GOOD.id}`;
   nasOverlay(root, rel, { model: '{"label":"ranch"}' });
   nasOverlay(root, `_coverage/${GOOD.id}`, { model: '{"label":"flat"}' });
   const s = await boot({
@@ -2159,7 +2161,7 @@ test('a builds row nas value picks the ranch folder; an invalid one falls back',
     const listed = await s.call('GET', '/models');
     assert.equal(listed.json.builds[0].id, GOOD.id);
     assert.equal('nas' in listed.json.builds[0], false);
-    assert.ok(!listed.text.includes('byrd_ranch'));
+    assert.ok(!listed.text.includes('ranch_site'));
     assert.equal(s.calls.length + invalid.calls.length, 0);
   } finally {
     await s.close();
@@ -2533,6 +2535,34 @@ test('nas-then-proxy never falls back for a keep set save', async () => {
     assert.equal(r.status, 404);
     assert.equal(r.json.error, 'nas-missing');
     assert.equal(s.calls.length, 0, 'a save is never proxied');
+  } finally {
+    await s.close();
+  }
+});
+
+test('the origin is an alias in the code; the private settings file names the real one', async () => {
+  assert.equal(COVERAGE_ORIGIN_ENV, 'GEV_COVERAGE_ORIGIN');
+  // unset, empty, malformed, with a path, credentials, query or another scheme: the alias default
+  for (const env of [
+    {},
+    { GEV_COVERAGE_ORIGIN: '' },
+    { GEV_COVERAGE_ORIGIN: 'not a url' },
+    { GEV_COVERAGE_ORIGIN: 'http://u:p@10.250.0.9:1' },
+    { GEV_COVERAGE_ORIGIN: 'http://10.250.0.9:1/x' },
+    { GEV_COVERAGE_ORIGIN: 'http://10.250.0.9:1/?a=b' },
+    { GEV_COVERAGE_ORIGIN: 'ftp://10.250.0.9:1' },
+  ])
+    assert.equal(coverageOrigin(env), COVERAGE_ORIGIN, JSON.stringify(env));
+  assert.equal(coverageOrigin({ GEV_COVERAGE_ORIGIN: ' http://10.250.0.9:1/ ' }), 'http://10.250.0.9:1');
+  // the handler really calls the configured origin, and only it
+  const s = await boot({
+    env: { GEV_COVERAGE_ORIGIN: 'http://10.250.0.9:8791' },
+    fetchImpl: async () => jsonResponse({ ok: true }),
+  });
+  try {
+    const r = await s.call('GET', '/s4_today/model.json');
+    assert.equal(r.status, 200);
+    assert.equal(s.calls[0].url, `http://10.250.0.9:8791/${TOKEN}/cov/s4_today/model.json`);
   } finally {
     await s.close();
   }

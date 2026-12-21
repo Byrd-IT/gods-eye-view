@@ -18,7 +18,7 @@ import {
 
 /** S4 127.0.0.1:12355/health.json (P9 gb-refresh.py), 2026-10-14T10:55Z. */
 const EDGE_OK = {
-  host: 'server4',
+  host: 'host4',
   generated: '2026-10-14T10:55:37Z',
   checks: { 'gev-basemap': 'active', 'gev-basemap-imagery': 'active' },
   warnings: [],
@@ -52,7 +52,7 @@ const EDGE_DEGRADED = {
   gev_chip: 'OPEN (degraded)',
   warnings: [
     'terrain edge /healthz timed out (service active; busy?)',
-    'job edge-sync failed: <urlopen error http://admin:hunter2@10.10.99.101:8480/meta/refresh/hashes.json?token=abc>',
+    'job edge-sync failed: <urlopen error http://admin:hunter2@10.250.0.101:8480/meta/refresh/hashes.json?token=abc>',
     'origin label unreadable: token=s3cr3t api_key: AIzaSyD-0123456789abcdefghijklmnopqrstu',
     'auth failed: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.sig',
     'disk 76% within 5 points of guard',
@@ -62,7 +62,7 @@ const EDGE_DEGRADED = {
   jobs: {
     'edge-sync': {
       status: 'failed',
-      error: 'GET http://user:pw@10.10.99.101:8480/x failed',
+      error: 'GET http://user:pw@10.250.0.101:8480/x failed',
     },
   },
 };
@@ -123,11 +123,11 @@ async function getJson(url, init) {
 test('settings: GEV_BASEMAP_HEALTH_URLS is an ordered list of full URLs', () => {
   const s = basemapSettingsFromEnv({
     GEV_BASEMAP_HEALTH_URLS:
-      ' http://127.0.0.1:12355/health.json , junk, http://10.10.99.101:8480/health/s1.json',
+      ' http://127.0.0.1:12355/health.json , junk, http://10.250.0.101:8480/health/s1.json',
   });
   assert.deepEqual(s.healthUrls, [
     'http://127.0.0.1:12355/health.json',
-    'http://10.10.99.101:8480/health/s1.json',
+    'http://10.250.0.101:8480/health/s1.json',
   ]);
   assert.deepEqual(basemapSettingsFromEnv({}).healthUrls, []);
 });
@@ -165,9 +165,9 @@ test('composeHealth: only state, chip, sanitized warnings (max 5) and generated 
     's3cr3t',
     'AIza',
     'eyJ',
-    '10.10.99.101',
+    '10.250.0.101',
     'http',
-    'server4',
+    'host4',
     'jobs',
     'disk":',
     'upstream update',

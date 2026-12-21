@@ -1,7 +1,7 @@
 // Byrd-IT: who may see the AIS loiter-point candidate layer.
 //
 // Card t_7224d971 (owner go, Brandon, Telegram DM 2026-11-29): "mark them
-// with the boat name on the map under audis's login and make it where I can
+// with the boat name on the map under alice's login and make it where I can
 // see them under my login also". This is a FIXED 2-account allow-list, not a
 // general sharing feature like trips/sharedWith — the data never belongs to
 // a user, so there is no owner/recipient split, only "can see it or not".
@@ -21,8 +21,8 @@ const USER_NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 
 /** Env var naming the allowed logins (comma list). Unset = the default two. */
 export const ALLOWED_USERS_ENV = 'GEV_LOITER_USERS';
-/** Brandon's own login (byrdit) and Audis's login — the owner's exact ask. */
-export const DEFAULT_ALLOWED_USERS = Object.freeze(['byrdit', 'audis']);
+/** Brandon's own login (byrdit) and Alice's login — the owner's exact ask. */
+export const DEFAULT_ALLOWED_USERS = Object.freeze(['byrdit', 'alice']);
 
 /**
  * The configured allow-list, lower-cased and validated. A malformed entry in

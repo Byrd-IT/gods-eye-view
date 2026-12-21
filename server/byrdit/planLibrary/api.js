@@ -266,7 +266,7 @@ export function createPlanLibraryHandler({
     }
     const who = libraryIdentity(req, env);
     if (!who) {
-      // The map still works; the panel shows "Sign in through byrd-it.com".
+      // The map still works; the panel shows "Sign in through <the account site>".
       if (url.pathname === `${API_PREFIX}/me`) {
         return send(res, 200, { library: false });
       }

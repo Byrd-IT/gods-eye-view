@@ -14,7 +14,7 @@ const DEG = Math.PI / 180;
 function fakePage({
   pose = {
     lat: 32.5951049,
-    lon: -95.0954031,
+    lon: -95.5954031,
     height: 412.44,
     heading: 245 * DEG,
     pitch: -38 * DEG,
@@ -62,7 +62,7 @@ test('the context is the gev-capture/1 object of the view on screen', (t) => {
     overlays: {
       state: () => ({
         layers: [
-          { id: 'odm-3d-splat-1', name: 'Byrd Ranch splat (Nov 16, S4)', enabled: true },
+          { id: 'odm-3d-splat-1', name: 'Example Ranch splat (Nov 16, S4)', enabled: true },
           { id: 'naip-2024', name: 'NAIP 2024', enabled: false },
         ],
         active: ['odm-3d-splat-1', 'naip-2024', 'unlisted-row'],
@@ -73,7 +73,7 @@ test('the context is the gev-capture/1 object of the view on screen', (t) => {
   t.after(page.unbind);
   const shell = {
     shareLinkManager: {
-      buildLink: () => 'https://byrd-it.com/?v=32.5951,-95.0954,412,245,-38',
+      buildLink: () => 'https://example.com/?v=32.5951,-95.5954,412,245,-38',
     },
   };
   const context = buildCaptureContext({
@@ -88,7 +88,7 @@ test('the context is the gev-capture/1 object of the view on screen', (t) => {
     schema: CAPTURE_CONTEXT_SCHEMA,
     captured_at: '2026-11-26T17:35:00.000Z',
     page: {
-      share_url: 'https://byrd-it.com/?v=32.5951,-95.0954,412,245,-38',
+      share_url: 'https://example.com/?v=32.5951,-95.5954,412,245,-38',
       locale: 'en',
       viewport: { w: 1440, h: 900 },
       dpr: 2,
@@ -96,7 +96,7 @@ test('the context is the gev-capture/1 object of the view on screen', (t) => {
     },
     camera: {
       lat: 32.595105,
-      lon: -95.095403,
+      lon: -95.595403,
       height_m: 412.4,
       heading_deg: 245,
       pitch_deg: -38,
@@ -109,7 +109,7 @@ test('the context is the gev-capture/1 object of the view on screen', (t) => {
       { id: 'future-layer-7', label: 'Something new' },
     ],
     overlays_on: [
-      { id: 'odm-3d-splat-1', label: 'Byrd Ranch splat (Nov 16, S4)' },
+      { id: 'odm-3d-splat-1', label: 'Example Ranch splat (Nov 16, S4)' },
       { id: 'naip-2024', label: 'NAIP 2024' },
       // An active id with no row of its own falls back to its id.
       { id: 'unlisted-row', label: 'unlisted-row' },
@@ -227,7 +227,7 @@ test('the mobile shell class makes the phone layout regardless of width', (t) =>
 test('a share link that is not http(s) is no share link', (t) => {
   const page = fakePage();
   t.after(page.unbind);
-  for (const text of ['javascript:alert(1)', 'byrd-it.com/?v=1', '', 42]) {
+  for (const text of ['javascript:alert(1)', 'example.com/?v=1', '', 42]) {
     const context = buildCaptureContext({
       win: page.win,
       shell: { shareLinkManager: { buildLink: () => text } },

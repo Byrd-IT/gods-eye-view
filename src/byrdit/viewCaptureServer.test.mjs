@@ -57,7 +57,7 @@ const CONTEXT = {
   schema: 'gev-capture/1',
   captured_at: '2026-11-26T17:34:00.000Z',
   page: {
-    share_url: 'https://godseyeview.byrd-it.com/?lat=32.5951&lon=-95.0954',
+    share_url: 'https://gev.example.com/?lat=32.5951&lon=-95.5954',
     locale: 'en-US',
     viewport: { w: 1440, h: 900 },
     dpr: 2,
@@ -65,7 +65,7 @@ const CONTEXT = {
   },
   camera: {
     lat: 32.5951,
-    lon: -95.0954,
+    lon: -95.5954,
     height_m: 412,
     heading_deg: 245,
     pitch_deg: -38,
@@ -852,14 +852,14 @@ test('sanitizer keeps only the contract keys and cleans every value', () => {
     schema: 'something/else',
     captured_at: '2026-11-26T17:34:00.000Z',
     page: {
-      share_url: 'https://godseyeview.byrd-it.com/?lat=32.5',
+      share_url: 'https://gev.example.com/?lat=32.5',
       locale: 'en-US',
       viewport: { w: 390.4, h: 844, depth: 2 },
       dpr: 3,
       layout: 'phone',
       cookie: 'session=1',
     },
-    camera: { lat: 32.5, lon: -95.1, height_m: 412, heading_deg: 361, pitch_deg: -100 },
+    camera: { lat: 32.5, lon: -95.6, height_m: 412, heading_deg: 361, pitch_deg: -100 },
     basemap: { id: 'usgs', label: 'USGS imagery', url: 'https://tiles.example/{z}' },
     layers_on: [
       { id: 'a', label: 'A', color: 'red' },
@@ -885,7 +885,7 @@ test('sanitizer keeps only the contract keys and cleans every value', () => {
   ]);
   assert.equal(out.schema, 'gev-capture/1', 'the server owns the schema');
   assert.deepEqual(out.page, {
-    share_url: 'https://godseyeview.byrd-it.com/?lat=32.5',
+    share_url: 'https://gev.example.com/?lat=32.5',
     locale: 'en-US',
     viewport: { w: 390, h: 844 },
     dpr: 3,
@@ -893,7 +893,7 @@ test('sanitizer keeps only the contract keys and cleans every value', () => {
   });
   assert.deepEqual(out.camera, {
     lat: 32.5,
-    lon: -95.1,
+    lon: -95.6,
     height_m: 412,
     heading_deg: 360,
     pitch_deg: -90,
@@ -945,9 +945,9 @@ test('sanitizer: non-finite numbers, bad urls, bad shapes and huge arrays', () =
     assert.equal(out.page.share_url, null, `${JSON.stringify(share).slice(0, 30)}`);
   }
   assert.equal(
-    sanitizeCaptureContext({ page: { share_url: 'http://10.10.99.4:4173/?a=1' } }).page
+    sanitizeCaptureContext({ page: { share_url: 'http://10.250.0.4:4173/?a=1' } }).page
       .share_url,
-    'http://10.10.99.4:4173/?a=1',
+    'http://10.250.0.4:4173/?a=1',
   );
 
   // Control and format characters out, whitespace collapsed, trimmed.
@@ -1159,12 +1159,12 @@ const REGION = {
   status: 'ok',
   pick_method: 'depth',
   corners: {
-    top_left: corner(32.6902, -95.1561, 962.5, 207.5),
-    top_right: corner(32.6902, -95.1501, 1554.5, 207.5),
-    bottom_right: corner(32.6865, -95.1501, 1554.5, 628.5),
-    bottom_left: corner(32.6865, -95.1561, 962.5, 628.5),
+    top_left: corner(32.6902, -95.6561, 962.5, 207.5),
+    top_right: corner(32.6902, -95.6501, 1554.5, 207.5),
+    bottom_right: corner(32.6865, -95.6501, 1554.5, 628.5),
+    bottom_left: corner(32.6865, -95.6561, 962.5, 628.5),
   },
-  bounds: { west: -95.1561, east: -95.1501, south: 32.6865, north: 32.6902 },
+  bounds: { west: -95.6561, east: -95.6501, south: 32.6865, north: 32.6902 },
   width_ft: 1840.2,
   height_ft: 1345.1,
   area_acres: 56.82,
@@ -1273,7 +1273,7 @@ test('region sanitizer: a missed corner keeps only its reason, and no sizes stan
 
   const badLat = sanitizeCaptureRegion({
     ...REGION,
-    corners: { ...REGION.corners, top_right: corner(Number.NaN, -95.1, 0, 0) },
+    corners: { ...REGION.corners, top_right: corner(Number.NaN, -95.6, 0, 0) },
   });
   assert.equal(badLat.status, 'unavailable');
   assert.equal(badLat.corners, null);

@@ -15,7 +15,7 @@ import path from 'node:path';
 import { createBoatsHandler } from './handler.js';
 import { createStore } from './store.js';
 
-const TRUSTED = '10.10.99.102';
+const TRUSTED = '10.250.0.102';
 const LAN = '192.168.7.44';
 const RESPONSE_TIMEOUT_MS = 5000;
 const DIR = 'gev-history-vessel-directory';

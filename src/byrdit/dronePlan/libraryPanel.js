@@ -25,6 +25,7 @@ import { flightCode } from './missionLabel.js';
 import { speedText } from './format.js';
 import { MPH_PER_MS } from './timing.js';
 import { getUnitSystem } from './units.js';
+import { ACCOUNT_SITE } from '../siteAlias.js';
 
 /** Present old generated seed notes with mph; do not rewrite the stored note. */
 export function displayLegacySpeedNotes(notes, system = getUnitSystem()) {
@@ -155,7 +156,9 @@ const importErrorText = (code) =>
 
 const apiErrorText = (e) =>
   ({
-    'no-identity': t('Sign in through byrd-it.com to save plans'),
+    'no-identity': t('Sign in through {site} to save plans', {
+      site: ACCOUNT_SITE,
+    }),
     forbidden: t('That is not your plan'),
     'read-only': t('Other users plans are read-only'),
     'not-found': t('That plan no longer exists'),
@@ -525,7 +528,9 @@ export function mountLibrary({
 
   function renderNote() {
     if (!s.me.library) {
-      note.textContent = t('Sign in through byrd-it.com to save plans');
+      note.textContent = t('Sign in through {site} to save plans', {
+        site: ACCOUNT_SITE,
+      });
     } else {
       note.textContent = s.current
         ? readOnly()

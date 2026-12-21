@@ -20,18 +20,18 @@ const faaFixture = {
   features: [
     {
       attributes: { OAS_Number: '48-012345', Type_Code: 'TOWER', AGL: 200 },
-      geometry: { x: -95.01, y: 32.58 },
+      geometry: { x: -95.51, y: 32.58 },
     },
     {
       attributes: { OAS_Number: '48-012346', Type_Code: 'BLDG', AGL: 100 },
-      geometry: { x: -95.02, y: 32.59 },
+      geometry: { x: -95.52, y: 32.59 },
     },
     // No height, no position, a duplicate and a bad id: all dropped.
     { attributes: { OAS_Number: '48-1', AGL: 0 }, geometry: { x: 1, y: 1 } },
     { attributes: { OAS_Number: '48-2', AGL: 50 }, geometry: {} },
     {
       attributes: { OAS_Number: '48-012345', Type_Code: 'TOWER', AGL: 200 },
-      geometry: { x: -95.01, y: 32.58 },
+      geometry: { x: -95.51, y: 32.58 },
     },
     {
       attributes: { OAS_Number: '<script>', AGL: 50 },
@@ -103,8 +103,8 @@ function makeTiff({ width, rows, predictor = 2, x0 = -10575000, y0 = 3860000 }) 
 test('parseBox: only a small, ordered, real box', () => {
   const q = (o) => new URLSearchParams(o);
   assert.deepEqual(
-    parseBox(q({ west: '-95.02', south: '32.58', east: '-94.99', north: '32.6' })),
-    { west: -95.02, south: 32.58, east: -94.99, north: 32.6 },
+    parseBox(q({ west: '-95.52', south: '32.58', east: '-95.49', north: '32.6' })),
+    { west: -95.52, south: 32.58, east: -95.49, north: 32.6 },
   );
   for (const bad of [
     {},
@@ -127,13 +127,13 @@ test('FAA rows: feet become metres, the kind follows the type code, junk is drop
       ['faa-48-012346', 'building', 'faa', 30.5],
     ],
   );
-  assert.equal(out[0].lon, -95.01);
+  assert.equal(out[0].lon, -95.51);
   assert.deepEqual(parseFaaPayload(null), []);
   assert.deepEqual(parseFaaPayload({ features: 'x' }), []);
 });
 
 test('quadkey: the tile holding a known point', () => {
-  assert.equal(quadkey(-95.0, 32.58), '023113220');
+  assert.equal(quadkey(-95.5, 32.58), '023113220');
   assert.equal(quadkey(0, 0, 1), '3');
   assert.equal(quadkey(-179.9, 84, 2), '00');
 });
@@ -184,10 +184,10 @@ test('FAA: the query asks for the tallest first; tower columns widen with height
       return new Response(
         JSON.stringify({
           features: [
-            { attributes: { OAS_Number: '48-200001', Type_Code: 'TOWER', AGL: 1500 }, geometry: { x: -95.05, y: 32.58 } },
-            { attributes: { OAS_Number: '48-200002', Type_Code: 'TOWER', AGL: 20 }, geometry: { x: -95.051, y: 32.58 } },
-            { attributes: { OAS_Number: '48-200004', Type_Code: 'TOWER', AGL: 300 }, geometry: { x: -95.053, y: 32.58 } },
-            { attributes: { OAS_Number: '48-200003', Type_Code: 'BLDG', AGL: 1500 }, geometry: { x: -95.052, y: 32.58 } },
+            { attributes: { OAS_Number: '48-200001', Type_Code: 'TOWER', AGL: 1500 }, geometry: { x: -95.55, y: 32.58 } },
+            { attributes: { OAS_Number: '48-200002', Type_Code: 'TOWER', AGL: 20 }, geometry: { x: -95.551, y: 32.58 } },
+            { attributes: { OAS_Number: '48-200004', Type_Code: 'TOWER', AGL: 300 }, geometry: { x: -95.553, y: 32.58 } },
+            { attributes: { OAS_Number: '48-200003', Type_Code: 'BLDG', AGL: 1500 }, geometry: { x: -95.552, y: 32.58 } },
           ],
         }),
         { status: 200, headers: { 'content-type': 'application/json' } },
@@ -198,7 +198,7 @@ test('FAA: the query asks for the tallest first; tower columns widen with height
   proxy.configureServer({ middlewares: { use: (_p, f) => (handler = f) } });
   let out;
   await handler(
-    { method: 'GET', url: '/faa?west=-95.2&south=32.5&east=-95.16&north=32.54', socket: { remoteAddress: '8.8.1.1' }, headers: {} },
+    { method: 'GET', url: '/faa?west=-95.7&south=32.5&east=-95.66&north=32.54', socket: { remoteAddress: '8.8.1.1' }, headers: {} },
     { writeHead() {}, setHeader() {}, end(b) { out = JSON.parse(b); } },
   );
   assert.equal(new URL(urls[0]).searchParams.get('orderByFields'), 'AGL DESC');
@@ -218,7 +218,7 @@ test('rows: the predictor is undone and a wrong-sized row is refused', () => {
 });
 
 test('canopy cells: coverage and the 90th percentile make a tree patch', () => {
-  const box = { west: -95.02, south: 32.58, east: -94.98, north: 32.62 };
+  const box = { west: -95.52, south: 32.58, east: -95.48, north: 32.62 };
   const rows = [
     {
       cellRow: 0,
@@ -263,7 +263,7 @@ const call = async (proxy, url, method = 'GET', remote = '10.0.0.5') => {
   await handler({ method, url, socket: { remoteAddress: remote }, headers: {} }, res);
   return { status: res.status, body: res.body ? JSON.parse(res.body) : null };
 };
-const BOX = '?west=-95.02&south=32.58&east=-94.99&north=32.6';
+const BOX = '?west=-95.52&south=32.58&east=-95.49&north=32.6';
 
 test('route: FAA, with a fixture and no live network', async () => {
   const urls = [];
@@ -297,7 +297,7 @@ test('route: canopy reads the tile with range requests and finds tree patches', 
   const merc = (lon) => (lon * 20037508.342789244) / 180;
   const mercLat = (lat) =>
     Math.log(Math.tan(((90 + lat) * Math.PI) / 360)) * 6378137;
-  const tiff = makeTiff({ width, rows, x0: merc(-95.1), y0: mercLat(32.7) });
+  const tiff = makeTiff({ width, rows, x0: merc(-95.6), y0: mercLat(32.7) });
   const ranges = [];
   const proxy = obstaclesProxy({
     fetchImpl: async (url, init) => {
@@ -316,7 +316,7 @@ test('route: canopy reads the tile with range requests and finds tree patches', 
     assert.equal(o.estimatedHeightM, 20);
   }
   // Columns west of pixel 300 hold trees; columns east of it are bare.
-  const split = -95.1 + (300 * 100) / 111319;
+  const split = -95.6 + (300 * 100) / 111319;
   assert.ok(r.body.obstacles.every((o) => o.lon < split + 0.003));
   assert.ok(ranges.every(([a, b]) => b - a < 1024 * 1024), 'never the whole file');
   assert.ok(ranges.length <= 4 + GRID * 2 + 4, 'sampling is capped');
@@ -351,7 +351,7 @@ test('route: bad method, route, box and the rate limit', async () => {
   assert.equal((await call(proxy, '/faa?west=1')).status, 400);
   let last = 0;
   for (let i = 0; i < 40; i += 1) {
-    last = (await call(proxy, `/faa?west=-95.02&south=${(32.58 - i * 0.0001).toFixed(4)}&east=-94.99&north=32.6`, 'GET', '10.9.9.9')).status;
+    last = (await call(proxy, `/faa?west=-95.52&south=${(32.58 - i * 0.0001).toFixed(4)}&east=-95.49&north=32.6`, 'GET', '10.9.9.9')).status;
   }
   assert.equal(last, 429);
 });
@@ -399,7 +399,7 @@ test('the FAA route says partial when the query hit its row limit', async () => 
   proxy.configureServer({ middlewares: { use: (_p, f) => (handler = f) } });
   let out;
   await handler(
-    { method: 'GET', url: '/faa?west=-95.1&south=32.55&east=-95.06&north=32.59', socket: { remoteAddress: '8.8.8.8' }, headers: {} },
+    { method: 'GET', url: '/faa?west=-95.6&south=32.55&east=-95.56&north=32.59', socket: { remoteAddress: '8.8.8.8' }, headers: {} },
     { writeHead() {}, setHeader() {}, end(b) { out = JSON.parse(b); } },
   );
   assert.equal(out.partial, true);
@@ -408,7 +408,7 @@ test('the FAA route says partial when the query hit its row limit', async () => 
 test('FAA: more than the cap keeps the TALLEST and says partial', async () => {
   const features = Array.from({ length: 90 }, (_, i) => ({
     attributes: { OAS_Number: `48-${100000 + i}`, Type_Code: 'TOWER', AGL: 100 + i },
-    geometry: { x: -95.05 + i * 1e-4, y: 32.58 },
+    geometry: { x: -95.55 + i * 1e-4, y: 32.58 },
   }));
   const { rows, truncated } = parseFaa({ features });
   assert.equal(truncated, true);
@@ -422,7 +422,7 @@ test('FAA: more than the cap keeps the TALLEST and says partial', async () => {
   proxy.configureServer({ middlewares: { use: (_p, f) => (handler = f) } });
   let out;
   await handler(
-    { method: 'GET', url: '/faa?west=-95.2&south=32.5&east=-95.16&north=32.54', socket: { remoteAddress: '8.8.4.4' }, headers: {} },
+    { method: 'GET', url: '/faa?west=-95.7&south=32.5&east=-95.66&north=32.54', socket: { remoteAddress: '8.8.4.4' }, headers: {} },
     { writeHead() {}, setHeader() {}, end(b) { out = JSON.parse(b); } },
   );
   assert.equal(out.partial, true);
@@ -430,7 +430,7 @@ test('FAA: more than the cap keeps the TALLEST and says partial', async () => {
 });
 
 test('canopy cells over the cap are reported as truncated', () => {
-  const box = { west: -95.05, south: 32.55, east: -95.0, north: 32.6 };
+  const box = { west: -95.55, south: 32.55, east: -95.5, north: 32.6 };
   const rows = [];
   for (let r = 0; r < GRID; r += 1) {
     rows.push({ cellRow: r, samples: Array.from({ length: GRID }, (_, c) => ({ cellCol: c, value: 20 })) });

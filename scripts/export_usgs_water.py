@@ -87,7 +87,7 @@ SITE_TYPE_NAMES = {
 # site_type_code -> output class. Anything else (including blank) is "other".
 CLASS_BY_CODE = {"ST": "stream", "GW": "well", "LK": "lake", "SP": "spring"}
 CLASSES = ("stream", "well", "lake", "spring", "other")
-ENV_FILE = "/home/brandonabyrd/.config/gev/export_usgs_water.env"
+ENV_FILE = os.path.expanduser("~/.config/gev/export_usgs_water.env")
 REQUEST_TIMEOUT_S = 120
 BODY_SNIPPET_BYTES = 300
 

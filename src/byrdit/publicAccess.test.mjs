@@ -22,9 +22,9 @@ import {
   trustedClientAddress,
 } from '../../server/byrdit/trustedProxy.js';
 
-const NPM = '10.10.99.102';
-const OTHER = '10.10.99.77';
-const HOST = 'godseyeview.byrd-it.com';
+const NPM = '10.250.0.102';
+const OTHER = '10.250.0.77';
+const HOST = 'gev.example.com';
 const npmHeaders = {
   host: HOST,
   'x-forwarded-for': '203.0.113.9',
@@ -61,7 +61,7 @@ test('isTrustedProxyPeer: exact peer only, IPv4-mapped normalised, unset = false
     false,
   );
   // CIDR / wildcard / hostname entries never widen the rule.
-  for (const bad of ['10.10.99.0/24', '10.10.99.*', 'npm.local'])
+  for (const bad of ['10.250.0.0/24', '10.250.0.*', 'npm.local'])
     assert.equal(
       isTrustedProxyPeer(req(NPM), { [TRUSTED_PROXIES_ENV]: bad }),
       false,

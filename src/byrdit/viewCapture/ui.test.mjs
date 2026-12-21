@@ -113,7 +113,7 @@ function harness({
       buildContext ??
       (() => ({
         schema: 'gev-capture/1',
-        camera: { lat: 32.595102, lon: -95.095403, height_m: 412.4 },
+        camera: { lat: 32.595102, lon: -95.595403, height_m: 412.4 },
       })),
     capture:
       capture ??
@@ -237,7 +237,7 @@ test('one click captures and opens the popover, and sends nothing', async () => 
   assert.equal(popover.querySelector('.gev-capture-thumb').src, DATA_URL);
   assert.match(
     popover.querySelector('.gev-capture-summary').textContent,
-    /^32\.59510, -95\.09540 · 412 m$/,
+    /^32\.59510, -95\.59540 · 412 m$/,
   );
   assert.equal(
     popover.querySelector('.gev-capture-note').getAttribute('placeholder'),
@@ -977,7 +977,7 @@ const GEO_OK = {
   status: 'ok',
   pick_method: 'depth',
   corners: {},
-  bounds: { west: -95.1561, east: -95.1501, south: 32.6865, north: 32.6902 },
+  bounds: { west: -95.6561, east: -95.6501, south: 32.6865, north: 32.6902 },
   width_ft: 1840.2,
   height_ft: 1330.5,
   area_acres: 56.214,
@@ -1025,7 +1025,7 @@ test('a box with the sharp grab: the sharp image, its clean copy and the corners
   assert.equal(body.context.shown[1].source, 'capture-region-geo');
   assert.match(
     body.context.shown[1].text,
-    /^W -95\.156100 · E -95\.150100 · S 32\.686500 · N 32\.690200 · 1,840 × 1,331 ft · 56\.21 acres/,
+    /^W -95\.656100 · E -95\.650100 · S 32\.686500 · N 32\.690200 · 1,840 × 1,331 ft · 56\.21 acres/,
   );
 });
 

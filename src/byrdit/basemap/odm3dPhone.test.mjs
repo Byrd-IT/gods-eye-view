@@ -18,11 +18,11 @@ import { OVERLAYS_PUBLISH } from './fixtures/overlays.mjs';
 // The same minimal 3D build the main test file uses.
 const THREE_D = {
   id: 'odm-3d-9be42b4f',
-  name: 'Byrd Ranch shop area 3D (2026-10-31)',
+  name: 'Example Ranch shop area 3D (2026-10-31)',
   kind: 'overlay-3d',
   format: '3dtiles',
   archive: 'odm3d/odm-3d-9be42b4f',
-  bounds: [-95.1545, 32.6896, -95.1511, 32.6918],
+  bounds: [-95.6545, 32.6896, -95.6511, 32.6918],
   ground_m: 112,
   height_offset_m: 0,
   canopy_default_ft: 90,

@@ -110,7 +110,7 @@ function cameraGlyph(doc, className) {
   return svg;
 }
 
-/** "32.59510, -95.09540 · 412 m", or '' when the context names no camera. */
+/** "32.59510, -95.59540 · 412 m", or '' when the context names no camera. */
 export function captureSummary(context) {
   const camera = context?.camera;
   const lat = Number(camera?.lat);

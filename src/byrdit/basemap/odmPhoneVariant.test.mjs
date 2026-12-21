@@ -10,7 +10,7 @@ const model = {
   format: '3dtiles',
   archive: 'odm3d/odm-3d-9be42b4f',
   phone_archive: 'odm3d/odm-3d-9be42b4f-phone',
-  bounds: [-95.1545, 32.6896, -95.1511, 32.6918],
+  bounds: [-95.6545, 32.6896, -95.6511, 32.6918],
   ground_m: 112,
   status: 'live-data',
 };

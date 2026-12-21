@@ -3,11 +3,11 @@
 
 ODM build (OpenDroneMap):
     publish_odm_3d.py --source S4:/srv/odm/data/<build-uuid> \
-        --id odm-3d-9be42b4f --name "Byrd Ranch shop area 3D (2026-10-31)"
+        --id odm-3d-9be42b4f --name "Example Ranch shop area 3D (2026-10-31)"
 
 Gaussian splat, already exported as a 3D Tiles directory:
     publish_odm_3d.py --splat S4:/srv/splats/<name>/tileset \
-        --ground-m 112.4 --id odm-3d-9be42b4f --name "Byrd Ranch splat"
+        --ground-m 112.4 --id odm-3d-9be42b4f --name "Example Ranch splat"
 
 Runs on any host that can ssh to the source host and to S1 (the map store).
 The build's tile folder is streamed to S1 (no local copy), every file is
@@ -59,7 +59,23 @@ import time
 S1 = "S1"
 STORE = "/srv/gev-basemap/hires"
 MANIFEST = f"{STORE}/m2/overlays.json"
-ORIGIN = "http://10.10.99.101:8480/hires"
+# The address the tile server answers on is private. The code carries an example address; the real one comes from
+# GEV_ODM_ORIGIN in the environment or in ~/.config/gev/publish_odm_3d.env (KEY=VALUE lines, never committed).
+def _origin() -> str:
+    value = os.environ.get("GEV_ODM_ORIGIN", "").strip()
+    if not value:
+        try:
+            with open(os.path.expanduser("~/.config/gev/publish_odm_3d.env"), encoding="utf-8") as fh:
+                for line in fh:
+                    key, _, rest = line.strip().partition("=")
+                    if key == "GEV_ODM_ORIGIN":
+                        value = rest.strip().strip("\"'")
+        except OSError:
+            pass
+    return value.rstrip("/") if re.fullmatch(r"https?://[A-Za-z0-9._:\[\]-]+(/[A-Za-z0-9._/-]*)?/?", value) else "http://10.250.0.101:8480/hires"
+
+
+ORIGIN = _origin()
 GDAL_PY = "/opt/gev-basemap/gdalenv/bin/python3"
 # The GEV relay (overlaysProxy.js ODM3D_FILE_ROUTE) serves only these file names.
 TILE_URI_RE = re.compile(r"^(?:[A-Za-z0-9_-]{1,64}/){0,2}[A-Za-z0-9_-]{1,96}\.(?:json|b3dm|glb|i3dm|pnts|cmpt|jpg|png)$")
@@ -308,7 +324,7 @@ def parse_source(value: str):
 
 def check_args(args) -> None:
     if not ID_RE.fullmatch(args.id):
-        raise Fail("--id must look like odm-3d-<8 hex>: lower case, starts with odm- (that prefix files it under Byrd Ranch builds)")
+        raise Fail("--id must look like odm-3d-<8 hex>: lower case, starts with odm- (that prefix files it under Ranch builds)")
     if not NAME_RE.fullmatch(args.name):
         raise Fail("--name: 1-80 chars of letters, digits, space and / & + ( ) . , ' - (no colon)")
     if not CREDIT_RE.fullmatch(args.credit):
@@ -647,7 +663,7 @@ def main(argv=None) -> int:
             "id": args.id,
             "name": args.name,
             "kind": "overlay-3d",
-            "group": "byrd-ranch",
+            "group": "ranch",
             "year": time.strftime("%Y"),
             "resolution": "Gaussian splat 3D tiles" if is_splat else "ODM textured 3D mesh",
             "format": "3dtiles",

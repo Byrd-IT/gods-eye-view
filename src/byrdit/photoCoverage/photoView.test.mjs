@@ -16,7 +16,7 @@ const PHOTO = {
   name: 'a.jpg',
   placed: true,
   lat: 32.6906815,
-  lon: -95.1527096,
+  lon: -95.6527096,
   fwd: [-0.05549, 0.80188, -0.59491],
   down: [0.04546, -0.59318, -0.80379],
   hfov: 68.78,
@@ -212,7 +212,7 @@ test('stub renderer: the view uses the real camera and draw ports', () => {
   const viewer = {};
   bindRenderer(viewer, renderer);
   renderer.camera.setView({
-    destination: { lon: -95.1527, lat: 32.6907, height: 1500 },
+    destination: { lon: -95.6527, lat: 32.6907, height: 1500 },
   });
   const before = renderer.camera.pose();
   const view = createPhotoView({ viewer });
