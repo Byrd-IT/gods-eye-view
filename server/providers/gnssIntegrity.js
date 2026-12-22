@@ -3,6 +3,7 @@ import {
   GNSS_WINDOW_MS,
   normalizeGnssAircraft,
 } from '../../src/layers/gnss/records.js';
+import { directAdsbLolBlocked } from '../byrdit/noDirectAdsbLol.js';
 import { adsbLolFallbackAnchor } from './aircraft/opensky.js';
 import { coalesceProxyRequest, readResponseJsonCapped } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
@@ -65,6 +66,8 @@ export function gnssIntegrityProxy({
   let cooldownStatus = 429;
 
   async function load({ lat, lon }) {
+    // t_c3225889: GEV_NO_DIRECT_ADSBLOL=1, no direct adsb.lol call
+    if (directAdsbLolBlocked()) throw new Error('upstream_unavailable');
     if (monotonicNow() < cooldownUntil)
       throw Object.assign(new Error('cooling_down'), {
         status: cooldownStatus,

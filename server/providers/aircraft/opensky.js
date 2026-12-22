@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
+import { directAdsbLolBlocked } from '../../byrdit/noDirectAdsbLol.js';
 import { normalizeAdsbLolPointResponse } from '../../../src/data/adsbLolFallback.js';
 import { positionedOpenSkyAircraftId } from '../../../src/sources/adsbFields.js';
 import { encodedBody, gzipBody } from '../common/compress.js';
@@ -741,6 +742,8 @@ export function adsbLolFallbackAnchor(req) {
 }
 
 async function fetchAdsbLolPointFallback(req) {
+  // t_c3225889: GEV_NO_DIRECT_ADSBLOL=1, no direct adsb.lol call
+  if (directAdsbLolBlocked()) return null;
   const anchor = adsbLolFallbackAnchor(req);
   if (!anchor) return null;
   const roundedLat = Math.round(anchor.latitude * 4) / 4;

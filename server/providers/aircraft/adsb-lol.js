@@ -1,3 +1,4 @@
+import { directAdsbLolBlocked } from '../../byrdit/noDirectAdsbLol.js';
 import {
   coalesceProxyRequest,
   readResponseTextCapped,
@@ -230,6 +231,20 @@ export function adsbLolProxy() {
             Allow: 'GET',
           });
           res.end(JSON.stringify({ error: 'Method Not Allowed' }));
+          return;
+        }
+        // t_c3225889: GEV_NO_DIRECT_ADSBLOL=1, the collector is the only
+        // poller; this mount never contacts adsb.lol
+        if (directAdsbLolBlocked()) {
+          res.writeHead(503, {
+            'Content-Type': 'application/json',
+            'Cache-Control': 'no-store',
+            'X-Feed-Source': 'adsb.lol',
+            'X-Feed-Reason': 'direct_adsblol_disabled',
+          });
+          res.end(
+            JSON.stringify({ error: 'direct adsb.lol calls are disabled' }),
+          );
           return;
         }
         const now = Date.now();

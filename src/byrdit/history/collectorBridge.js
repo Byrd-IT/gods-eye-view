@@ -2,6 +2,7 @@ import { TRANSIT_FEED_REGISTRY } from '../../data/transitFeeds.js';
 import { GBFS_CITY_REGISTRY } from '../../layers/bikeshare/registry.js';
 import { BRIDGE_FEEDS, enabledBridgeFeeds } from './feeds.js';
 import { flightsEsFallbackFromEnv } from './flightsEsFallback.js';
+import { militaryEsFallbackFromEnv } from './militaryEsFallback.js';
 import { createTransitTrails } from './feedsC.js';
 import { createWeatherImagery } from './weatherImagery.js';
 import {
@@ -602,7 +603,7 @@ export function createCollectorBridge({
       'X-Feed-Stale-Since': String(lastOkAt),
       'X-Feed-Reason': reason,
       'X-Feed-Bridge': 'es-fallback',
-      'X-Flight-Coverage': answer.coverage,
+      ...(answer.coverage ? { 'X-Flight-Coverage': answer.coverage } : {}),
     };
     transition(target.collectorFeed, 'es-fallback', 'es_fallback');
     send(req, res, 200, decorate(withGrey(headers), target), answer.body);
@@ -710,11 +711,13 @@ export function createCollectorBridge({
       return true;
     };
     /** Ask the ES fallback once; true when its answer was served. */
-    async function tryServeEs(reason) {
+    async function tryServeEs(reason, newerThan = null) {
       if (!esFallback) return false;
       try {
         const answer = await esFallback.read(url);
-        if (answer) {
+        // newerThan (military): ES answers only when it is newer than the
+        // copy the bridge already holds; otherwise that copy is served
+        if (answer && (newerThan === null || answer.lastOkAt > newerThan)) {
           serveEs(req, res, answer, target, reason);
           return true;
         }
@@ -733,7 +736,10 @@ export function createCollectorBridge({
       if (esFallback ? usableCopy(entry) : entry) {
         return serveCache(req, res, reason, target, entry);
       }
-      const esServed = await tryServeEs();
+      const esServed = await tryServeEs(
+        undefined,
+        feed.esOnStale && entry ? entry.lastOkAt : null,
+      );
       if (esServed) return;
       if (entry) return serveCache(req, res, reason, target, entry);
       serveNone(req, res, reason, target);
@@ -811,6 +817,35 @@ export function createCollectorBridge({
         });
         if (trails && target.transitFeed)
           trails.ingest(target.transitFeed, result.body);
+        // t_c3225889 (military): the collector answered, but with its own
+        // STALE copy (it cannot poll the upstream). Our recorded copy in ES
+        // is preferred when it is NEWER; never the upstream, and the
+        // collector's answer is kept when ES has nothing newer. The body is
+        // already the last-good copy above, so a later collector outage
+        // never falls back to something older than this answer.
+        if (feed.esOnStale && esFallback) {
+          const collectorOkAt = lastOk ?? now() - (age ?? 0);
+          const stale =
+            headers['X-Feed-Cache'] === 'STALE' ||
+            now() - collectorOkAt > esFallback.lookbackMs;
+          if (stale) {
+            try {
+              const answer = await esFallback.read(url);
+              if (answer && answer.lastOkAt > collectorOkAt) {
+                serveEs(
+                  req,
+                  res,
+                  answer,
+                  target,
+                  headers['X-Feed-Reason'] || 'upstream_error',
+                );
+                return;
+              }
+            } catch {
+              /* ES unavailable: the collector's own answer is served below */
+            }
+          }
+        }
         transition(key, 'collector');
         send(
           req,
@@ -895,6 +930,8 @@ export function collectorBridgePlugin({
   // Approved Option 1 (flights): the ES-only reader when its flag + reader
   // key are set; feeds without feed.esFallback never receive it.
   const flightsFallback = flightsEsFallbackFromEnv(env, { now, log });
+  // t_c3225889: the military ES-only reader (GEV_ES_LIVE_MILITARY=1)
+  const militaryFallback = militaryEsFallbackFromEnv(env, { now, log });
   const install = (server) => {
     /** Terminal routes already mounted in this install (one middleware each). */
     const terminalMounted = new Set();
@@ -910,7 +947,12 @@ export function collectorBridgePlugin({
         weatherServing,
         now,
         log,
-        esFallback: BRIDGE_FEEDS[name].esFallback ? flightsFallback : undefined,
+        esFallback:
+          BRIDGE_FEEDS[name].esFallback === 'military'
+            ? (militaryFallback ?? undefined)
+            : BRIDGE_FEEDS[name].esFallback
+              ? flightsFallback
+              : undefined,
       });
     for (const name of config.feeds) {
       const { route, terminal } = BRIDGE_FEEDS[name];

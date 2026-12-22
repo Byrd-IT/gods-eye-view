@@ -134,6 +134,10 @@ export const BRIDGE_FEEDS = Object.freeze({
     source: 'adsb.lol',
     flag: 'GEV_BRIDGE_MILITARY',
     forwardQuery: false,
+    // t_c3225889: GEV_ES_LIVE_MILITARY=1 serves the newest RECORDED snapshot
+    // (gev-history-military) when the collector's own copy is stale or down
+    esFallback: 'military',
+    esOnStale: true,
   }),
   // gev-history src/feeds/firms.js (FIRMS area API world/2, 30 min).
   firms: Object.freeze({
