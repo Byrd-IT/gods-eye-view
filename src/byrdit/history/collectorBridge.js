@@ -717,7 +717,10 @@ export function createCollectorBridge({
         const answer = await esFallback.read(url);
         // newerThan (military): ES answers only when it is newer than the
         // copy the bridge already holds; otherwise that copy is served
-        if (answer && (newerThan === null || answer.lastOkAt > newerThan)) {
+        if (
+          answer &&
+          (newerThan === null || Math.min(answer.lastOkAt, now()) > newerThan)
+        ) {
           serveEs(req, res, answer, target, reason);
           return true;
         }
@@ -737,7 +740,7 @@ export function createCollectorBridge({
         return serveCache(req, res, reason, target, entry);
       }
       const esServed = await tryServeEs(
-        undefined,
+        feed.esOnStale ? reason : undefined,
         feed.esOnStale && entry ? entry.lastOkAt : null,
       );
       if (esServed) return;
@@ -831,7 +834,7 @@ export function createCollectorBridge({
           if (stale) {
             try {
               const answer = await esFallback.read(url);
-              if (answer && answer.lastOkAt > collectorOkAt) {
+              if (answer && Math.min(answer.lastOkAt, now()) > collectorOkAt) {
                 serveEs(
                   req,
                   res,

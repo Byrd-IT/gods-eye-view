@@ -387,6 +387,8 @@ test('collector down: ES served when the cached copy is gone', async () => {
   assert.equal(res.status, 200);
   assert.equal(JSON.parse(text(res.body)).ac[0].hex, 'es0001');
   assert.equal(res.headers['X-Feed-Bridge'], 'es-fallback');
+  assert.notEqual(res.headers['X-Feed-Reason'], 'es_fallback');
+  assert.match(res.headers['X-Feed-Reason'], /^[a-z_=0-9:]+$/);
 });
 
 test('collector down and ES empty: the no-snapshot 503, never the upstream', async () => {
