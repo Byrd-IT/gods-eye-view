@@ -137,8 +137,21 @@ export function claimPrivateFeed(hub, id) {
 export function publishClaimedFeed({ claim, mount, win, key, defer }) {
   const register = typeof defer === 'function' ? defer : () => {};
   let tornDown = false;
+  // The handle this call put on win[key]; the one cleanup clears only that.
+  let published = null;
+  // The ONE cleanup, registered synchronously while the phase is still being
+  // built. The phase guard in app/application.js throws on a defer() made
+  // after the factory returned, and the mount settles after that, so nothing
+  // may be registered from the promise callbacks below.
   register(() => {
     tornDown = true;
+    if (published && win[key] === published) delete win[key];
+    published = null;
+    // Our own layer goes either way, exactly once: release() clears the row
+    // while it still holds our handle and tears the layer down. A claim that
+    // never published has nothing to clear, but is marked released so a late
+    // answer is let go instead of published.
+    claim.release();
   });
   mount.then(
     (handle) => {
@@ -159,13 +172,7 @@ export function publishClaimedFeed({ claim, mount, win, key, defer }) {
         return;
       }
       win[key] = handle;
-      register(() => {
-        if (win[key] === handle) delete win[key];
-        // Our own layer goes either way, exactly once: the clear tears it down
-        // while the row still holds it, and release() is the only path that
-        // does — never this cleanup AND the hub.
-        claim.release();
-      });
+      published = handle;
     },
     () => {
       // A rejected mount is a row that never appeared, not a broken page.

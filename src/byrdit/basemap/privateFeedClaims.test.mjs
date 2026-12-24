@@ -422,3 +422,101 @@ test('a claim that published nothing never clears a newer refused mount', () => 
   assert.equal(after.available, false);
   assert.equal(after.pending, false, 'the newer denial still stands');
 });
+
+/** A defer() with the phase guard of app/application.js: closed once built. */
+function guardedDefer() {
+  const cleanups = [];
+  let open = true;
+  return {
+    cleanups,
+    defer(fn) {
+      if (!open)
+        throw new TypeError('Register cleanup during component construction');
+      cleanups.push(fn);
+    },
+    close() {
+      open = false;
+    },
+  };
+}
+
+test('defer is called once, during construction, and a late mount never registers', async () => {
+  const hub = createPrivateFeedHub();
+  const win = {};
+  const phase = guardedDefer();
+  const held = deferred();
+  let registrations = 0;
+  const countingDefer = (fn) => {
+    registrations += 1;
+    phase.defer(fn);
+  };
+  const unhandled = [];
+  const onUnhandled = (err) => unhandled.push(err);
+  process.on('unhandledRejection', onUnhandled);
+  try {
+    publishClaimedFeed({
+      claim: claimPrivateFeed(hub, 'loiter-candidates'),
+      mount: held.promise,
+      win,
+      key: '__gevLoiterCandidates',
+      defer: countingDefer,
+    });
+    assert.equal(
+      registrations,
+      1,
+      'registered synchronously, before the mount settles',
+    );
+    phase.close(); // the factory returned; later defer() throws
+    const handle = showHandle();
+    held.resolve(handle);
+    await tick();
+    await tick();
+    assert.equal(
+      registrations,
+      1,
+      'nothing registered from the promise callback',
+    );
+    assert.equal(win.__gevLoiterCandidates, handle, 'the layer is published');
+    assert.equal(hub.status('loiter-candidates').available, true);
+    // The single construction-time cleanup removes it.
+    for (const fn of phase.cleanups) fn();
+    assert.equal(win.__gevLoiterCandidates, undefined);
+    assert.equal(hub.status('loiter-candidates').available, false);
+    assert.equal(handle.destroyed, 1, 'the layer is torn down exactly once');
+    for (const fn of phase.cleanups) fn();
+    assert.equal(handle.destroyed, 1, 'a repeated cleanup is a no-op');
+  } finally {
+    await tick();
+    process.off('unhandledRejection', onUnhandled);
+  }
+  assert.deepEqual(unhandled, [], 'no TypeError escapes the promise callback');
+});
+
+test('the cleanup leaves a newer remount handle on the window alone', async () => {
+  const hub = createPrivateFeedHub();
+  const win = {};
+  const first = guardedDefer();
+  publishClaimedFeed({
+    claim: claimPrivateFeed(hub, 'loiter-candidates'),
+    mount: Promise.resolve(showHandle()),
+    win,
+    key: '__gevLoiterCandidates',
+    defer: first.defer,
+  });
+  first.close();
+  await tick();
+  const second = guardedDefer();
+  publishClaimedFeed({
+    claim: claimPrivateFeed(hub, 'loiter-candidates'),
+    mount: Promise.resolve(showHandle()),
+    win,
+    key: '__gevLoiterCandidates',
+    defer: second.defer,
+  });
+  second.close();
+  await tick();
+  const newer = win.__gevLoiterCandidates;
+  for (const fn of first.cleanups) fn();
+  assert.equal(win.__gevLoiterCandidates, newer);
+  assert.equal(hub.status('loiter-candidates').available, true);
+});
