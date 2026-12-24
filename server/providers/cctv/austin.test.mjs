@@ -116,7 +116,7 @@ test('keyed /resource/ rows become Austin cameras; only TURNED_ON, in-area rows 
   assert.equal(urls.length, 1);
   const u = new URL(urls[0]);
   assert.equal(u.pathname, '/resource/b4k4-adkb.json');
-  assert.equal(u.searchParams.get('$limit'), '1000');
+  assert.equal(u.searchParams.get('$limit'), '5000');
   assert.equal(u.searchParams.get('$offset'), '0');
   assert.ok(u.searchParams.get('$order'));
 });
@@ -244,4 +244,59 @@ test('failure logs never carry URL userinfo, an api key or a bearer token', asyn
   await loadAustinSourcesFromOpenData();
   assert.ok(warnings.length >= 2);
   assert.ok(!warnings.join('\n').includes('SYNTH'));
+});
+
+test('every page shares ONE deadline, so a stalled refresh is bounded once', async () => {
+  process.env.CCTV_AUSTIN_ROWS_URL =
+    'https://data.austintexas.gov/resource/b4k4-adkb.json?$limit=2';
+  const signals = [];
+  globalThis.fetch = async (url, init) => {
+    signals.push(init.signal);
+    const offset = Number(new URL(url).searchParams.get('$offset'));
+    return offset < 4
+      ? json(
+          [0, 1].map((i) =>
+            keyed(800 + offset + i, ` S ${offset + i} / A`, -97.74, 30.27),
+          ),
+        )
+      : json([]);
+  };
+  await loadAustinSourcesFromOpenData();
+  assert.ok(signals.length >= 3);
+  assert.ok(signals.every((signal) => signal === signals[0]));
+  assert.ok(signals[0] instanceof AbortSignal);
+});
+
+test('a download that never reaches a short page is incomplete: last good list kept', async () => {
+  globalThis.fetch = async () => json(SAMPLE);
+  const first = await loadAustinSourcesFromOpenData();
+
+  process.env.CCTV_AUSTIN_ROWS_URL =
+    'https://data.austintexas.gov/resource/b4k4-adkb.json?$limit=1';
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return json([keyed(900 + calls, ` S ${calls} / A`, -97.74, 30.27)]);
+  };
+  const after = await loadAustinSourcesFromOpenData();
+  assert.equal(calls, 20);
+  assert.deepEqual(
+    after.map((c) => c.id),
+    first.map((c) => c.id),
+  );
+  assert.ok(warnings.some((w) => w.includes('incomplete')));
+});
+
+test('an empty answer with nothing to fall back to is still logged', async () => {
+  globalThis.fetch = async () => json([]);
+  assert.deepEqual(await loadAustinSourcesFromOpenData(), []);
+  assert.ok(warnings.some((w) => w.includes('returned no records')));
+});
+
+test('the returned list is not the cached fallback (caller edits do not stick)', async () => {
+  globalThis.fetch = async () => json(SAMPLE);
+  const first = await loadAustinSourcesFromOpenData();
+  first.length = 0;
+  globalThis.fetch = async () => gone();
+  assert.equal((await loadAustinSourcesFromOpenData()).length, 2);
 });

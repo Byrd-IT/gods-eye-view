@@ -521,6 +521,9 @@ function austinPayloadRecords(payload) {
 async function fetchAustinRecords(endpoint) {
   const paged = /\/resource\/[^/?]+\.json/.test(endpoint);
   const records = [];
+  // ONE deadline for the whole refresh (all pages), so a stalled upstream holds
+  // getCctvSources for CCTV_SOURCE_FETCH_TIMEOUT_MS at most, as before paging.
+  const signal = AbortSignal.timeout(CCTV_SOURCE_FETCH_TIMEOUT_MS);
   for (let page = 0; page < (paged ? AUSTIN_MAX_PAGES : 1); page++) {
     let url = endpoint;
     if (paged) {
@@ -537,7 +540,7 @@ async function fetchAustinRecords(endpoint) {
     const startedAt = performance.now();
     const resp = await fetch(url, {
       headers: { Accept: 'application/json' },
-      signal: AbortSignal.timeout(CCTV_SOURCE_FETCH_TIMEOUT_MS),
+      signal,
     });
     if (!resp.ok) {
       console.warn(
@@ -554,9 +557,15 @@ async function fetchAustinRecords(endpoint) {
     const size =
       Number(new URL(url).searchParams.get('$limit')) || AUSTIN_PAGE_SIZE;
     const rawCount = Array.isArray(payload) ? payload.length : 0;
-    if (rawCount < size) break;
+    if (rawCount < size) return records;
   }
-  return records;
+  if (!paged) return records;
+  // Every page up to the ceiling came back full: the list is truncated, so it
+  // must not replace the last good one as if it were the whole dataset.
+  console.warn(
+    `[CCTV] Austin source still returning full pages after ${AUSTIN_MAX_PAGES} pages; treating the download as incomplete`,
+  );
+  return null;
 }
 
 /**
@@ -572,13 +581,12 @@ async function fetchAustinRecords(endpoint) {
  */
 export async function loadAustinSourcesFromOpenData() {
   const endpoint = process.env.CCTV_AUSTIN_ROWS_URL || DEFAULT_AUSTIN_ROWS_URL;
+  const startedAt = performance.now();
   const serveLastGood = (why) => {
-    if (austinLastGood.length) {
-      console.warn(
-        `[CCTV] Austin source ${why}; serving ${austinLastGood.length} last-good cameras`,
-      );
-    }
-    return austinLastGood;
+    console.warn(
+      `[CCTV] Austin source ${why}; serving ${austinLastGood.length} last-good cameras`,
+    );
+    return austinLastGood.slice();
   };
   try {
     const records = await fetchAustinRecords(endpoint);
@@ -650,15 +658,20 @@ export async function loadAustinSourcesFromOpenData() {
       console.log('[CCTV] Loaded Austin camera sources:', prioritized.length);
     }
     if (!prioritized.length) return serveLastGood('returned no usable cameras');
-    austinLastGood = prioritized;
+    austinLastGood = prioritized.slice();
     return prioritized;
   } catch (error) {
-    // Name and code only: a fetch error text can carry the request URL, and a
-    // CCTV_AUSTIN_ROWS_URL override may hold userinfo or an api_key.
+    // Fixed fields only (class, redacted target, elapsed): a fetch error text
+    // can carry the request URL, and a CCTV_AUSTIN_ROWS_URL override may hold
+    // userinfo or an api_key.
     console.warn(
       '[CCTV] Austin source download error:',
-      error?.name || 'Error',
-      error?.cause?.code || error?.code || '',
+      p16ThrownFailure({
+        url: endpoint,
+        error,
+        startedAt,
+        timeoutMs: CCTV_SOURCE_FETCH_TIMEOUT_MS,
+      }),
     );
     return serveLastGood('failed');
   }

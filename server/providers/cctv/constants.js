@@ -1,12 +1,12 @@
 export const DEFAULT_CCTV_SOURCE_FILE = 'config/cctv_sources.austin.json';
-/** Austin Open Data portal endpoint for traffic camera records. */
-/** Socrata retired the /api/views/<id>/rows.json download on 2026-12-22 (HTTP 410
+/** Austin Open Data portal endpoint for traffic camera records. Socrata retired the /api/views/<id>/rows.json download on 2026-12-22 (HTTP 410
  * feature_deprecated); the keyed /resource/<id>.json endpoint replaces it. */
 export const DEFAULT_AUSTIN_ROWS_URL =
   'https://data.austintexas.gov/resource/b4k4-adkb.json';
-/** Rows per Socrata page for the Austin catalog (the dataset holds ~1,000). */
-export const AUSTIN_PAGE_SIZE = 1000;
-/** Page ceiling so a misbehaving endpoint cannot loop forever (20,000 rows). */
+/** Rows per Socrata page for the Austin catalog (the dataset holds ~1,000, so
+ * one request covers it with headroom; paging covers growth beyond that). */
+export const AUSTIN_PAGE_SIZE = 5000;
+/** Page ceiling so a misbehaving endpoint cannot loop forever (100,000 rows). */
 export const AUSTIN_MAX_PAGES = 20;
 /** Default cap on Austin cameras after distance-based prioritization. */
 export const DEFAULT_AUSTIN_MAX_SOURCES = 250;
