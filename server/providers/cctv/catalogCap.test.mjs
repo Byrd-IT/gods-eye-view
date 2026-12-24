@@ -360,3 +360,20 @@ test('an empty background refresh keeps the catalog and waits a TTL before fetch
     restoreEnv(saved);
   }
 });
+
+test('ceiling 16000 serves txdot-its and Austin whole at the 2026-12-24 live sizes', () => {
+  const packs = [
+    pack('txdot-its', 4160),
+    pack('austin-open-data', 826),
+    pack('other-a', 3600),
+    pack('other-b', 3600),
+    pack('other-c', 3632),
+  ];
+  const full = allocateSourceCap(packs, CCTV_MAX_SOURCES_CEILING);
+  assert.equal(CCTV_MAX_SOURCES_CEILING, 16000);
+  assert.equal(full.packs.find((p) => p.name === 'txdot-its').kept, 4160);
+  assert.equal(full.packs.find((p) => p.name === 'austin-open-data').kept, 826);
+  // Negative control: the old 15,000 limit thins txdot-its.
+  const old = allocateSourceCap(packs, 15000);
+  assert.ok(old.packs.find((p) => p.name === 'txdot-its').kept < 4160);
+});

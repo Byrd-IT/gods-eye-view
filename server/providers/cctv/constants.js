@@ -26,7 +26,9 @@ export const DEFAULT_CCTV_MAX_SOURCES = 7350;
 // fit alongside the other packs. 10,000 held ~8,100 cameras on 2026-10-08;
 // upstream's World, Québec, Taiwan and Iceland packs brought the offered total
 // to ~12,250 on 2026-11-11, which thinned Texas round-robin, so it is 15,000.
-export const CCTV_MAX_SOURCES_CEILING = 15000;
+// Austin (826 cameras) came back on 2026-12-24 with the /resource/ endpoint;
+// 14,992 + 826 = 15,818 thinned txdot-its by 782, so it is 16,000.
+export const CCTV_MAX_SOURCES_CEILING = 16000;
 /** Reference point for Austin camera prioritization (Congress & 6th). */
 export const AUSTIN_DOWNTOWN = { lat: 30.2672, lon: -97.7431 };
 /** Caltrans CCTV: one JSON feed per district, identical schema statewide. */
