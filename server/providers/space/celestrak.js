@@ -1040,13 +1040,24 @@ export function celestrakProxy({ extraGroups = [] } = {}) {
         tle.mem.has(group) ? null : tle.readDisk(group),
       ),
     );
+    return countCoreGroups(
+      coreGroups.map((group, index) => {
+        const entry = tle.mem.get(group) ?? saved[index];
+        return entry ? { body: entry.body, at: entry.at } : null;
+      }),
+    );
+  }
+
+  /**
+   * The satellites count from one entry per core group (null = none cached):
+   * unique catalog ids, the oldest group's time, `complete` once every group
+   * has records. Shared by the disk-cache reader and the collector reader.
+   */
+  function countCoreGroups(entries) {
     const ids = new Set();
     let at = Infinity;
     let missing = 0;
-    for (const [index, group] of coreGroups.entries()) {
-      // Counts don't warm the route cache. Prefer any refresh that landed
-      // in memory while the count was reading the disk.
-      const entry = tle.mem.get(group) ?? saved[index];
+    for (const entry of entries) {
       // Byrd-IT's GP CSV, or OMM JSON / TLE text from an older cache: a TLE
       // parse here would read a CSV group as zero satellites.
       const records = entry ? catalogIds(entry.body) : [];
@@ -1054,10 +1065,16 @@ export function celestrakProxy({ extraGroups = [] } = {}) {
         missing++;
         continue;
       }
-      at = Math.min(at, entry.at);
+      if (Number.isFinite(entry.at)) at = Math.min(at, entry.at);
       for (const id of records) ids.add(id);
     }
-    return ids.size ? { count: ids.size, at, complete: missing === 0 } : null;
+    return ids.size
+      ? {
+          count: ids.size,
+          at: Number.isFinite(at) ? at : null,
+          complete: missing === 0,
+        }
+      : null;
   }
 
   /** Fetch the core TLE groups into the feed cache, unless the feed is cooling down. */
@@ -1229,7 +1246,15 @@ export function celestrakProxy({ extraGroups = [] } = {}) {
   };
   return {
     name: 'celestrak-proxy',
-    api: { readLayerCount, warmLayerCount },
+    api: {
+      readLayerCount,
+      warmLayerCount,
+      // Collector-bridged layer: the same count from the collector's snapshots.
+      bridgedCount: {
+        collectorFeeds: coreGroups.map((group) => `celestrak-${group}`),
+        count: countCoreGroups,
+      },
+    },
     configureServer: installMiddleware,
     configurePreviewServer: installMiddleware,
   };

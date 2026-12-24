@@ -1310,6 +1310,15 @@ export function openSkyProxy() {
     name: 'opensky-proxy',
     api: {
       readLayerCount: cachedOpenSkyCount,
+      // Collector-bridged flights: the same count from the collector's cached
+      // tiles (no view lease, so no demand and no OpenSky call).
+      bridgedCount: {
+        collectorFeeds: ['aircraft-opensky'],
+        count: ([snapshot]) => {
+          const count = snapshot ? openSkyStateCount(snapshot.body) : 0;
+          return count ? { count, at: snapshot.at } : null;
+        },
+      },
       warmLayerCount: warmOpenSkyCount,
     },
     configureServer: installMiddleware,

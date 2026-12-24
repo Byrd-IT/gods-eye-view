@@ -53,6 +53,11 @@ import { keyIsolationProxy } from '../byrdit/keyIsolation/plugin.js';
 import { byrditOceanProxy } from '../byrdit/ocean/plugin.js';
 import { libraryProxy } from './library.js';
 import { layerCountsEndpoint } from './common/layerCounts.js';
+import { bridgeConfigFromEnv } from '../../src/byrdit/history/collectorBridge.js';
+import {
+  bridgeOwns,
+  createBridgedCountSource,
+} from '../../src/byrdit/history/bridgedLayerCounts.js';
 
 /**
  * Construct the local provider plugins in their established order.
@@ -66,9 +71,36 @@ function localProviderPlugins({
   gemini,
   nominatimStorageDir = NOMINATIM_CACHE_DIR,
   layerCountWarmup = true,
+  env = process.env,
+  fetchImpl,
 } = {}) {
   const countReaders = {};
-  function withCount(layerId, provider) {
+  const bridge = bridgeConfigFromEnv(env);
+  /**
+   * `bridgeFeed`: the BRIDGE_FEEDS name that owns this layer. With its flag on
+   * the provider below never sees a request and its own cache goes stale, so
+   * the count is read from the collector snapshot the bridge serves instead
+   * (t_918dddef); the provider's reader and warm-up are not used then (a
+   * provider warm-up would call the upstream the bridge forbids).
+   */
+  function withCount(layerId, provider, bridgeFeed) {
+    if (
+      bridgeFeed &&
+      bridgeOwns(env, bridgeFeed) &&
+      provider.api.bridgedCount
+    ) {
+      const source = createBridgedCountSource({
+        ...provider.api.bridgedCount,
+        urls: bridge.urls,
+        timeoutMs: bridge.timeoutMs,
+        fetchImpl,
+      });
+      countReaders[layerId] = {
+        read: source.read,
+        warm: layerCountWarmup ? source.warm : undefined,
+      };
+      return provider;
+    }
     const { readLayerCount: read, warmLayerCount: warm } = provider.api;
     countReaders[layerId] = { read, warm: layerCountWarmup ? warm : undefined };
     return provider;
@@ -76,8 +108,8 @@ function localProviderPlugins({
   return [
     // First, so it sees every answer the providers below send.
     historyResponseTee(),
-    withCount('flights', openSkyProxy()),
-    withCount('satellites', celestrakProxy()),
+    withCount('flights', openSkyProxy(), 'flights'),
+    withCount('satellites', celestrakProxy(), 'celestrak'),
     amateurSatellitesProxy(),
     issTelemetryProxy(),
     tomtomProxy(),
