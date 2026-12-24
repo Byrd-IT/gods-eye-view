@@ -96,6 +96,15 @@ function coerceLatLon(value) {
     return { lat: NaN, lon: NaN };
   }
 
+  // GeoJSON Point ({type:'Point', coordinates:[lon, lat]}), the shape Socrata's
+  // /resource/ endpoint returns for a location column.
+  if (Array.isArray(value.coordinates) && value.coordinates.length >= 2) {
+    const gLon = toFiniteNumber(value.coordinates[0], NaN);
+    const gLat = toFiniteNumber(value.coordinates[1], NaN);
+    if (Number.isFinite(gLat) && Number.isFinite(gLon))
+      return { lat: gLat, lon: gLon };
+  }
+
   const lat = toFiniteNumber(
     value.latitude ?? value.lat ?? value.y ?? value.Latitude ?? value.Lat,
     NaN,

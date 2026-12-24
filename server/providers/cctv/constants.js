@@ -1,7 +1,13 @@
 export const DEFAULT_CCTV_SOURCE_FILE = 'config/cctv_sources.austin.json';
 /** Austin Open Data portal endpoint for traffic camera records. */
+/** Socrata retired the /api/views/<id>/rows.json download on 2026-12-22 (HTTP 410
+ * feature_deprecated); the keyed /resource/<id>.json endpoint replaces it. */
 export const DEFAULT_AUSTIN_ROWS_URL =
-  'https://data.austintexas.gov/api/views/b4k4-adkb/rows.json?accessType=DOWNLOAD';
+  'https://data.austintexas.gov/resource/b4k4-adkb.json';
+/** Rows per Socrata page for the Austin catalog (the dataset holds ~1,000). */
+export const AUSTIN_PAGE_SIZE = 1000;
+/** Page ceiling so a misbehaving endpoint cannot loop forever (20,000 rows). */
+export const AUSTIN_MAX_PAGES = 20;
 /** Default cap on Austin cameras after distance-based prioritization. */
 export const DEFAULT_AUSTIN_MAX_SOURCES = 250;
 /**
@@ -743,7 +749,7 @@ export const WSDOT_ANCHORS = [
   { lat: 47.6588, lon: -117.426 }, // Spokane
 ];
 
-/** Camera CATALOGS change rarely; 15 min keeps multi-megabyte upstream list refetches (Austin rows.json + 4 Caltrans districts + TfL + Ontario 511) infrequent. Frames are fetched per-request and are unaffected. */
+/** Camera CATALOGS change rarely; 15 min keeps multi-megabyte upstream list refetches (Austin resource JSON + 4 Caltrans districts + TfL + Ontario 511) infrequent. Frames are fetched per-request and are unaffected. */
 export const CCTV_SOURCE_CACHE_MS = 15 * 60 * 1000;
 /** Per-provider catalog-fetch timeout. Bounds the worst-case refresh so one
  * stalled upstream can't leave getCctvSources (and thus every CCTV route)

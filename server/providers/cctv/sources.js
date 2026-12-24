@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   DEFAULT_AUSTIN_ROWS_URL,
+  AUSTIN_PAGE_SIZE,
+  AUSTIN_MAX_PAGES,
   DEFAULT_AUSTIN_MAX_SOURCES,
   AUSTIN_DOWNTOWN,
   CALTRANS_CCTV_URL,
@@ -472,21 +474,68 @@ function p16Annotate(error, fields) {
   return error;
 }
 // --- end of p16 helpers
+/** Last Austin list that loaded cleanly; served when a refresh fails so a
+ * retired or flaky upstream endpoint never drops the whole pack (the 2026-12-22
+ * rows.json 410 left the catalog with no Austin cameras at all). */
+let austinLastGood = [];
+
+/** Test hook: forget the last good Austin list. */
+export function resetAustinLastGoodForTests() {
+  austinLastGood = [];
+}
+
 /**
- * Fetch and parse Austin traffic camera records from the city Open Data portal.
+ * Pull the keyed camera records out of one Austin payload page.
  *
- * Downloads the Socrata rows.json payload, converts each row to a keyed
- * record, extracts camera ID / coords / heading / name, validates against
- * the Austin bounding box, deduplicates by ID, then distance-prioritizes
- * to stay within CCTV_AUSTIN_MAX_SOURCES.
+ * Current shape: a JSON array of keyed objects (Socrata /resource/<id>.json).
+ * Legacy shape (a custom CCTV_AUSTIN_ROWS_URL still pointing at rows.json):
+ * `{meta:{view:{columns}}, data:[[...]]}` converted through the column names.
  *
- * @returns {Promise<Array<object>>} Normalized camera source objects.
+ * @param {unknown} payload
+ * @returns {Array<object>}
  */
-export async function loadAustinSourcesFromOpenData() {
-  const endpoint = process.env.CCTV_AUSTIN_ROWS_URL || DEFAULT_AUSTIN_ROWS_URL;
-  try {
+function austinPayloadRecords(payload) {
+  if (Array.isArray(payload)) {
+    return payload.filter(
+      (item) => item && typeof item === 'object' && !Array.isArray(item),
+    );
+  }
+  const columns = Array.isArray(payload?.meta?.view?.columns)
+    ? payload.meta.view.columns
+    : [];
+  const rows = Array.isArray(payload?.data) ? payload.data : [];
+  if (!columns.length || !rows.length) return [];
+  return rows
+    .filter((row) => Array.isArray(row))
+    .map((row) => rowArrayToObject(row, columns));
+}
+
+/**
+ * Download every Austin record, paging a Socrata /resource/ endpoint with
+ * $limit/$offset. Resolves to null on any failure (logged), so a partial list is
+ * never mistaken for the whole dataset.
+ *
+ * @param {string} endpoint
+ * @returns {Promise<Array<object>|null>}
+ */
+async function fetchAustinRecords(endpoint) {
+  const paged = /\/resource\/[^/?]+\.json/.test(endpoint);
+  const records = [];
+  for (let page = 0; page < (paged ? AUSTIN_MAX_PAGES : 1); page++) {
+    let url = endpoint;
+    if (paged) {
+      const parsed = new URL(endpoint);
+      if (!parsed.searchParams.has('$limit'))
+        parsed.searchParams.set('$limit', String(AUSTIN_PAGE_SIZE));
+      if (!parsed.searchParams.has('$order'))
+        parsed.searchParams.set('$order', ':id');
+      const size =
+        Number(parsed.searchParams.get('$limit')) || AUSTIN_PAGE_SIZE;
+      parsed.searchParams.set('$offset', String(page * size));
+      url = parsed.toString();
+    }
     const startedAt = performance.now();
-    const resp = await fetch(endpoint, {
+    const resp = await fetch(url, {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(CCTV_SOURCE_FETCH_TIMEOUT_MS),
     });
@@ -494,21 +543,50 @@ export async function loadAustinSourcesFromOpenData() {
       console.warn(
         '[CCTV] Austin source download failed:',
         resp.status,
-        await p16HttpFailure({ url: endpoint, response: resp, startedAt }),
+        await p16HttpFailure({ url, response: resp, startedAt }),
       );
-      return [];
+      return null;
     }
     const payload = await resp.json();
-    const columns = Array.isArray(payload?.meta?.view?.columns)
-      ? payload.meta.view.columns
-      : [];
-    const rows = Array.isArray(payload?.data) ? payload.data : [];
-    if (!columns.length || !rows.length) return [];
+    const pageRecords = austinPayloadRecords(payload);
+    records.push(...pageRecords);
+    if (!paged) break;
+    const size =
+      Number(new URL(url).searchParams.get('$limit')) || AUSTIN_PAGE_SIZE;
+    const rawCount = Array.isArray(payload) ? payload.length : 0;
+    if (rawCount < size) break;
+  }
+  return records;
+}
+
+/**
+ * Fetch and parse Austin traffic camera records from the city Open Data portal.
+ *
+ * Downloads the Socrata /resource/ JSON (paged), extracts camera ID / coords /
+ * heading / name from each keyed record, keeps only TURNED_ON cameras inside
+ * the Austin bounding box, deduplicates by ID, then distance-prioritizes to
+ * stay within CCTV_AUSTIN_MAX_SOURCES. A failed or empty refresh serves the
+ * last good list.
+ *
+ * @returns {Promise<Array<object>>} Normalized camera source objects.
+ */
+export async function loadAustinSourcesFromOpenData() {
+  const endpoint = process.env.CCTV_AUSTIN_ROWS_URL || DEFAULT_AUSTIN_ROWS_URL;
+  const serveLastGood = (why) => {
+    if (austinLastGood.length) {
+      console.warn(
+        `[CCTV] Austin source ${why}; serving ${austinLastGood.length} last-good cameras`,
+      );
+    }
+    return austinLastGood;
+  };
+  try {
+    const records = await fetchAustinRecords(endpoint);
+    if (!records) return serveLastGood('unavailable');
+    if (!records.length) return serveLastGood('returned no records');
 
     const cameras = [];
-    for (const row of rows) {
-      if (!Array.isArray(row)) continue;
-      const record = rowArrayToObject(row, columns);
+    for (const record of records) {
       const cameraId = extractAustinCameraId(record);
       if (!cameraId) continue;
 
@@ -571,13 +649,15 @@ export async function loadAustinSourcesFromOpenData() {
     } else {
       console.log('[CCTV] Loaded Austin camera sources:', prioritized.length);
     }
+    if (!prioritized.length) return serveLastGood('returned no usable cameras');
+    austinLastGood = prioritized;
     return prioritized;
   } catch (error) {
     console.warn(
       '[CCTV] Austin source download error:',
       error?.message || error,
     );
-    return [];
+    return serveLastGood('failed');
   }
 }
 
