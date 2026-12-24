@@ -12,7 +12,10 @@ import {
 import { enforceRateLimit, openAiRateLimiter } from './rate-limit.js';
 import { readCappedResponseText } from '../common/http.js';
 import { readRequestBody } from '../common/request.js';
-import { OPENAI_HUD_SUMMARY_MODEL_DEFAULT } from './constants.js';
+import {
+  OPENAI_HUD_SUMMARY_MODEL_DEFAULT,
+  OPENAI_HUD_SUMMARY_REASONING_DEFAULT,
+} from './constants.js';
 
 const OPENAI_RESPONSES_URL = 'https://api.openai.com/v1/responses';
 /**
@@ -343,7 +346,11 @@ async function handleHudSummary(req, res) {
         instructions: hudSummaryInstructions(context?.locale),
         input: hudSummaryInput(context),
         text: { format: HUD_SUMMARY_RESPONSE_FORMAT },
-        reasoning: { effort: 'minimal' },
+        reasoning: {
+          effort:
+            process.env.OPENAI_HUD_SUMMARY_REASONING_EFFORT ||
+            OPENAI_HUD_SUMMARY_REASONING_DEFAULT,
+        },
         max_output_tokens: 200,
       }),
     });

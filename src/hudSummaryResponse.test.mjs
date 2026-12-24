@@ -497,3 +497,31 @@ test('a partial view keeps its warning tag', () => {
     names: ['Live Flights'],
   });
 });
+
+test('the HUD summary request uses the current default model and reasoning effort none, both env-overridable', async () => {
+  const keep = {
+    m: process.env.OPENAI_HUD_SUMMARY_MODEL,
+    e: process.env.OPENAI_HUD_SUMMARY_REASONING_EFFORT,
+  };
+  delete process.env.OPENAI_HUD_SUMMARY_MODEL;
+  delete process.env.OPENAI_HUD_SUMMARY_REASONING_EFFORT;
+  try {
+    const reply = JSON.stringify({ summary: 'Austin ok', feedState: 'live' });
+    const a = await postHudSummary({ placeLabels: ['Austin'] }, reply);
+    assert.equal(a.sent.model, 'gpt-5.4-nano');
+    assert.deepEqual(a.sent.reasoning, { effort: 'none' });
+    process.env.OPENAI_HUD_SUMMARY_MODEL = 'x-model';
+    process.env.OPENAI_HUD_SUMMARY_REASONING_EFFORT = 'low';
+    const b = await postHudSummary({ placeLabels: ['Austin'] }, reply);
+    assert.equal(b.sent.model, 'x-model');
+    assert.deepEqual(b.sent.reasoning, { effort: 'low' });
+  } finally {
+    for (const [k, v] of [
+      ['OPENAI_HUD_SUMMARY_MODEL', keep.m],
+      ['OPENAI_HUD_SUMMARY_REASONING_EFFORT', keep.e],
+    ]) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});
