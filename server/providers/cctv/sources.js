@@ -653,9 +653,12 @@ export async function loadAustinSourcesFromOpenData() {
     austinLastGood = prioritized;
     return prioritized;
   } catch (error) {
+    // Name and code only: a fetch error text can carry the request URL, and a
+    // CCTV_AUSTIN_ROWS_URL override may hold userinfo or an api_key.
     console.warn(
       '[CCTV] Austin source download error:',
-      error?.message || error,
+      error?.name || 'Error',
+      error?.cause?.code || error?.code || '',
     );
     return serveLastGood('failed');
   }

@@ -231,3 +231,17 @@ test('a custom URL still on the legacy rows.json shape keeps parsing', async () 
   assert.equal(urls.length, 1);
   assert.equal(urls[0], 'https://example.test/legacy/rows.json');
 });
+
+test('failure logs never carry URL userinfo, an api key or a bearer token', async () => {
+  process.env.CCTV_AUSTIN_ROWS_URL =
+    'https://user:SYNTHPASS9Zq@data.austintexas.gov/resource/x.json?api_key=SYNTHKEY7Wm';
+  globalThis.fetch = async () =>
+    new Response('{"err":"bad Bearer SYNTHBEARER5Tx"}', { status: 500 });
+  await loadAustinSourcesFromOpenData();
+  globalThis.fetch = async () => {
+    throw new Error('boom https://user:SYNTHPASS9Zq@h/?api_key=SYNTHKEY7Wm');
+  };
+  await loadAustinSourcesFromOpenData();
+  assert.ok(warnings.length >= 2);
+  assert.ok(!warnings.join('\n').includes('SYNTH'));
+});
