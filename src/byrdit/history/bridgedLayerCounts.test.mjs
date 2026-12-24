@@ -50,8 +50,11 @@ function watchUpstream(t) {
   const real = globalThis.fetch;
   const calls = [];
   t.mock.method(globalThis, 'fetch', (url, ...rest) => {
-    if (/opensky-network\.org|celestrak\.org/.test(String(url)))
+    if (/opensky-network\.org|celestrak\.org/.test(String(url))) {
       calls.push(String(url));
+      // never reach the real upstream (it could also trip the CelesTrak halt latch)
+      return Promise.resolve(new Response('', { status: 599 }));
+    }
     return real(url, ...rest);
   });
   return calls;
@@ -172,7 +175,7 @@ test('satellites count is the union of the core groups from the collector, oldes
   assert.ok(!answer.warming.includes('satellites'));
 });
 
-test('a partial satellites answer is incomplete and asks the collector again through the 30-minute warm gate', async (t) => {
+test('a partial satellites answer is incomplete and asks the collector again through the 30-minute warm gate (best-effort guard: the provider warm-up never calls CelesTrak)', async (t) => {
   const upstream = watchUpstream(t);
   let now = NOW;
   t.mock.method(Date, 'now', () => now);
