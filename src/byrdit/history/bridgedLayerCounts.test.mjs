@@ -45,6 +45,18 @@ function fakeCollector(feeds, urlsAsked = []) {
   };
 }
 
+/** Record any call the provider would make to OpenSky or CelesTrak (never allowed for a bridged layer). */
+function watchUpstream(t) {
+  const real = globalThis.fetch;
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', (url, ...rest) => {
+    if (/opensky-network\.org|celestrak\.org/.test(String(url)))
+      calls.push(String(url));
+    return real(url, ...rest);
+  });
+  return calls;
+}
+
 const flightsBody = (...ids) =>
   JSON.stringify({
     time: 1,
@@ -130,8 +142,12 @@ test('flights keep the provider cache reader when the bridge flag is off', async
     fakeCollector({}, asked),
     { layerCountWarmup: false },
   );
-  await read();
+  const answer = await read();
   assert.equal(asked.length, 0, 'collector never read without the flag');
+  assert.ok(
+    Array.isArray(answer.counts),
+    'provider-backed endpoint still answers',
+  );
 });
 
 test('satellites count is the union of the core groups from the collector, oldest group time, complete only when all groups answered', async (t) => {
@@ -157,6 +173,7 @@ test('satellites count is the union of the core groups from the collector, oldes
 });
 
 test('a partial satellites answer is incomplete and asks the collector again through the 30-minute warm gate', async (t) => {
+  const upstream = watchUpstream(t);
   let now = NOW;
   t.mock.method(Date, 'now', () => now);
   const asked = [];
@@ -180,6 +197,7 @@ test('a partial satellites answer is incomplete and asks the collector again thr
   now += 31 * 60_000;
   await read();
   assert.equal(asked.length, afterFirst + CORE.length + 2 * CORE.length);
+  assert.deepEqual(upstream, [], 'warm-up never calls CelesTrak directly');
 });
 
 test('a collector that answers nothing leaves the layer out; the count source re-reads after its TTL only', async () => {

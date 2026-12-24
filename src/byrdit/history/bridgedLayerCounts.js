@@ -1,7 +1,4 @@
-import {
-  DEFAULT_COLLECTOR_TIMEOUT_MS,
-  parseCollectorUrls,
-} from './collectorBridge.js';
+import { DEFAULT_COLLECTOR_TIMEOUT_MS } from './collectorBridge.js';
 import { enabledBridgeFeeds } from './feeds.js';
 
 /**
@@ -102,5 +99,3 @@ export function createBridgedCountSource({
 /** Whether this feed's layer is answered by the bridge (flag read from env). */
 export const bridgeOwns = (env, feedName) =>
   enabledBridgeFeeds(env).includes(feedName);
-
-export { parseCollectorUrls };

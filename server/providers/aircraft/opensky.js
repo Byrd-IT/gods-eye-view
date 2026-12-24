@@ -1311,7 +1311,7 @@ export function openSkyProxy() {
     api: {
       readLayerCount: cachedOpenSkyCount,
       // Collector-bridged flights: the same count from the collector's cached
-      // tiles (no view lease, so no demand and no OpenSky call).
+      // OpenSky snapshot ({time, states}, X-Feed-Last-OK = epoch ms; no view lease, so no demand and no OpenSky call).
       bridgedCount: {
         collectorFeeds: ['aircraft-opensky'],
         count: ([snapshot]) => {
