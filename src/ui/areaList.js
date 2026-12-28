@@ -88,17 +88,26 @@ function featureSize(feature) {
         ),
       0,
     );
-    size = { value: m2, text: formatAreaText(m2) };
+    size = { value: m2, format: formatAreaText };
   } else if (feature.kind === 'line') {
     const m = linesOf(geometry).reduce(
       (sum, line) => sum + pathLengthM(line.map(toPoint)),
       0,
     );
-    size = { value: m, text: formatDistanceText(m) };
+    size = { value: m, format: formatDistanceText };
   } else {
     const at = firstPosition(geometry);
     size = { value: 0, text: at ? pointText(at[0], at[1]) : null };
   }
+  // The length or area is cached; its words follow the units in use.
+  const { value, format } = size;
+  if (format)
+    size = {
+      value,
+      get text() {
+        return format(value);
+      },
+    };
   measured.set(feature, size);
   return size;
 }

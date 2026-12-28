@@ -6533,5 +6533,20 @@
   "{count} FAA notices not fully shown on the map": {
     "one": "{count} FAA-meddelande visas inte helt på kartan",
     "other": "{count} FAA-meddelanden visas inte helt på kartan"
-  }
+  },
+  "mi": "mi",
+  "NM": "NM",
+  "ac": "ac",
+  "ft²": "ft²",
+  "mi²": "mi²",
+  "NM²": "NM²",
+  "ft · mi": "ft · mi",
+  "m · km": "m · km",
+  "Measure": "Mät",
+  "Feet, miles and acres": "Fot, miles och acre",
+  "Nautical miles": "Nautiska mil",
+  "Metres and kilometres": "Meter och kilometer",
+  "Measure distance: click two or more points, then double-click or press Enter. For an area, pick Area or Box in the shape settings.": "Mät avstånd: klicka på två eller fler punkter och dubbelklicka sedan eller tryck Enter. För en yta, välj Område eller Ruta i forminställningarna.",
+  "Clear measurements": "Rensa mätningar",
+  "Remove every drawn line and area": "Ta bort alla ritade linjer och områden"
 }

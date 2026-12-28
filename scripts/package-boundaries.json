@@ -616,7 +616,11 @@
       "src/data/local_data/natural_earth/names/zh-Hant.json",
       "src/data/local_data/natural_earth/names/zh-CN.json",
       "src/data/local_data/natural_earth/names/sv.json",
-      "src/data/local_data/natural_earth/names/pt.json"
+      "src/data/local_data/natural_earth/names/pt.json",
+      "src/byrdit/measure/MeasureControls.vue",
+      "src/data/measureUnits.js",
+      "src/byrdit/measure/actions.js",
+      "src/byrdit/measure/settings.js"
     ],
     "external": ["@mapbox/vector-tile", "pbf", "pinia", "vue", "vue-i18n"]
   },
@@ -778,7 +782,8 @@
       "src/localRequestGate.mjs",
       "src/sources/httpBody.js",
       "src/sources/rateLimit.js",
-      "server/byrdit/trustedProxy.js"
+      "server/byrdit/trustedProxy.js",
+      "src/data/measureUnits.js"
     ],
     "external": []
   },
@@ -789,7 +794,8 @@
       "src/data/distanceFormat.js",
       "src/data/placeProviderPayloads.js",
       "src/data/routeSteps.js",
-      "src/data/valhallaRoute.js"
+      "src/data/valhallaRoute.js",
+      "src/data/measureUnits.js"
     ],
     "external": []
   },
@@ -1027,7 +1033,8 @@
       "src/sources/httpBody.js",
       "src/sources/overpass.js",
       "src/sources/rateLimit.js",
-      "server/byrdit/trustedProxy.js"
+      "server/byrdit/trustedProxy.js",
+      "src/data/measureUnits.js"
     ],
     "external": []
   },
@@ -1811,7 +1818,8 @@
       "src/ui/rail/panelContent.js",
       "src/ui/styleOrder.js",
       "src/ui/unitLabels.js",
-      "src/time/worldClock.js"
+      "src/time/worldClock.js",
+      "src/data/measureUnits.js"
     ],
     "external": ["cesium", "kdbush"]
   },
@@ -2467,7 +2475,8 @@
       "src/ui/kit/domControls.js",
       "src/ui/layerPanel/OpacityHost.vue",
       "src/ui/slider.js",
-      "src/search/districtName.js"
+      "src/search/districtName.js",
+      "src/data/measureUnits.js"
     ],
     "external": [
       "@mapbox/vector-tile",
@@ -4411,7 +4420,8 @@
       "src/ui/layerNames.js",
       "src/ui/panelRailGeometry.js",
       "src/ui/statusText.js",
-      "src/ui/unitLabels.js"
+      "src/ui/unitLabels.js",
+      "src/data/measureUnits.js"
     ],
     "external": ["cesium", "kdbush"]
   },
@@ -7690,7 +7700,8 @@
       "src/ui/combinedRows.js",
       "src/ui/kit/domControls.js",
       "src/ui/layerPanel/OpacityHost.vue",
-      "src/ui/slider.js"
+      "src/ui/slider.js",
+      "src/data/measureUnits.js"
     ],
     "external": [
       "@jtarrio/signals",
@@ -8748,7 +8759,8 @@
       "src/byrdit/serverKeys.js",
       "src/byrdit/usgsWater.js",
       "src/byrdit/usgsWaterCopy.js",
-      "src/layers/satellites/history.js"
+      "src/layers/satellites/history.js",
+      "src/data/measureUnits.js"
     ],
     "external": [
       "@jtarrio/signals",
@@ -9498,7 +9510,8 @@
       "src/render/rendererOf.js",
       "src/styles/sensorWarp.js",
       "src/styles/styleStages.js",
-      "src/ui/unitLabels.js"
+      "src/ui/unitLabels.js",
+      "src/data/measureUnits.js"
     ],
     "external": ["cesium"]
   },
@@ -12809,7 +12822,11 @@
       "src/data/local_data/natural_earth/names/pt.json",
       "src/data/local_data/natural_earth/names/ru.json",
       "src/data/local_data/natural_earth/names/uk.json",
-      "src/data/local_data/natural_earth/names/zh-Hant.json"
+      "src/data/local_data/natural_earth/names/zh-Hant.json",
+      "src/byrdit/measure/MeasureControls.vue",
+      "src/data/measureUnits.js",
+      "src/byrdit/measure/actions.js",
+      "src/byrdit/measure/settings.js"
     ],
     "external": ["@mapbox/vector-tile", "pbf", "pinia", "vue", "vue-i18n"]
   },
@@ -13448,7 +13465,8 @@
       "src/ui/stores/windInspection.js",
       "src/ui/unitLabels.js",
       "src/ui/vueRuntime.js",
-      "src/worldFocus.js"
+      "src/worldFocus.js",
+      "src/data/measureUnits.js"
     ],
     "external": [
       "@jtarrio/signals",
@@ -14191,7 +14209,8 @@
       "src/maps/keylessTerrain.js",
       "src/byrdit/serverKeys.js",
       "src/byrdit/googleKeyCodec.js",
-      "src/sources/infrastructureData.js"
+      "src/sources/infrastructureData.js",
+      "src/data/measureUnits.js"
     ],
     "external": [
       "@jtarrio/signals",
@@ -14312,7 +14331,8 @@
       "src/ui/stores/voice.js",
       "src/ui/streetLevelEvents.js",
       "src/workflows/placeScope.js",
-      "src/workflows/registry.js"
+      "src/workflows/registry.js",
+      "src/data/measureUnits.js"
     ],
     "external": ["pinia", "vue"]
   },

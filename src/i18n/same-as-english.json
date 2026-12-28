@@ -366,7 +366,13 @@
     "SOLUNAR",
     "Solunar",
     "Splats",
-    "STARLINK \u2715"
+    "STARLINK \u2715",
+    "ft \u00b7 mi",
+    "m \u00b7 km",
+    "mi",
+    "ac",
+    "ft\u00b2",
+    "mi\u00b2"
   ],
   "es": [
     "1 min/s",
@@ -610,7 +616,15 @@
     "{acres} acres",
     "{count} splats",
     "{label} (V)",
-    "STARLINK \u2715"
+    "STARLINK \u2715",
+    "ft \u00b7 mi",
+    "NM",
+    "m \u00b7 km",
+    "mi",
+    "ac",
+    "ft\u00b2",
+    "mi\u00b2",
+    "NM\u00b2"
   ],
   "fr": [
     "1 min/s",
@@ -934,7 +948,15 @@
     "Splats",
     "{acres} acres",
     "{count} splats",
-    "STARLINK \u2715"
+    "STARLINK \u2715",
+    "ft \u00b7 mi",
+    "NM",
+    "m \u00b7 km",
+    "mi",
+    "ac",
+    "ft\u00b2",
+    "mi\u00b2",
+    "NM\u00b2"
   ],
   "it": [
     "1 min/s",
@@ -1229,7 +1251,15 @@
     "GhostMaps",
     "KMZ",
     "{count} splats",
-    "STARLINK \u2715"
+    "STARLINK \u2715",
+    "ft \u00b7 mi",
+    "NM",
+    "m \u00b7 km",
+    "mi",
+    "ac",
+    "ft\u00b2",
+    "mi\u00b2",
+    "NM\u00b2"
   ],
   "ja": [
     "1090 MHz",
@@ -1343,7 +1373,12 @@
     "{area} \u00b7 {span}",
     "GhostMaps",
     "KMZ",
-    "STARLINK \u2715"
+    "STARLINK \u2715",
+    "ft \u00b7 mi",
+    "m \u00b7 km",
+    "ft\u00b2",
+    "mi\u00b2",
+    "NM\u00b2"
   ],
   "pt": [
     "1 min/s",
@@ -1591,7 +1626,15 @@
     "Splats",
     "{acres} acres",
     "{count} splats",
-    "STARLINK \u2715"
+    "STARLINK \u2715",
+    "ft \u00b7 mi",
+    "NM",
+    "m \u00b7 km",
+    "mi",
+    "ac",
+    "ft\u00b2",
+    "mi\u00b2",
+    "NM\u00b2"
   ],
   "ru": [
     "1900\u20131945",
@@ -1890,7 +1933,15 @@
     "12 MP, 4:3",
     "Splats",
     "{count} splats",
-    "STARLINK \u2715"
+    "STARLINK \u2715",
+    "ft \u00b7 mi",
+    "NM",
+    "m \u00b7 km",
+    "mi",
+    "ac",
+    "ft\u00b2",
+    "mi\u00b2",
+    "NM\u00b2"
   ],
   "uk": [
     "1900\u20131945",

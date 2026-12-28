@@ -6935,5 +6935,20 @@
     "few": "{count} уведомления FAA показаны на карте не полностью",
     "many": "{count} уведомлений FAA показаны на карте не полностью",
     "other": "{count} уведомления FAA показаны на карте не полностью"
-  }
+  },
+  "mi": "миль",
+  "NM": "мор. миль",
+  "ac": "акр",
+  "ft²": "фут²",
+  "mi²": "миль²",
+  "NM²": "мор. миль²",
+  "ft · mi": "фут · миля",
+  "m · km": "м · км",
+  "Measure": "Измерить",
+  "Feet, miles and acres": "Футы, мили и акры",
+  "Nautical miles": "Морские мили",
+  "Metres and kilometres": "Метры и километры",
+  "Measure distance: click two or more points, then double-click or press Enter. For an area, pick Area or Box in the shape settings.": "Измерить расстояние: щёлкните две или более точек, затем дважды щёлкните или нажмите Enter. Для площади выберите «Область» или «Прямоугольник» в настройках фигуры.",
+  "Clear measurements": "Очистить измерения",
+  "Remove every drawn line and area": "Удалить все нарисованные линии и области"
 }

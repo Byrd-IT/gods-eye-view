@@ -6533,5 +6533,20 @@
   "{count} FAA notices not fully shown on the map": {
     "one": "{count} FAA-Meldung nicht vollständig auf der Karte",
     "other": "{count} FAA-Meldungen nicht vollständig auf der Karte"
-  }
+  },
+  "mi": "mi",
+  "NM": "sm",
+  "ac": "ac",
+  "ft²": "ft²",
+  "mi²": "mi²",
+  "NM²": "sm²",
+  "ft · mi": "ft · mi",
+  "m · km": "m · km",
+  "Measure": "Messen",
+  "Feet, miles and acres": "Fuß, Meilen und Acres",
+  "Nautical miles": "Seemeilen",
+  "Metres and kilometres": "Meter und Kilometer",
+  "Measure distance: click two or more points, then double-click or press Enter. For an area, pick Area or Box in the shape settings.": "Entfernung messen: zwei oder mehr Punkte anklicken, dann doppelklicken oder Enter drücken. Für eine Fläche in den Formeinstellungen Fläche oder Rechteck wählen.",
+  "Clear measurements": "Messungen löschen",
+  "Remove every drawn line and area": "Alle gezeichneten Linien und Flächen entfernen"
 }
