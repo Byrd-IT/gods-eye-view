@@ -6749,5 +6749,10 @@
   "Metres and kilometres": "מטרים וקילומטרים",
   "Measure distance: click two or more points, then double-click or press Enter. For an area, pick Area or Box in the shape settings.": "מדידת מרחק: לוחצים על שתי נקודות או יותר, ואז לחיצה כפולה או Enter. לשטח, בוחרים אזור או תיבה בהגדרות הצורה.",
   "Clear measurements": "ניקוי מדידות",
-  "Remove every drawn line and area": "הסרת כל הקווים והאזורים המצוירים"
+  "Remove every drawn line and area": "הסרת כל הקווים והאזורים המצוירים",
+  "{n} mi": "{n} מייל",
+  "{n} NM": "{n} מייל ימי",
+  "{n} ft²": "{n} רגל²",
+  "{n} mi²": "{n} מייל²",
+  "{n} NM²": "{n} מייל ימי²"
 }

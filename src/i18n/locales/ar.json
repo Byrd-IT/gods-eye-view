@@ -7352,5 +7352,10 @@
   "Metres and kilometres": "أمتار وكيلومترات",
   "Measure distance: click two or more points, then double-click or press Enter. For an area, pick Area or Box in the shape settings.": "قياس المسافة: انقر نقطتين أو أكثر، ثم انقر مرتين أو اضغط Enter. لقياس مساحة، اختر «مساحة» أو «مربع» في إعدادات الشكل.",
   "Clear measurements": "مسح القياسات",
-  "Remove every drawn line and area": "إزالة كل الخطوط والمساحات المرسومة"
+  "Remove every drawn line and area": "إزالة كل الخطوط والمساحات المرسومة",
+  "{n} mi": "{n} ميل",
+  "{n} NM": "{n} ميل بحري",
+  "{n} ft²": "{n} قدم²",
+  "{n} mi²": "{n} ميل²",
+  "{n} NM²": "{n} ميل بحري²"
 }

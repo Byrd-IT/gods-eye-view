@@ -6548,5 +6548,10 @@
   "Metres and kilometres": "Meter och kilometer",
   "Measure distance: click two or more points, then double-click or press Enter. For an area, pick Area or Box in the shape settings.": "Mät avstånd: klicka på två eller fler punkter och dubbelklicka sedan eller tryck Enter. För en yta, välj Område eller Ruta i forminställningarna.",
   "Clear measurements": "Rensa mätningar",
-  "Remove every drawn line and area": "Ta bort alla ritade linjer och områden"
+  "Remove every drawn line and area": "Ta bort alla ritade linjer och områden",
+  "{n} mi": "{n} mi",
+  "{n} NM": "{n} NM",
+  "{n} ft²": "{n} ft²",
+  "{n} mi²": "{n} mi²",
+  "{n} NM²": "{n} NM²"
 }

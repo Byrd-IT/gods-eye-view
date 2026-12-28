@@ -6347,5 +6347,10 @@
   "Metres and kilometres": "メートルとキロメートル",
   "Measure distance: click two or more points, then double-click or press Enter. For an area, pick Area or Box in the shape settings.": "距離を測る：2 点以上をクリックし、ダブルクリックするか Enter を押します。面積は図形の設定で「エリア」か「ボックス」を選びます。",
   "Clear measurements": "計測を消去",
-  "Remove every drawn line and area": "描いた線とエリアをすべて削除"
+  "Remove every drawn line and area": "描いた線とエリアをすべて削除",
+  "{n} mi": "{n} マイル",
+  "{n} NM": "{n} 海里",
+  "{n} ft²": "{n} ft²",
+  "{n} mi²": "{n} mi²",
+  "{n} NM²": "{n} NM²"
 }

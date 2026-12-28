@@ -6950,5 +6950,10 @@
   "Metres and kilometres": "Метри та кілометри",
   "Measure distance: click two or more points, then double-click or press Enter. For an area, pick Area or Box in the shape settings.": "Виміряти відстань: клацніть дві або більше точок, потім двічі клацніть або натисніть Enter. Для площі виберіть «Область» або «Прямокутник» у налаштуваннях фігури.",
   "Clear measurements": "Очистити вимірювання",
-  "Remove every drawn line and area": "Вилучити всі намальовані лінії та області"
+  "Remove every drawn line and area": "Вилучити всі намальовані лінії та області",
+  "{n} mi": "{n} миль",
+  "{n} NM": "{n} мор. миль",
+  "{n} ft²": "{n} фут²",
+  "{n} mi²": "{n} миль²",
+  "{n} NM²": "{n} мор. миль²"
 }

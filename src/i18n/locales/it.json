@@ -6749,5 +6749,10 @@
   "Metres and kilometres": "Metri e chilometri",
   "Measure distance: click two or more points, then double-click or press Enter. For an area, pick Area or Box in the shape settings.": "Misura una distanza: clicca due o più punti, poi doppio clic o Invio. Per un’area, scegli Area o Riquadro nelle impostazioni della forma.",
   "Clear measurements": "Cancella misure",
-  "Remove every drawn line and area": "Rimuovi tutte le linee e le aree disegnate"
+  "Remove every drawn line and area": "Rimuovi tutte le linee e le aree disegnate",
+  "{n} mi": "{n} mi",
+  "{n} NM": "{n} NM",
+  "{n} ft²": "{n} ft²",
+  "{n} mi²": "{n} mi²",
+  "{n} NM²": "{n} NM²"
 }

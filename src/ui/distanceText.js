@@ -1,6 +1,7 @@
 import { formatNumber, t } from '../i18n/index.js';
 import { distanceParts } from '../data/distanceFormat.js';
 import { formatQuantity } from './unitLabels.js';
+import { trackMeasureUnits } from './measuredText.js';
 
 // iNaturalist privacy cells and Acartia observations rounded to 0.01°.
 export const approximatePosition = (record) =>
@@ -14,6 +15,7 @@ export const approximatePosition = (record) =>
  * @returns {string}
  */
 export function distanceText(km, approximate = false) {
+  trackMeasureUnits();
   const parts = distanceParts(km * 1000);
   if (!parts) return '';
   const n = formatNumber(parts.value);

@@ -6347,5 +6347,10 @@
   "Metres and kilometres": "米和千米",
   "Measure distance: click two or more points, then double-click or press Enter. For an area, pick Area or Box in the shape settings.": "测量距离：点击两个或更多点，然后双击或按 Enter。测量面积请在形状设置中选择“区域”或“方框”。",
   "Clear measurements": "清除测量",
-  "Remove every drawn line and area": "删除所有已绘制的线和区域"
+  "Remove every drawn line and area": "删除所有已绘制的线和区域",
+  "{n} mi": "{n} 英里",
+  "{n} NM": "{n} 海里",
+  "{n} ft²": "{n} 平方英尺",
+  "{n} mi²": "{n} 平方英里",
+  "{n} NM²": "{n} 平方海里"
 }

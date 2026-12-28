@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { computed } from 'vue';
+import * as measured from '../ui/measuredText.js';
 import {
   areaParts,
   distanceParts,
@@ -115,4 +117,15 @@ test('a view that mounted first hears the units the page then applies', (t) => {
   off();
   setMeasureUnits('nautical');
   assert.deepEqual(heard, ['imperial']);
+});
+
+test('a computed size is written again when the units change', (t) => {
+  using(t, 'metric');
+  const length = computed(() => measured.formatDistanceText(MILE));
+  const area = computed(() => measured.formatAreaText(ACRE));
+  assert.equal(length.value, '1.6 km');
+  assert.equal(area.value, '4047 m\u00b2');
+  setMeasureUnits('imperial');
+  assert.equal(length.value, '1.00 mi');
+  assert.equal(area.value, '1.00 ac');
 });

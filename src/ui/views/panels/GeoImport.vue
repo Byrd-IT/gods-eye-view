@@ -2,7 +2,7 @@
 import { storeToRefs } from 'pinia';
 import { computed, ref, watch } from 'vue';
 import { formatNumber, t, tn } from '../../../i18n/index.js';
-import { formatDistanceText } from '../../../data/distanceFormat.js';
+import { formatDistanceText } from '../../measuredText.js';
 import { vFocusSafeChildren } from '../../rail/focusSafeChildren.js';
 import { importAccept } from '../../importAccept.js';
 import { useDisplayStore } from '../../stores/display.js';

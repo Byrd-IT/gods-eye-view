@@ -7,7 +7,7 @@
  * for a file's feature (geoFileImport.js).
  */
 import { pathLengthM, ringAreaM2 } from '../annotations/drawMode.js';
-import { formatAreaText, formatDistanceText } from '../data/distanceFormat.js';
+import { formatAreaText, formatDistanceText } from './measuredText.js';
 import { formatNumber, t } from '../i18n/index.js';
 import { matchesNeedle } from './contextSearch.js';
 

@@ -6950,5 +6950,10 @@
   "Metres and kilometres": "Метры и километры",
   "Measure distance: click two or more points, then double-click or press Enter. For an area, pick Area or Box in the shape settings.": "Измерить расстояние: щёлкните две или более точек, затем дважды щёлкните или нажмите Enter. Для площади выберите «Область» или «Прямоугольник» в настройках фигуры.",
   "Clear measurements": "Очистить измерения",
-  "Remove every drawn line and area": "Удалить все нарисованные линии и области"
+  "Remove every drawn line and area": "Удалить все нарисованные линии и области",
+  "{n} mi": "{n} миль",
+  "{n} NM": "{n} мор. миль",
+  "{n} ft²": "{n} фут²",
+  "{n} mi²": "{n} миль²",
+  "{n} NM²": "{n} мор. миль²"
 }

@@ -108,6 +108,13 @@ const UNIT_WORDS = Object.freeze({
   'm²': msg('{n} m²'),
   ha: msg('{n} ha'),
   'km²': msg('{n} km²'),
+  ft: msg('{n} ft'),
+  mi: msg('{n} mi'),
+  NM: msg('{n} NM'),
+  'ft²': msg('{n} ft²'),
+  ac: msg('{n} ac'),
+  'mi²': msg('{n} mi²'),
+  'NM²': msg('{n} NM²'),
 });
 function sizeFact(field, label, parts) {
   if (!parts) return null;

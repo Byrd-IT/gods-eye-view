@@ -32,6 +32,7 @@ import {
   PLACE_LAYER,
 } from './placeCard.js';
 import { presentDrawMarks } from '../annotations/drawMarks.js';
+import { setMeasureUnits } from '../data/measureUnits.js';
 import { NavigationController } from './navigationController.js';
 import { suggestLayers } from './layerSuggestions.js';
 import { layerFinderFor } from './layerFinderFilter.js';
@@ -257,6 +258,37 @@ test('a drawn area’s card leads with its own figures: no weather or daylight s
     ...document.querySelectorAll('#entity-card .entity-card__tile span'),
   ].map((label) => label.textContent);
   assert.deepEqual(tiles, ['Area', 'Perimeter', 'Points']);
+});
+
+test('a drawn area’s card words its figures in the units in use', async (t) => {
+  // Byrd-IT: imperial units have their own wording on the card.
+  setMeasureUnits('imperial');
+  t.after(() => setMeasureUnits('metric'));
+  useAirports(t, []);
+  const { $, cards } = fixture(t);
+  const [row] = presentDrawMarks([
+    {
+      id: 'a1',
+      type: 'area',
+      manual: true,
+      name: 'Yard',
+      ring: [
+        [30, 50],
+        [30.02, 50],
+        [30.02, 50.01],
+        [30, 50.01],
+      ],
+      areaM2: 268_000,
+      perimeterM: 2_100,
+      color: 'primary',
+    },
+  ]);
+  cards.select(drawnPlaceIdentity(row), { explicit: true });
+  await settle();
+  const text = $('#entity-card').textContent;
+  assert.doesNotMatch(text, /undefined|\{n\}/);
+  assert.match(text, /66\.22\s?ac/);
+  assert.match(text, /1\.30\s?mi/);
 });
 
 test('a drawn shape’s card leaves its controls to its Areas page, and its Fly to frames the whole shape', async (t) => {
