@@ -9,6 +9,7 @@ import {
 import {
   getMeasureUnits,
   normalizeMeasureUnits,
+  onMeasureUnitsChange,
   setMeasureUnits,
 } from './measureUnits.js';
 
@@ -88,4 +89,16 @@ test('nothing to measure stays null in every system', (t) => {
       assert.equal(areaParts(bad), null);
     }
   }
+});
+
+test('a view that mounted first hears the units the page then applies', (t) => {
+  using(t, 'metric');
+  const heard = [];
+  const off = onMeasureUnitsChange((units) => heard.push(units));
+  setMeasureUnits('imperial');
+  setMeasureUnits('imperial');
+  setMeasureUnits('cubits');
+  off();
+  setMeasureUnits('nautical');
+  assert.deepEqual(heard, ['imperial']);
 });

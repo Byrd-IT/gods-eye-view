@@ -7,6 +7,7 @@
 export const MEASURE_UNITS = Object.freeze(['metric', 'imperial', 'nautical']);
 
 let current = 'metric';
+const listeners = new Set();
 
 /** `value` if it names a unit system, else `fallback`. */
 export function normalizeMeasureUnits(value, fallback = 'metric') {
@@ -18,8 +19,18 @@ export function normalizeMeasureUnits(value, fallback = 'metric') {
 
 export const getMeasureUnits = () => current;
 
+/** Call `listener(units)` on each change; returns the unsubscribe. */
+export function onMeasureUnitsChange(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 /** Use `value` from now on; an unknown value changes nothing. */
 export function setMeasureUnits(value) {
-  current = normalizeMeasureUnits(value, current);
+  const next = normalizeMeasureUnits(value, current);
+  if (next !== current) {
+    current = next;
+    for (const listener of listeners) listener(current);
+  }
   return current;
 }
