@@ -898,15 +898,15 @@ body.recording-mode #right-context-rail > [data-panel-id] {
 
 #utilities-panel .utilities-tools .pp-toggle-btn {
   width: 100%;
-  min-height: 0;
   box-sizing: border-box;
   gap: 8px;
-  padding: 8px 10px 6px;
+  padding-inline: 10px;
   color: var(--text-primary);
   text-align: left;
   background: transparent;
   border: 0;
-  border-radius: 8px;
+  /* Draw keeps all four corners while its options show under it. */
+  border-radius: var(--button-radius);
   box-shadow: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -955,7 +955,8 @@ body.recording-mode #right-context-rail > [data-panel-id] {
 
 /* TOOLS reads as Data Layers does: a heading per section. */
 .tools-section + .tools-section,
-.tools-section + .workflow-section {
+.tools-section + .workflow-section,
+.workflow-section + .workflow-section {
   margin-top: 4px;
 }
 #utilities-panel .tools-section .utilities-list .data-toggle-row {
@@ -1625,6 +1626,43 @@ body.mobile-shell #smart-layers-row {
       .feed-unavailable
     )
   )
-  .data-count {
+  .data-count:not(.data-count-cap) {
   display: none;
+}
+
+/* A cap hint ("12K of 18K") stays through a refresh, so it takes its own
+   line under the name and leaves the toggle, AUTO chip, and status badge
+   their room. layerPanel.js marks it data-count-cap. */
+.data-toggle-row:has(.data-count-cap) .data-toggle-top {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.data-toggle-row:has(.data-count-cap) .data-toggle-left {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.data-toggle-right:has(.data-count-cap) {
+  display: contents;
+}
+
+.data-toggle-right:has(.data-count-cap) .data-toggle-btn {
+  flex: none;
+}
+
+.data-toggle-right .data-count-cap {
+  order: 1;
+  flex: 1 0 100%;
+  padding-inline-start: 26px;
+  font-size: 10px;
+  text-align: start;
+}
+
+/* radio.css gives translated count lines a physical left indent; in RTL a cap
+   hint clears that left padding so it aligns under the layer name. */
+html[dir='rtl'] .data-toggle-row--count-line .data-count.data-count-cap {
+  padding-left: 0;
+  padding-inline-start: 26px;
+  text-align: start;
 }

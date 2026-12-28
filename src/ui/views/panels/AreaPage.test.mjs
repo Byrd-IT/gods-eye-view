@@ -17,6 +17,8 @@ import { useDisplayStore } from '../../stores/display.js';
 import { useRunsStore } from '../../stores/runs.js';
 import { presentDrawMarks } from '../../../annotations/drawMarks.js';
 import { drawMark, freehandStroke } from '../../../testSupport/drawnMarks.mjs';
+import { reachPolygons } from '../../../data/reachArea.js';
+import { reachTitle } from '../../reachText.js';
 import AreaPage from './AreaPage.vue';
 
 const settle = async () => {
@@ -583,6 +585,61 @@ test("a layer row opens in place: a switch, bars, then the picked bar's items, f
   assert.equal($('[data-area-inside-detail]'), null, 'closes again');
 });
 
+test("an application's action sits at the head of the listed items and gets them all", async (t) => {
+  mount(t, 'drawn:anno-2');
+  const pinia = getActivePinia();
+  const cards = useEntityCardStore(pinia);
+  const items = Array.from({ length: 7 }, (_, index) => ({
+    key: `flights:f${index}`,
+    title: `F${index}`,
+    detail: '',
+    value: '',
+    trend: null,
+    identity: { layerId: 'flights', id: `f${index}` },
+    record: { id: `f${index}` },
+  }));
+  const ran = [];
+  const given = { fields: [], action: { label: 'Export', icon: 'upload', run: (listed) => ran.push(listed) } };
+  useAreasStore(pinia).setLayerDetail(() => given);
+  cards.countInside = () => ({ on: 1, rows: [{ layerId: 'flights', name: 'Live Flights', count: 7 }] });
+  cards.detailInside = (layerId, geometry, pick) => ({
+    fields: [{ key: 'height', title: 'Height' }],
+    field: 'height',
+    buckets: [{ key: 'low', label: 'Under 3 km', count: 7 }],
+    bucket: pick.bucket ?? null,
+    items: pick.bucket ? items : [],
+  });
+  await settle();
+  $('[data-area-inside-open]').click();
+  await settle();
+  assert.equal($('[data-area-inside-action]'), null, 'nothing listed yet');
+  $('[data-area-inside-bucket="low"]').click();
+  await settle();
+  const button = $('[data-area-inside-action]');
+  assert.match(button.textContent, /Export$/);
+  assert.equal(button.querySelector('.ui-icon').textContent.trim(), 'upload');
+  assert.equal($$('[data-area-inside-item]').length, 5);
+  button.click();
+  assert.equal(ran.length, 1);
+  const [{ items: listed, geometry, ...rest }] = ran;
+  assert.deepEqual(listed.map((item) => item.identity.id), items.map((item) => item.identity.id), 'also those behind Show more');
+  assert.deepEqual(geometry, SQUARE);
+  assert.deepEqual(rest, {
+    layerId: 'flights',
+    layerName: 'Live Flights',
+    area: { id: 'drawn:anno-2', source: 'drawn', title: 'Box' },
+    field: { key: 'height', title: 'Height' },
+    bucket: { key: 'low', label: 'Under 3 km', count: 7 },
+  });
+  // A throw stays with the application: the page goes on.
+  t.mock.method(console, 'warn', () => {});
+  given.action.run = () => {
+    throw new Error('no');
+  };
+  button.click();
+  assert.equal(console.warn.mock.callCount(), 1);
+});
+
 test("an application's own component draws an opened layer row, with the records inside", async (t) => {
   mount(t, 'drawn:anno-2');
   const pinia = getActivePinia();
@@ -1073,4 +1130,31 @@ test('Choose lines for this file picks up to three of the file’s fields', asyn
   );
   await settle();
   assert.equal($('[data-lines-picker]'), null, 'Escape closes it');
+});
+
+test("a flight-time area's page says its time and aircraft, and offers a switch only when it was assumed", async (t) => {
+  const reach = { place: 'Arusha', lat: -3.37, lon: 36.69, minutes: 60, by: 'jetliner', roundTrip: false, assumed: true };
+  const row = (of) =>
+    presentDrawMarks([
+      { id: 'anno-9', type: 'area', manual: true, synthesized: true, color: 'amber', anchor: { lat: of.lat, lon: of.lon }, origin: 'area', name: reachTitle(of), reach: of, polygons: reachPolygons(of), ring: reachPolygons(of)[0][0] },
+    ])[0];
+  const { calls, display } = mount(t, 'drawn:anno-9', { marks: [row(reach)] });
+  await settle();
+  assert.equal($('[data-area-title]').textContent.trim(), 'Arusha');
+  assert.equal($('[data-area-reach-time]').textContent, '1 h');
+  assert.match($('[data-area-reach-aircraft]').textContent, /^Jetliner · 850 km\/h · assumed$/);
+  assert.match($('[data-area-reach-note]').textContent, /^Estimate: no wind/);
+  assert.match(document.body.textContent, /850 km around/);
+  assert.equal($$('[data-area-reach-by]').length, 3);
+  $('[data-area-reach-by="helicopter"]').click();
+  await settle();
+  assert.deepEqual(calls.filter(([name]) => name === 'setDrawMarkReach'), [['setDrawMarkReach', 'anno-9', 'helicopter']]);
+  display.publishDraw({ active: false, marks: [row({ ...reach, by: 'helicopter' })] });
+  await settle();
+  assert.equal($('[data-area-reach-aircraft]').textContent, 'Helicopter · 240 km/h', 'one picked on the switch is no guess');
+  assert.equal($$('[data-area-reach-by]').length, 3, 'and can be switched again');
+  display.publishDraw({ active: false, marks: [row({ ...reach, assumed: false })] });
+  await settle();
+  assert.equal($$('[data-area-reach-by]').length, 0, 'a named aircraft is not questioned');
+  assert.equal($('[data-area-reach-aircraft]').textContent, 'Jetliner · 850 km/h');
 });

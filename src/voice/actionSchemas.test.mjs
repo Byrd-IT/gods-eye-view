@@ -170,13 +170,18 @@ test('the complete Realtime tool payload pins the manifest-generated layer relea
     // model-facing catalogs, adds vesselCategory and flag to ais-live-vessels,
     // and clarifies kind="region" vs kind="radius" and sortBy field names.
     // run_workflow adds one tool, then areaId and buffer_km.
-    // find_imagery adds beforeDate: an earlier day beside the pick (A/B).
+    // find_imagery adds beforeDate: an earlier day beside the pick (A/B);
+    // then kind and show: an imagery kind, a display preset.
     // run_workflow's where names drawn ("my area").
-    // Byrd-IT merge 9ab52d643: the fork's payload differs from upstream's by the
-    // fork's layers, tools and shortened descriptions (upstream pin
-    // c68b920b...); the REPLACED pin 518ab7e2... (previous live release
-    // 216856588) differs only by that where wording.
-    '47921cdb35953725fbf7ecd5e7649992d1b3badbb4a704797468646d9bd80fe1',
+    // run_workflow adds satellite, for a workflow whose Setup takes one,
+    // then params, for any other input a workflow takes.
+    // analyst_query's drawn scope names "my area" and the selected one.
+    // osm_query adds conditions, near, farFrom, sortBy, sortDir and center;
+    // osm-places gains the facts they read as analyst fields.
+    // resolve_area adds reach: a flight time, its aircraft, there and back.
+    // set_layer_visibility adds "all".
+    // osm_query adds liveFilters, for a live layer as one side.
+    '309367b81c083be3e279cb65d9c80551d60c9a836c2c39226ad7385614b39e23',
   );
 });
 
@@ -889,6 +894,39 @@ test('semantic spotlight schemas validate analyst_query.show, legacy spotlight, 
   ).parameters;
   assert.deepEqual(validateArgs(clear, {}), []);
   assert.ok(validateArgs(clear, { layer: 'flights' }).length > 0);
+});
+
+test('run_workflow accepts a satellite name', () => {
+  const schema = GEV_ACTION_SCHEMAS.find(
+    (tool) => tool.name === 'run_workflow',
+  ).parameters;
+  assert.deepEqual(
+    validateArgs(schema, {
+      workflow: 'satellite_pass',
+      satellite: 'Landsat 9',
+    }),
+    [],
+  );
+  assert.ok(
+    validateArgs(schema, { workflow: 'satellite_pass', satellite: 9 }).length >
+      0,
+  );
+});
+
+test('run_workflow accepts params by name, checked against the workflow when it runs', () => {
+  const schema = GEV_ACTION_SCHEMAS.find(
+    (tool) => tool.name === 'run_workflow',
+  ).parameters;
+  assert.deepEqual(
+    validateArgs(schema, {
+      workflow: 'directions',
+      params: { from: 'Reno', to: { lat: 38.94, lon: -119.98 } },
+    }),
+    [],
+  );
+  assert.ok(
+    validateArgs(schema, { workflow: 'directions', params: 'Reno' }).length > 0,
+  );
 });
 
 test('run_workflow accepts areaId and buffer_km', () => {

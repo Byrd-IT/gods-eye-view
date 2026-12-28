@@ -25,7 +25,10 @@ import {
   validateLayerStateAllocations,
   validateLayerStateRegistry,
 } from './layerState.js';
-import { LayerStateCoordinator } from './layerStateCoordinator.js';
+import {
+  CLEARED_LAYERS_STORAGE_KEY,
+  LayerStateCoordinator,
+} from './layerStateCoordinator.js';
 import radioLayer from './radio.js';
 import { stampInitialShareGesture } from '../navigationPolicy.js';
 import { MAX_SINCE_DAYS } from '../layers/streetLevel/policy.js';
@@ -234,8 +237,8 @@ function encode(state) {
 
 test('production registry is exact, canonical, and rejects incomplete contracts', async () => {
   assert.equal(validateLayerStateRegistry(), true);
-  // Byrd-IT fork registers BYRDIT_FORK_LAYER_COUNT local layers on top of upstream's 39.
-  assert.equal(REGISTERED_LAYER_IDS.length, 39 + BYRDIT_FORK_LAYER_COUNT);
+  // Byrd-IT fork registers BYRDIT_FORK_LAYER_COUNT local layers on top of upstream's 40.
+  assert.equal(REGISTERED_LAYER_IDS.length, 40 + BYRDIT_FORK_LAYER_COUNT);
   assert.equal(new Set(REGISTERED_LAYER_IDS).size, REGISTERED_LAYER_IDS.length);
   assert.ok(REGISTERED_LAYER_IDS.includes('transit'));
   assert.ok(REGISTERED_LAYER_IDS.includes('local-usgs-water'));
@@ -276,14 +279,15 @@ test('production registry is exact, canonical, and rejects incomplete contracts'
   for (const [id, token] of Object.entries(LEGACY_LAYER_STATE_TOKENS)) {
     assert.equal(LAYER_STATE_TOKEN_RESERVATIONS[id], token);
   }
-  // News holds 00, Shipwrecks 01 and Rail 02, the first pairs: the next token
-  // is 03.
-  assert.equal(nextLayerStateToken(), '03');
+  // News holds 00, Shipwrecks 01, Rail 02 and US TFRs 03, the first pairs: the
+  // next token is 04.
+  assert.equal(nextLayerStateToken(), '04');
   // The allocation rules below read the ledger before any of them took a pair.
   const beforeNews = { ...LAYER_STATE_TOKEN_RESERVATIONS };
   delete beforeNews.news;
   delete beforeNews.shipwrecks;
   delete beforeNews.rail;
+  delete beforeNews['us-tfr'];
   assert.equal(nextLayerStateToken(beforeNews), '00');
   assert.equal(
     nextLayerStateToken({
@@ -1394,7 +1398,15 @@ test('later explicit visibility during delayed restore wins for that layer only'
     results.find((result) => result.layerId === 'radio').cancellationReason,
     'superseded',
   );
-  assert.equal(storage.writes.length, 1);
+  assert.equal(
+    storage.writes.filter(([key]) => key === LAYER_STATE_STORAGE_KEY).length,
+    1,
+  );
+  assert.equal(
+    storage.writes.filter(([key]) => key === CLEARED_LAYERS_STORAGE_KEY).length,
+    1,
+  );
+  assert.equal(storage.writes.length, 2);
   coordinator.destroy();
 });
 

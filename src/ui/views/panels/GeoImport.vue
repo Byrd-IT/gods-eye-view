@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue';
 import { formatNumber, t, tn } from '../../../i18n/index.js';
 import { formatDistanceText } from '../../../data/distanceFormat.js';
 import { vFocusSafeChildren } from '../../rail/focusSafeChildren.js';
+import { importAccept } from '../../importAccept.js';
 import { useDisplayStore } from '../../stores/display.js';
 import UiButton from '../../kit/UiButton.vue';
 import UiIcon from '../../kit/UiIcon.vue';
@@ -32,6 +33,7 @@ const ROW_ACTIONS = {
   copy: 'copySavedTrip',
   share: 'shareSavedTrip',
 };
+const takesPictures = computed(() => geoImport.value?.takesPictures === true);
 
 // The picker opens once the file import has presented itself, so a pick
 // always has somewhere to go.
@@ -134,20 +136,20 @@ function leave() {
 
 <template>
   <div class="pp-toggle-group" id="geo-import-group">
-    <UiButton class="pp-toggle-btn" id="geo-import-button" @click="openPicker" :title="t('Show your own GeoJSON, KML, KMZ, GPX or Shapefile files on the globe (or drop them onto it). File bytes stay on this device; overlays can appear in map screenshots shared with voice.')">
+    <UiButton size="regular" class="pp-toggle-btn" id="geo-import-button" @click="openPicker" :title="t('Show your own GeoJSON, KML, KMZ, GPX or Shapefile files on the globe (or drop them onto it). File bytes stay on this device; overlays can appear in map screenshots shared with voice.')">
       <UiIcon class="pp-icon" name="upload_file" :size="null" />
       <span class="pp-label">{{ t('Import') }}</span>
     </UiButton>
-    <input ref="picker" type="file" id="geo-import-input" accept=".geojson,.json,.kml,.kmz,.gpx,.zip,.shp,.shx,.dbf,.prj,.cpg" multiple hidden @change="pick" :aria-label="t('Choose GeoJSON, KML, KMZ, GPX or Shapefile files')">
+    <input ref="picker" type="file" id="geo-import-input" :accept="importAccept(takesPictures)" multiple hidden @change="pick" :aria-label="takesPictures ? t('Choose map files or pictures') : t('Choose GeoJSON, KML, KMZ, GPX or Shapefile files')">
     <ul class="geo-import-list" :class="{ visible: listed }" id="geo-import-list" v-focus-safe-children="leave" :aria-label="t('Imported files')"><li v-for="row in rows" :key="row.id" class="geo-import-row" :class="{ 'geo-import-group': row.heading }" :data-import-id="row.id"><span v-if="row.heading" class="geo-import-heading">{{ row.heading }}</span><template v-else><span :class="['geo-import-swatch', { 'own-styles': row.ownStyles }]" :style="row.ownStyles ? null : { background: row.color }"></span><span class="geo-import-name" :title="row.title">{{ row.name }}</span><span v-if="row.saved" class="geo-import-saved">{{ row.savedLabel }}</span><UiButton v-for="item in row.actions" :key="item.action" class="geo-import-action" :data-action="item.action" :label="item.label" :pressed="item.pressed" @click="display.act(ROW_ACTIONS[item.action], row.id)"><UiIcon :name="item.icon" :size="null" /></UiButton></template></li></ul>
     <!-- The live line says what the card says, for a screen reader only. -->
     <span class="draw-hint geo-import-hint" id="geo-import-hint" aria-live="polite"><span v-if="over" class="geo-import-hint__spoken">{{ overText }}</span><template v-else>{{ geoImport?.hint ?? '' }}</template></span>
     <section v-if="over" ref="card" class="geo-import-over" data-geo-import-over role="group" aria-labelledby="geo-import-over-title" aria-describedby="geo-import-hint">
       <h4 id="geo-import-over-title" class="geo-import-over__title" data-geo-import-over-title>{{ t('OVER THE LIMIT') }}</h4>
       <p class="geo-import-over__text" data-geo-import-over-text aria-hidden="true">{{ overText }}</p>
-      <UiButton v-if="over.simplify" variant="primary" class="geo-import-over__choice" data-geo-import-fit="simplify" @click="fit('simplify')">{{ simplifyText }}</UiButton>
-      <UiButton v-if="over.first" variant="action" class="geo-import-over__choice" data-geo-import-fit="first" @click="fit('first')">{{ firstText }}</UiButton>
-      <UiButton variant="action" class="geo-import-over__choice" data-geo-import-fit="cancel" @click="fit('cancel')">{{ t('Cancel') }}</UiButton>
+      <UiButton v-if="over.simplify" variant="primary" size="regular" class="geo-import-over__choice" data-geo-import-fit="simplify" @click="fit('simplify')">{{ simplifyText }}</UiButton>
+      <UiButton v-if="over.first" variant="action" size="regular" class="geo-import-over__choice" data-geo-import-fit="first" @click="fit('first')">{{ firstText }}</UiButton>
+      <UiButton variant="action" size="regular" class="geo-import-over__choice" data-geo-import-fit="cancel" @click="fit('cancel')">{{ t('Cancel') }}</UiButton>
     </section>
   </div>
 </template>

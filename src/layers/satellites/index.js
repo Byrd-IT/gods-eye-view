@@ -16,6 +16,7 @@ import { tiangongStationDescription } from './tiangongStation.js';
 import { createLifecycle } from './lifecycle.js';
 import { createIngestion } from './ingestion.js';
 import { createRecords } from './records.js';
+import { createPositionsClient } from './positionsClient.js';
 import { createState } from './state.js';
 import { createHistory } from './history.js';
 
@@ -45,6 +46,8 @@ export function createSatellitesLayer({
   parts.catalog = createCatalog(context);
   parts.labels = createLabels(context);
   parts.orbits = createOrbits(context);
+  // Nearby's positions, propagated off the main thread (positionsWorker.js).
+  parts.positions = createPositionsClient(context);
   parts.records = createRecords(context);
   parts.rendering = createRendering(context);
   // The stations drawn as models up close; the other parts ask
@@ -84,6 +87,7 @@ export function createSatellitesLayer({
       resolveSatelliteForPass: parts.orbits.resolveSatelliteForPass,
       getAnalystRecords: parts.records.getAnalystRecords,
       scoreSatelliteNameMatch: parts.orbits.scoreSatelliteNameMatch,
+      getNearbyRecords: parts.records.getNearbyRecords,
       getViewRecords: parts.records.getViewRecords,
       describeSatellite: parts.records.describeSatellite,
       groundTrack: parts.records.describeGroundTrack,

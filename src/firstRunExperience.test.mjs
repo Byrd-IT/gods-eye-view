@@ -1051,18 +1051,23 @@ test('the voice TOOL SCHEMA matches the pinned contract — the mission mapping 
   // legacy analyst_query.spotlight, adds vesselCategory and flag to ships,
   // and clarifies kind="region" vs kind="radius" and sortBy field names.
   // run_workflow adds one tool, then areaId and buffer_km.
-  // find_imagery adds beforeDate (before and after side by side).
+  // find_imagery adds beforeDate (before and after side by side), then kind
+  // and show (an imagery kind, a display preset).
   // run_workflow's where names drawn ("my area").
+  // resolve_area adds reach, the area within a flight time.
+  // run_workflow adds satellite, for a workflow whose Setup takes one, then
+  // params, for any other input a workflow takes.
+  // analyst_query's drawn scope names "my area" and the selected one.
+  // osm_query adds conditions, near, farFrom, sortBy, sortDir and center.
+  // annotate_map targets take "referent:n", and osm_query says how to mark
+  // the answer to "which one". Its color is left out for the highlight green.
+  // set_layer_visibility adds "all", every layer off in one call.
   assert.equal(
     crypto
       .createHash('sha256')
       .update(JSON.stringify(GEV_REALTIME_TOOLS))
       .digest('hex'),
-    // Byrd-IT merge 9ab52d643: REPLACED pin 50bce20a... (previous live release
-    // 216856588); upstream's own pin is bdcc29f1.... The only difference from
-    // the replaced pin is upstream's run_workflow `where` wording (drawn:
-    // my area), proved by diffing both payload JSONs; fork tools stay in.
-    'f2bedd903c590f9d49ce16d332bbddd87f59ae5d9d50d29828a8debf207080ec',
+    '0fda97264c97c103a9147a2bc8614dd1020889028e50d1a6db1320b7c02e9673',
     'the production voice tool contract changed',
   );
   // The digest above must still cover the fork's own tools.
@@ -1170,6 +1175,12 @@ test('the voice TOOL SCHEMA matches the pinned contract — the mission mapping 
     'noir',
   ]);
   visualStyle.enum = [...visualStyle.enum, 'snow'];
+  // A mark's color is left out for the highlight green; restore the list of
+  // colors to keep the pin.
+  legacyTools.find(
+    (tool) => tool.name === 'annotate_map',
+  ).parameters.properties.annotations.items.properties.color.description =
+    'Accent color. primary = neutral, amber = point of interest, cyan = infrastructure, green = confirmed/safe, red = alert.';
   // Tilt to an angle adds pitchDeg and rewords direction; restore
   // the legacy camera fields to keep the pin.
   const cameraTool = legacyTools.find((tool) => tool.name === 'move_camera');
@@ -1224,6 +1235,15 @@ test('the voice TOOL SCHEMA matches the pinned contract — the mission mapping 
   for (const name of ['control_cockpit', 'analyst_query'])
     delete legacyTools.find((tool) => tool.name === name).parameters.properties
       .enableLayers;
+  // "all" is a later value of the layer argument.
+  const layerId = legacyTools.find(
+    (tool) => tool.name === 'set_layer_visibility',
+  ).parameters.properties.layerId;
+  layerId.enum = layerId.enum.filter((id) => id !== 'all');
+  layerId.description = layerId.description.replace(
+    '"all" with enabled false, only when asked to turn every layer off. ',
+    '',
+  );
   const block = JSON.stringify(legacyTools);
   // Re-derived for the voice layer manifest (generated layer enums, alias and
   // field hints), point-and-ask's pointer/referent arguments and the prompt
@@ -1260,41 +1280,13 @@ test('the voice TOOL SCHEMA matches the pinned contract — the mission mapping 
   // analyst_query gains show (list|highlight|only|hide), AIS vesselCategory/flag,
   // and clearer kind="region" vs kind="radius" and sortBy hints;
   // spotlight_entities and legacy analyst_query.spotlight are hidden from model catalogs.
-  // Byrd-IT fork: re-pinned at the 6e4da23c upstream merge (31372 -> 40659,
-  // +9287). Upstream's pin (31372 / 7f593e78...035508) reproduces from
-  // origin/main; the drift is fork-only: set_map_stack byrdit-open and
-  // basemap-auto, the four USGS water layers in the layer enums and alias
-  // hint, and the control_sky, control_history, control_imagery and
-  // control_droneplan tools (aglM / orbitHeightsM maximum 457.2, the 1500 ft
-  // planning maximum, dronePlan/heightLimits.js). Re-pinned again at the
-  // Speed & photo timing change (40659 -> 40789, +130): control_droneplan
-  // gains the timedIntervalS option (Timed-shot interval, seconds, no floor).
-  // Re-pinned again for Mapping Grid (Timed) (40789 -> 40810, +21): the
-  // control_droneplan mode enum gains mapping-grid-timed.
-  // Imagery, Sky and History wiring plus prompt compaction changes this payload.
-  // The drone Front overlap maximum follows the panel slider's 98%, not a
-  // guessed 95% (same length, new digest).
-  // Re-pinned for the Drone Flight Plan voice surface (47434, +6834): twelve
-  // more control_droneplan actions for the panel's own controls and the 3D
-  // check/surface/orbit/waypoint options they set.
-  // Re-pinned for the control_droneplan prompt compaction (47434 -> 46780,
-  // -654): descriptions only; every property, action and enum is unchanged.
-  // Re-pinned for the drone plan bound repair (46780 -> 46767, -13): the ring
-  // description gained 14 chars (three-or-more corners, two-or-more aim
-  // points), ring maxItems 64 was dropped (-14) and index lost maximum 59
-  // (-13). Same tools, same ordering.
-  // Re-pinned for the photoSpacingM schema repair (46767 -> 46758, -9): the
-  // unsupported `exclusiveMinimum: 0` becomes `minimum: 0`, which the tool
-  // schema subset and the voice bench both check. Same tools, same ordering.
-  // Re-pinned at the 2026-11-28 upstream merge (7a09f7a36): drift is
-  // upstream's air-quality/prompt changes plus the fork's own tools.
-  assert.equal(block.length, 48129, 'serialized tool schema length drifted');
+  // analyst_query's drawn scope names "my area" and the selected one.
+  // osm_query adds conditions, near, farFrom, sortBy, sortDir and center.
+  assert.equal(block.length, 32004, 'serialized tool schema length drifted');
   assert.equal(
     crypto.createHash('sha256').update(block).digest('hex'),
-    // Re-pinned at the 2026-11-28 upstream merge (7a09f7a36): drift is
-    // upstream's air-quality/prompt changes plus the fork's own tools.
-    '5ea39dc4e565bfcfa4dda8487855b049ed2ea291dfff8ba15bd29248ad5e9679',
-    'serialized legacy-filtered tool schema drifted',
+    '88d7847be14d316403117028842f217b1eaac2398c0b03af048b4682782e41af',
+    'the first-run missions must ride EXISTING tools: no schema edit, no cache bust',
   );
   const instructions = fs.readFileSync(
     new URL('../server/providers/openai/instructions.js', import.meta.url),

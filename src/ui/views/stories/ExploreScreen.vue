@@ -9,6 +9,7 @@ import {
 } from 'vue';
 import { storeToRefs } from 'pinia';
 import { t, tn } from '../../../i18n/index.js';
+import { modalOutsideStories } from '../../../stories/keyboard.js';
 import { useStoriesStore } from '../../stores/stories.js';
 import {
   FILTERS,
@@ -23,6 +24,7 @@ import {
 import StoriesHeader from './StoriesHeader.vue';
 import UiButton from '../../kit/UiButton.vue';
 import UiCheckbox from '../../kit/UiCheckbox.vue';
+import UiChip from '../../kit/UiChip.vue';
 import UiSelect from '../../kit/UiSelect.js';
 
 /**
@@ -160,6 +162,7 @@ function onSlash(e) {
     e.key === '/' &&
     !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName ?? '')
   ) {
+    if (modalOutsideStories(document.getElementById('gev-stories'))) return;
     e.preventDefault();
     searchEl.value?.focus();
   }
@@ -535,7 +538,7 @@ defineExpose({
                 :aria-label="t('Topics')"
               >
                 <UiButton
-                  class="chip"
+                  variant="chip"
                   :pressed="!chips.length"
                   @click="toggleChip('')"
                   >{{ t('All') }}</UiButton
@@ -543,7 +546,7 @@ defineExpose({
                 <UiButton
                   v-for="c in topics"
                   :key="c"
-                  class="chip"
+                  variant="chip"
                   :pressed="chips.includes(c)"
                   @click="toggleChip(c)"
                   >{{ t(c) }}</UiButton
@@ -618,9 +621,9 @@ defineExpose({
                   alt=""
                   loading="lazy"
                 />
-                <span class="chip">{{
-                  s.draft ? t('DRAFT') : t('STORY')
-                }}</span>
+                <UiChip class="story-kind">{{
+                  s.draft ? t('Draft') : t('Story', { context: 'kind' })
+                }}</UiChip>
                 <span class="dur">{{ fmtDur(s.durationMs) }}</span>
                 <UiButton
                   class="thumb-play"

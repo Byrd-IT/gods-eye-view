@@ -31,7 +31,7 @@ const { reticles } = storeToRefs(usePointerReticleStore());
   <!-- Byrd-IT fork: the restored LOCATION bar, above the dock and its Omnibar. -->
   <LocationBarView />
   <DockShrinkButtons />
-  <VoiceControl v-if="voice" :key="voice.id" :view="voice" v-root-class="{ 'dock-has-voice': true, 'assistant-voice-mode': voice.root.assistantMode === 'voice' }" />
+  <VoiceControl v-if="voice" :key="voice.id" :view="voice" v-root-class="{ 'dock-has-voice': true, 'assistant-voice-mode': voice.root.assistantMode === 'voice', 'chat-panel-open': voice.chat.open && !voice.chat.minimized }" />
   <PhoneTabBar />
   <Teleport to="body">
     <div v-for="reticle in reticles" :key="reticle.owner.key" class="gev-pointer-reticle" aria-hidden="true" :hidden="!reticle.visible" :data-target="reticle.target" :style="{ left: `${reticle.left}px`, top: `${reticle.top}px` }"></div>

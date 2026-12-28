@@ -11,6 +11,7 @@ import { createApplicationSatellites } from './layers/satellites.js';
 import { createApplicationMilitary } from './layers/militaryFlights.js';
 import { createApplicationBikeshare } from './layers/bikeshare.js';
 import { createApplicationTraffic } from './layers/traffic.js';
+import { createApplicationCctv } from './layers/cctv.js';
 import { createStandaloneLayerSources } from '../standalone/layerSources.js';
 import { catalogControlServices } from './catalog.js';
 import { LayerLifecycle } from '../data/lifecycle.js';
@@ -57,8 +58,8 @@ test('catalogs construct distinct layers and classification from their supplied 
     signal: b.signal,
     surface: fixtureSurface(b.signal),
   });
-  // Byrd-IT fork registers BYRDIT_FORK_LAYER_COUNT local layers on top of upstream's 41.
-  assert.equal(first.layers.length, 41 + BYRDIT_FORK_LAYER_COUNT);
+  // Byrd-IT fork: upstream's 42 + BYRDIT_FORK_LAYER_COUNT local layers.
+  assert.equal(first.layers.length, 42 + BYRDIT_FORK_LAYER_COUNT);
   assert.ok(first.get('local-adsb'), 'Local ADS-B is registered');
   assert.deepEqual(
     first.metadata.find(({ id }) => id === 'osm-places'),
@@ -89,6 +90,7 @@ test('catalogs construct distinct layers and classification from their supplied 
   assert.ok(first.get('gnss-integrity'));
   assert.ok(first.get('s2-ghostmaps'));
   assert.ok(first.get('drone-airspace'));
+  assert.ok(first.get('us-tfr'));
   assert.ok(first.get('news'));
   assert.ok(first.get('transit'));
   assert.equal(first.get('local-usgs-water')?.name, 'USGS Rivers & Streams');
@@ -192,8 +194,8 @@ test('Mapillary can be omitted or replaced without changing catalog membership',
     surface: fixtureSurface(lifetime.signal),
   };
   const catalog = createApplicationCatalog(options);
-  // Byrd-IT fork: upstream's 41 + BYRDIT_FORK_LAYER_COUNT local layers.
-  assert.equal(catalog.layers.length, 41 + BYRDIT_FORK_LAYER_COUNT);
+  // Byrd-IT fork: upstream's 42 + BYRDIT_FORK_LAYER_COUNT local layers.
+  assert.equal(catalog.layers.length, 42 + BYRDIT_FORK_LAYER_COUNT);
   assert.deepEqual(catalog.get('street-level').providerIds, []);
   assert.equal(
     catalogControlServices(catalog).streetLevelLayer,
@@ -516,6 +518,31 @@ test('a host builds the Traffic layer itself with the arguments the catalog woul
   assert.ok(seen.surface);
   assert.ok(Object.hasOwn(seen, 'placementProvider'));
   assert.equal(catalog.get('traffic')?.id, 'traffic');
+});
+
+test('a host builds the CCTV layer itself with the arguments the catalog would use', (t) => {
+  const signal = new AbortController();
+  t.after(() => signal.abort());
+  let seen = null;
+  const presentation = { markerMode: 'glow' };
+  const sources = fixtureSources([], []);
+  const catalog = createApplicationCatalog({
+    sources,
+    signal: signal.signal,
+    surface: fixtureSurface(signal.signal),
+    layerPresentation: { cctv: presentation },
+    layerFactories: {
+      cctv: (args) => {
+        seen = args;
+        return createApplicationCctv(args);
+      },
+    },
+  });
+  assert.equal(seen.source, sources.cctv);
+  assert.ok(seen.surface);
+  assert.equal(seen.presentation, presentation);
+  assert.ok(Object.hasOwn(seen, 'placementProvider'));
+  assert.equal(catalog.get('cctv')?.id, 'cctv');
 });
 
 test('a layer declares its provider as its source, never a feed state its row adds', async (t) => {

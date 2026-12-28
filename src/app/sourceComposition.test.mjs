@@ -40,8 +40,8 @@ test('every acquisition source can be omitted without losing catalog membership'
 
 test('all acquisition sources may be absent, and enable fails before initializing or fetching', async (t) => {
   const actual = catalog({}, t);
-  // Byrd-IT fork: upstream's 41 + BYRDIT_FORK_LAYER_COUNT local layers.
-  assert.equal(actual.layers.length, 41 + BYRDIT_FORK_LAYER_COUNT);
+  // Byrd-IT fork: upstream's 42 + BYRDIT_FORK_LAYER_COUNT local layers.
+  assert.equal(actual.layers.length, 42 + BYRDIT_FORK_LAYER_COUNT);
   const manager = new LayerLifecycle(
     {},
     { getSourceAvailability: actual.getSourceAvailability },
