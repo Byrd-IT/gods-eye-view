@@ -5890,7 +5890,6 @@
   "No longer in feed": "N'est plus dans le flux",
   "result row|Could not open": "Impossible d'ouvrir",
   "Fires {target}": "Feux actifs · {target}",
-  "STARLINK ✕": "STARLINK ✕",
   "Starlink {detail} — click to retry": "Starlink {detail} — cliquez pour réessayer",
   "Any category checks every tracked satellite · this run can take a minute or more.": "Sans restriction de catégorie, chaque satellite suivi est vérifié · cette exécution peut prendre une minute ou plus.",
   "Every pass of a satellite over the place in the time window: rise, peak and set.": "Chaque passage d'un satellite au-dessus du lieu dans la fenêtre de temps : lever, culmination et coucher.",

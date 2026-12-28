@@ -6031,7 +6031,6 @@
   "No longer in feed": "Больше нет в потоке",
   "result row|Could not open": "Не удалось открыть",
   "Fires {target}": "Пожары · {target}",
-  "STARLINK ✕": "STARLINK ✕",
   "Starlink {detail} — click to retry": "Starlink {detail} — нажмите, чтобы повторить",
   "Any category checks every tracked satellite · this run can take a minute or more.": "Все категории — это проверка всех отслеживаемых спутников · запуск может занять минуту или больше.",
   "Every pass of a satellite over the place in the time window: rise, peak and set.": "Каждый пролёт спутника над местом в окне времени: восход, кульминация и заход.",

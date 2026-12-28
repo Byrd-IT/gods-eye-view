@@ -6313,7 +6313,6 @@
   "No longer in feed": "لم يعد ضمن البيانات",
   "result row|Could not open": "تعذّر الفتح",
   "Fires {target}": "حرائق · {target}",
-  "STARLINK ✕": "STARLINK ✕",
   "Starlink {detail} — click to retry": "ستارلينك {detail} — انقر لإعادة المحاولة",
   "Any category checks every tracked satellite · this run can take a minute or more.": "عند البحث في جميع الفئات، يُفحص كل قمر صناعي متتبَّع · قد يستغرق هذا التشغيل دقيقة أو أكثر.",
   "Every pass of a satellite over the place in the time window: rise, peak and set.": "كل مرور لقمر صناعي فوق المكان خلال النافذة الزمنية: الطلوع والذروة والمغيب.",

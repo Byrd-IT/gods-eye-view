@@ -5608,7 +5608,6 @@
   "No longer in feed": "フィードから消えました",
   "result row|Could not open": "開けませんでした",
   "Fires {target}": "火災 · {target}",
-  "STARLINK ✕": "STARLINK ✕",
   "Starlink {detail} — click to retry": "Starlink {detail} — クリックで再試行",
   "Any category checks every tracked satellite · this run can take a minute or more.": "カテゴリが「指定なし」の場合は追跡中の全衛星を調べます · この実行には1分以上かかることがあります。",
   "Every pass of a satellite over the place in the time window: rise, peak and set.": "期間内にその場所の上空を通る衛星のすべての通過：出現、最高点、消失。",
