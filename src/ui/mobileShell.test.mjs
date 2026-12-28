@@ -1276,8 +1276,10 @@ ${read('mobile-shell.css')}`;
   // Shrunk to fit the sheet, an open Tools list ran on under Authoring's header.
   assert.equal(shrink(tools) === '0', true, `Tools shrinks: ${shrink(tools)}`);
   assert.equal(shrink(authoring) === '0', true);
-  // Data Layers scrolls inside itself: it gives way, but keeps a few rows.
-  assert.equal(shrink(data) === '0', false);
+  // Byrd-IT fork: here Data Layers keeps its content height too and the sheet
+  // scrolls as one column (mobileShellLayers.test.mjs), so no row is squashed
+  // out of reach.
+  assert.equal(shrink(data) === '0', true);
   assert.equal(page.getComputedStyle(data).minHeight === '240px', true);
   page.close();
 });

@@ -931,23 +931,21 @@ export class LayerPanel {
             });
           else this._rowAges.delete(row.id);
         } else if (layer) {
-          {
-            const world = Number.isFinite(layer.stats?.atMs);
-            const { result, showsAge, dueAt } = collectShownAges(
-              () => this._presentRow(row, layer),
-              { worldClock: world },
-            );
-            this._rowViews.set(row.id, result);
-            // A layer that is off shows no live age to keep current.
-            if (showsAge && layer.enabled)
-              this._rowAges.set(row.id, {
-                key: result?.key ?? row.id,
-                world,
-                dueAt,
-                stats: layer.stats,
-              });
-            else this._rowAges.delete(row.id);
-          }
+          const world = Number.isFinite(layer.stats?.atMs);
+          const { result, showsAge, dueAt } = collectShownAges(
+            () => this._presentRow(row, layer),
+            { worldClock: world },
+          );
+          this._rowViews.set(row.id, result);
+          // A layer that is off shows no live age to keep current.
+          if (showsAge && layer.enabled)
+            this._rowAges.set(row.id, {
+              key: result?.key ?? row.id,
+              world,
+              dueAt,
+              stats: layer.stats,
+            });
+          else this._rowAges.delete(row.id);
         }
         item = this._rowViews.get(row.id);
       }
