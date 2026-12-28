@@ -1,7 +1,7 @@
 // The BOAT HISTORY card is a right-rail launcher like DRONE FLIGHT PLAN
 // (src/ui/dronePlanRail.test.mjs): ContextView hosts the markup, the panel
 // catalog names its glyph, the chrome knows it, the layout controller lays it
-// out, and the card is wired in src/app/tools.js. This file checks that
+// out, and the card is wired in src/app/toolsCore.js. This file checks that
 // wiring, not the card (see src/byrdit/boatHistory/*.test.mjs).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -81,7 +81,7 @@ test('the Find boats dialog sits above the rails and fits a phone', () => {
 });
 
 test('the card is started and torn down with the application', () => {
-  const tools = read('src/app/tools.js');
+  const tools = read('src/app/toolsCore.js');
   assert.match(
     tools,
     /import \{ initBoatHistory \} from '\.\.\/byrdit\/boatHistory\/panel\.js';/,
@@ -107,7 +107,7 @@ test('the card is started and torn down with the application', () => {
   assert.match(tools, /const flyToBoatSpot = \(\{ lat, lon \}\) =>/);
   assert.match(tools, /flyTo: flyToBoatSpot,/);
   assert.match(tools, /boatHistory\.voice = createBoatsVoice\(\{/);
-  assert.match(tools, /flyToLibraryExtent\(viewer, \{/);
+  assert.match(tools, /flyToBoatExtent\(viewer, \{/);
   // The view box comes through the renderer seam's camera port, never the
   // Cesium viewer (src/render/viewerAccess.test.mjs).
   assert.match(tools, /findCamera\(viewer\)\?\.viewRectangle\?\.\(\)/);
@@ -115,7 +115,7 @@ test('the card is started and torn down with the application', () => {
 });
 
 test('the card is mounted after the drone plan, not before it', () => {
-  const tools = read('src/app/tools.js');
+  const tools = read('src/app/toolsCore.js');
   assert.ok(
     tools.indexOf('const dronePlan = initDronePlan({') <
       tools.indexOf('const boatHistory = initBoatHistory({'),

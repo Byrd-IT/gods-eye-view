@@ -181,7 +181,10 @@ test('the complete Realtime tool payload pins the manifest-generated layer relea
     // resolve_area adds reach: a flight time, its aircraft, there and back.
     // set_layer_visibility adds "all".
     // osm_query adds liveFilters, for a live layer as one side.
-    '309367b81c083be3e279cb65d9c80551d60c9a836c2c39226ad7385614b39e23',
+    // Byrd-IT merge 7cf0b88f7 (2026-12-28): REPLACED pin 47921cdb... (live
+    // release 47d6c73e4). Every tool equals upstream's new one or the live one;
+    // set_layer_visibility and analyst_query carry only upstream's change.
+    '13f937539e5180a3dc8c116d713173599a09ffb16a82c1125ae112ea57f1657c',
   );
 });
 
@@ -587,7 +590,8 @@ test('the complete current Realtime tool inventory is pinned', () => {
     // run_workflow tool, appended last.
     // Re-pinned at the 2026-12-21 upstream merge (9ab52d643): run_workflow's
     // `where` wording now names drawn ("my area"); nothing else moved.
-    '6de32566684a5ad697ed145e3b6700bd7c60930ab933d3e9cfa318333448caf2',
+    // Byrd-IT merge 7cf0b88f7: upstream's two schema changes over the fork's.
+    '24486941f3feb346f48b7a365980dd05b71feab22ff81bd853605657295b56cd',
   );
 });
 

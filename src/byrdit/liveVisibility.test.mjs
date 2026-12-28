@@ -242,7 +242,7 @@ test('UI state does not build frame URLs for every catalog camera', () => {
 
 test('wiring: layer polling and panel preview consult the visibility gates', () => {
   const tools = fs.readFileSync(
-    new URL('../app/tools.js', import.meta.url),
+    new URL('../app/toolsCore.js', import.meta.url),
     'utf8',
   );
   assert.match(tools, /dataManager\.pollingSuspended = hidden;/);

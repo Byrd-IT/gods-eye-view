@@ -14,6 +14,9 @@ import path from 'node:path';
 
 // The publisher logs to syslog by default; keep the suite's deliberate failures out of the production journal tag.
 process.env.GEV_PUBLISH_NO_SYSLOG = '1';
+// The real address is private (docs/PRIVATE-SETTINGS.md): an example one, so
+// the run does not depend on this machine's own settings file.
+process.env.GEV_ODM_ORIGIN = 'http://10.250.0.101:8480/hires';
 
 /**
  * scripts/publish_odm_3d.py: the --splat path (a 3D Tiles directory exported

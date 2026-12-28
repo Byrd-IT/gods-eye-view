@@ -112,6 +112,10 @@ function oneOffs(css) {
 // buttons that are not the small squared label this file is about. A chip
 // that joins the family leaves this list, which the last test keeps honest.
 const NOT_IN_THE_FAMILY = [
+  // Byrd-IT fork: chips that keep their own look (Sky and Fishing).
+  '.gev-sky-pass-chip',
+  '.gev-sky-time-chip',
+  '.gev-fishing-chip',
   '#key-setup-chip', // the dock's keys button
   '#traffic-sync-chip', // loading readouts on the map
   '#cctv-sync-chip',
@@ -123,7 +127,9 @@ const NOT_IN_THE_FAMILY = [
 ];
 // The one height a chip takes beyond the three sizes: a 36px target on a touch
 // screen, for the filter strip of Radio and Cameras.
-const TOUCH_TARGET = /\.city-filter__chip\)? \{ min-block-size: 36px \}$/;
+// Byrd-IT fork: phones also get 44px targets on the overlay and Solunar chips.
+const TOUCH_TARGET =
+  /(\.city-filter__chip\)? \{ min-block-size: 36px|(gev-ov-moves|gev-sl-controls) \.data-toggle-chip \{ min-height: 44px) \}$/;
 
 const styleSources = () => [
   ...sourceFiles(['.css'])

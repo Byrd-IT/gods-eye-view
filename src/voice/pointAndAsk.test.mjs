@@ -355,7 +355,9 @@ test('deixis prompt lint: one short rule, and every sentinel it names exists in 
   // Raised to 63,873 for set_layer_visibility's "all" (73 chars).
   // Raised to 64,187 for osm_query's live sides (314 chars).
   const size = instructions.length + JSON.stringify(GEV_REALTIME_TOOLS).length;
-  assert.ok(size <= 88_100, `prompt size ${size}`);
+  // Byrd-IT fork: 88,100 plus upstream's growth (61,500 -> 64,187), and its
+  // 2026-12-28 merge's 81 characters over that.
+  assert.ok(size <= 90_868, `prompt size ${size}`);
 });
 
 test('after-tool speech allows returned items to answer requested lists and rankings', () => {

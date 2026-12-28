@@ -765,6 +765,7 @@ test('the Realtime prompt stays within its size budget', () => {
   const size = (overpass) =>
     realtimeInstructions(undefined, { overpass }).length +
     JSON.stringify(realtimeTools({ overpass })).length;
-  assert.ok(size(false) <= 87_500, `default prompt ${size(false)} chars`);
-  assert.ok(size(true) <= 88_300, `with Overpass ${size(true)} chars`);
+  // Byrd-IT fork: 87,500 / 88,300 plus upstream's growth (61,500 -> 64,347).
+  assert.ok(size(false) <= 90_347, `default prompt ${size(false)} chars`);
+  assert.ok(size(true) <= 91_147, `with Overpass ${size(true)} chars`);
 });

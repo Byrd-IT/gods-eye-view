@@ -1,7 +1,7 @@
 // The TRIP PLANNER card is a right-rail launcher like DRONE FLIGHT PLAN
 // (src/ui/dronePlanRail.test.mjs): ContextView hosts the markup, the panel
 // catalog names its glyph, the chrome knows it, the layout controller lays it
-// out, and the tool is wired in src/app/tools.js. This file checks that
+// out, and the tool is wired in src/app/toolsCore.js. This file checks that
 // wiring, not the planner (see src/byrdit/tripPlanner/*.test.mjs).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -145,7 +145,7 @@ test('the readout and the Build / Draw / Save row ride in a sticky footer', () =
 });
 
 test('the tool is started and torn down with the application', () => {
-  const tools = read('src/app/tools.js');
+  const tools = read('src/app/toolsCore.js');
   assert.match(
     tools,
     /import \{ initTripPlanner \} from '\.\.\/byrdit\/tripPlanner\/panel\.js';/,
@@ -192,6 +192,6 @@ test('a plan saved from the card refreshes the Import list saved rows', () => {
   // otherwise show the new trip only after a page reload.
   assert.match(panel, /onSaved = null,/);
   assert.match(panel, /onSaved\?\.\(trip\);/);
-  const tools = read('src/app/tools.js');
+  const tools = read('src/app/toolsCore.js');
   assert.match(tools, /onSaved: \(\) => void savedTrips\?\.refresh\?\.\(\),/);
 });

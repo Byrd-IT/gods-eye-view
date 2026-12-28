@@ -606,101 +606,8 @@ html:not([lang='en']) .pp-slider-row > .pp-slider-mini-label {
   letter-spacing: 1.35px;
 }
 
-.map-stack-chip-row {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 4px;
-}
-
-.map-stack-chip {
-  display: inline-flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 4px;
-  padding: 4px 7px;
-  font-family: var(--font-mono);
-  font-size: 9px;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--text-dim);
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 4px;
-  cursor: pointer;
-  /* Explicit property list, NOT `transition: all`: `all` animates
-     `outline-width` off the `outline: none` base, and Chrome leaves that
-     transition parked at 0px for chips on a wrapped line — the keyboard ring
-     silently never appeared on rows 2 and 3. A focus indicator should be
-     instant anyway. */
-  transition:
-    color var(--transition-fast),
-    background-color var(--transition-fast),
-    border-color var(--transition-fast),
-    box-shadow var(--transition-fast);
-  outline: none;
-}
-
 #command-dock #control-panel.collapsed .map-source-section {
   display: none;
-}
-
-@media (max-width: 620px) {
-  .map-stack-chip-row {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-/* Order matters, and matches `.data-toggle-btn`: hover/focus, then active, then
-   disabled — all at the same specificity, so the later rule wins. Hovering the
-   active chip must not wash the cyan out, and a disabled chip must not light up
-   under the cursor. Do not add `:not(...)` here: it would raise specificity and
-   let hover beat `.active` again. */
-.map-stack-chip:hover,
-.map-stack-chip:focus-visible {
-  border-color: var(--glass-border-hover);
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--text-primary);
-}
-
-/* The keyboard ring is an `outline`, a property NO other chip-state rule sets,
-   so it survives on the active chip — whose `.active` rule legitimately wins
-   the color/border/background/box-shadow it shares with the rule above. Without
-   this, tabbing onto the active chip produced no visible change at all. */
-.map-stack-chip:focus-visible {
-  outline: 1px solid color-mix(in srgb, var(--accent) 80%, transparent);
-  outline-offset: 2px;
-}
-
-.map-stack-chip.active {
-  color: var(--accent);
-  border-color: var(--accent);
-  background: var(--accent-dim);
-  box-shadow: 0 0 10px rgba(0, 212, 255, 0.15);
-}
-
-.map-stack-chip.unavailable,
-.map-stack-chip[aria-disabled='true'] {
-  color: rgba(232, 234, 237, 0.28);
-  border-color: rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.02);
-  cursor: not-allowed;
-}
-
-/* Working but reported degraded by its service (Byrd-IT Open health):
-   still selectable, amber edge, the reason is in the tooltip. */
-.map-stack-chip.degraded {
-  border-color: rgba(255, 184, 77, 0.55);
-}
-
-.map-stack-chip.degraded .map-stack-chip-label {
-  color: #ffb84d;
-}
-
-.map-stack-chip-req {
-  font-size: 7px;
-  letter-spacing: 0.3px;
-  color: rgba(232, 234, 237, 0.28);
 }
 
 .pp-stack-status {
@@ -979,11 +886,9 @@ body.gev-drawing #cesiumContainer canvas {
   align-items: center;
   justify-content: center;
   width: 22px;
-  height: 22px;
   padding: 0;
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 6px;
   color: var(--text-dim);
   cursor: pointer;
 }

@@ -21,7 +21,7 @@ globalThis.window ??= { clearTimeout, setTimeout };
 
 test('host threads Sky, History and Drone voice owners into the action runner', () => {
   const source = readFileSync(
-    new URL('../app/tools.js', import.meta.url),
+    new URL('../app/toolsCore.js', import.meta.url),
     'utf8',
   );
   for (const [field, owner] of [

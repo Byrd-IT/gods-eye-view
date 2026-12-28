@@ -1067,7 +1067,10 @@ test('the voice TOOL SCHEMA matches the pinned contract — the mission mapping 
       .createHash('sha256')
       .update(JSON.stringify(GEV_REALTIME_TOOLS))
       .digest('hex'),
-    '0fda97264c97c103a9147a2bc8614dd1020889028e50d1a6db1320b7c02e9673',
+    // Byrd-IT merge 7cf0b88f7 (2026-12-28): REPLACED pin f2bedd90... (live
+    // release 47d6c73e4). Every tool equals upstream's new one or the live one;
+    // set_layer_visibility and analyst_query carry only upstream's change.
+    '8b3dea2b28742094b522dbe5ba93fe1720865f8111162bd1ccd87ece88990b89',
     'the production voice tool contract changed',
   );
   // The digest above must still cover the fork's own tools.
@@ -1282,10 +1285,12 @@ test('the voice TOOL SCHEMA matches the pinned contract — the mission mapping 
   // spotlight_entities and legacy analyst_query.spotlight are hidden from model catalogs.
   // analyst_query's drawn scope names "my area" and the selected one.
   // osm_query adds conditions, near, farFrom, sortBy, sortDir and center.
-  assert.equal(block.length, 32004, 'serialized tool schema length drifted');
+  // Byrd-IT fork: 48129 -> 48302 (+173) at the 2026-12-28 merge, upstream's
+  // set_layer_visibility "all" and analyst_query wording only.
+  assert.equal(block.length, 48302, 'serialized tool schema length drifted');
   assert.equal(
     crypto.createHash('sha256').update(block).digest('hex'),
-    '88d7847be14d316403117028842f217b1eaac2398c0b03af048b4682782e41af',
+    '810b0dc97a0b62d9fecb48795a3820430c591746841dd495b6258fd86fd5c481',
     'the first-run missions must ride EXISTING tools: no schema edit, no cache bust',
   );
   const instructions = fs.readFileSync(

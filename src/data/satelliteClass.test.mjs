@@ -226,7 +226,7 @@ test('STARLINK reports loading, then ACTIVE only once the points exist', async (
     const settled = await settleChip();
     assert.equal(settled.active, true, 'active once the dense points are on screen');
     assert.equal(settled.state, 'active');
-    assert.equal(settled.label, 'STARLINK');
+    assert.equal(settled.label, 'Starlink');
     assert.deepEqual(settled.params, { catalog: 'core' }, 'a settled chip toggles back off');
 
     // The completion pushed a refresh, and the STARLINK chip gained its swatch
@@ -255,7 +255,7 @@ test('a failed STARLINK load reverts the mode rather than leaving an active chip
 
     assert.equal(settled.active, false, 'a 502 must never present as a live dense catalog');
     assert.equal(settled.state, 'error');
-    assert.equal(settled.label, 'STARLINK ✕');
+    assert.equal(settled.label, 'Starlink ⚠');
     assert.match(settled.title, /502/, 'the chip explains why');
     assert.equal(satellitesLayer.getParams().catalog, 'core', 'the mode reverts to reality');
     assert.deepEqual(settled.params, { catalog: 'dense' }, 'clicking retries');
@@ -334,7 +334,7 @@ test('an explicit return to core clears a failure the user never caused', async 
     satellitesLayer.setParams({ catalog: 'core', showPoints: true, showOrbits: true });
     const restored = starlinkChip();
     assert.equal(restored.state, 'idle', 'the error does not survive the restore');
-    assert.equal(restored.label, 'STARLINK');
+    assert.equal(restored.label, 'Starlink');
     assert.doesNotMatch(restored.title, /502/);
   } finally {
     console.warn = warn;
