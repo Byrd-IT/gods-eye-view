@@ -8,7 +8,7 @@ import {
 import { CCTV_MAX_SOURCES_CEILING } from '../../server/providers/cctv/constants.js';
 
 // Byrd-IT: all Texas cameras (4,154 TxDOT + 820 Austin on 2026-10-08) must fit.
-test('catalog cap allows a 15000-camera catalog', () => {
+test('catalog cap allows a 16000-camera catalog', () => {
   assert.equal(CCTV_MAX_SOURCES_CEILING, 16000);
   assert.equal(resolveCatalogCap('15000'), 15000);
   assert.equal(resolveCatalogCap('9000'), 9000);

@@ -1243,10 +1243,13 @@ test('the voice TOOL SCHEMA matches the pinned contract — the mission mapping 
     (tool) => tool.name === 'set_layer_visibility',
   ).parameters.properties.layerId;
   layerId.enum = layerId.enum.filter((id) => id !== 'all');
-  layerId.description = layerId.description.replace(
+  const withoutAll = layerId.description.replace(
     '"all" with enabled false, only when asked to turn every layer off. ',
     '',
   );
+  // The pin below is only right while the sentence is really taken out.
+  assert.notEqual(withoutAll, layerId.description);
+  layerId.description = withoutAll;
   const block = JSON.stringify(legacyTools);
   // Re-derived for the voice layer manifest (generated layer enums, alias and
   // field hints), point-and-ask's pointer/referent arguments and the prompt

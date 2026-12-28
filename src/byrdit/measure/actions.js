@@ -30,8 +30,10 @@ export function toggleMeasure({ draw, act, reveal = () => {} }) {
  */
 export function changeMeasureUnits(value, { draw, act, storage }) {
   if (!chooseMeasureUnits(value, storage)) return false;
-  for (const mark of draw?.marks ?? [])
-    if (mark.name) act('renameDrawMark', mark.id, mark.name);
+  // Every line and area, named or not: renaming is what redraws its label,
+  // and the board numbers a shape that has no name.
+  for (const mark of measuredMarks(draw))
+    act('renameDrawMark', mark.id, mark.name || '');
   act('setDrawColor', draw?.color ?? 'primary');
   return true;
 }

@@ -24,7 +24,8 @@ const using = (t, units) => {
   t.after(() => setMeasureUnits(before));
 };
 
-test('metric is the default and reads as it always has', () => {
+test('metric is the default and reads as it always has', (t) => {
+  using(t, getMeasureUnits());
   assert.equal(getMeasureUnits(), 'metric');
   assert.equal(formatDistanceText(850), '850 m');
   assert.equal(formatDistanceText(4600), '4.6 km');
@@ -81,9 +82,22 @@ test('imperial and nautical areas', (t) => {
   assert.equal(formatAreaText(NM * NM), '1.00 NM²');
 });
 
+test('each cut-off falls where the rounding puts it', (t) => {
+  using(t, 'nautical');
+  assert.equal(formatDistanceText(607 * FOOT), '607 ft');
+  assert.equal(formatDistanceText(608 * FOOT), '0.10 NM');
+  assert.equal(formatDistanceText(9.996 * NM), '10.0 NM');
+  assert.equal(formatDistanceText(99.96 * NM), '100 NM');
+  assert.equal(formatAreaText(0.1 * NM * NM), '0.10 NM\u00b2');
+  setMeasureUnits('imperial');
+  assert.equal(formatAreaText(43_559 * FOOT * FOOT), '43559 ft\u00b2');
+  assert.equal(formatAreaText(43_560 * FOOT * FOOT), '1.00 ac');
+});
+
 test('nothing to measure stays null in every system', (t) => {
+  using(t, getMeasureUnits());
   for (const units of ['metric', 'imperial', 'nautical']) {
-    using(t, units);
+    setMeasureUnits(units);
     for (const bad of [-1, NaN, Infinity, undefined]) {
       assert.equal(distanceParts(bad), null);
       assert.equal(areaParts(bad), null);

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { getMeasureUnits, setMeasureUnits } from '../../data/measureUnits.js';
 import {
@@ -111,7 +112,7 @@ test('new units word the drawn shapes and the hint again', (t) => {
   assert.deepEqual(calls, [
     ['renameDrawMark', 'a', 'Line 1'],
     ['renameDrawMark', 'b', 'Area 1'],
-    ['renameDrawMark', 'c', 'Point 1'],
+    ['renameDrawMark', 'd', ''],
     ['setDrawColor', 'amber'],
   ]);
   const none = recorder();
@@ -132,4 +133,12 @@ test('Clear measurements removes lines and areas, never points', () => {
     ],
   );
   assert.equal(clearMeasurements({ draw: null, act }), 0);
+});
+
+test('the TOOLS panel shows Measure beside Draw', () => {
+  const view = readFileSync(
+    new URL('../../ui/views/LayerPanelsView.vue', import.meta.url),
+    'utf8',
+  );
+  assert.match(view, /<DrawControls \/><MeasureControls \/>/);
 });

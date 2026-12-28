@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 process.env.GEV_PUBLISH_NO_SYSLOG = '1';
 // The real address is private (docs/PRIVATE-SETTINGS.md): an example one, so
 // the run does not depend on this machine's own settings file.
-process.env.GEV_ODM_ORIGIN = 'http://10.250.0.101:8480/hires';
+process.env.GEV_ODM_ORIGIN = 'http://origin.example.invalid:8480/hires';
 
 /**
  * scripts/publish_odm_3d.py: argument checks, log safety, and the tileset
