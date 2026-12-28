@@ -6332,5 +6332,20 @@
   "Heights in force": "有効な高度",
   "{count} FAA notices not fully shown on the map": {
     "other": "{count} 件のFAA通知は地図に完全には表示されていません"
-  }
+  },
+  "mi": "マイル",
+  "NM": "海里",
+  "ac": "エーカー",
+  "ft²": "ft²",
+  "mi²": "mi²",
+  "NM²": "NM²",
+  "ft · mi": "ft · mi",
+  "m · km": "m · km",
+  "Measure": "計測",
+  "Feet, miles and acres": "フィート、マイル、エーカー",
+  "Nautical miles": "海里",
+  "Metres and kilometres": "メートルとキロメートル",
+  "Measure distance: click two or more points, then double-click or press Enter. For an area, pick Area or Box in the shape settings.": "距離を測る：2 点以上をクリックし、ダブルクリックするか Enter を押します。面積は図形の設定で「エリア」か「ボックス」を選びます。",
+  "Clear measurements": "計測を消去",
+  "Remove every drawn line and area": "描いた線とエリアをすべて削除"
 }

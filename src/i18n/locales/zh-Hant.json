@@ -6332,5 +6332,20 @@
   "Heights in force": "生效高度",
   "{count} FAA notices not fully shown on the map": {
     "other": "{count} 條 FAA 通告未在地圖上完整顯示"
-  }
+  },
+  "mi": "英里",
+  "NM": "海里",
+  "ac": "英畝",
+  "ft²": "平方英尺",
+  "mi²": "平方英里",
+  "NM²": "平方海里",
+  "ft · mi": "英尺 · 英里",
+  "m · km": "米 · 千米",
+  "Measure": "測量",
+  "Feet, miles and acres": "英尺、英里和英畝",
+  "Nautical miles": "海里",
+  "Metres and kilometres": "米和千米",
+  "Measure distance: click two or more points, then double-click or press Enter. For an area, pick Area or Box in the shape settings.": "測量距離：點擊兩個或更多點，然後雙擊或按 Enter。測量面積請在形狀設置中選擇“區域”或“方框”。",
+  "Clear measurements": "清除測量",
+  "Remove every drawn line and area": "刪除所有已繪製的線和區域"
 }

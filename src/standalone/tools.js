@@ -2,7 +2,16 @@ import { createAssetDirectorySource } from '../director/packs/source.js';
 import { createApplicationTools } from '../app/tools.js';
 import { startStandaloneChrome } from './startupChrome.js';
 import { loadToolCatalog, loadWorkflowCatalog } from './toolCatalog.js';
+import { installMeasureUnits } from '../byrdit/measure/settings.js';
 export function createStandaloneTools(options) {
+  // Byrd-IT: distances and areas in the configured or remembered units.
+  let storage = null;
+  try {
+    storage = globalThis.localStorage;
+  } catch {
+    /* storage refused: the configured units */
+  }
+  installMeasureUnits({ env: import.meta.env, storage });
   return createApplicationTools({
     startChrome: startStandaloneChrome,
     sceneDataPacks: {

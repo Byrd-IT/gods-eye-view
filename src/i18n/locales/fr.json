@@ -6734,5 +6734,20 @@
     "one": "{count} avis de la FAA n'est pas entièrement affiché sur la carte",
     "many": "{count} d'avis de la FAA ne sont pas entièrement affichés sur la carte",
     "other": "{count} avis de la FAA ne sont pas entièrement affichés sur la carte"
-  }
+  },
+  "mi": "mi",
+  "NM": "NM",
+  "ac": "ac",
+  "ft²": "ft²",
+  "mi²": "mi²",
+  "NM²": "NM²",
+  "ft · mi": "ft · mi",
+  "m · km": "m · km",
+  "Measure": "Mesurer",
+  "Feet, miles and acres": "Pieds, miles et acres",
+  "Nautical miles": "Milles nautiques",
+  "Metres and kilometres": "Mètres et kilomètres",
+  "Measure distance: click two or more points, then double-click or press Enter. For an area, pick Area or Box in the shape settings.": "Mesurer une distance : cliquez sur deux points ou plus, puis double-cliquez ou appuyez sur Entrée. Pour une surface, choisissez Zone ou Rectangle dans les réglages de forme.",
+  "Clear measurements": "Effacer les mesures",
+  "Remove every drawn line and area": "Supprimer toutes les lignes et zones dessinées"
 }

@@ -6734,5 +6734,20 @@
     "one": "הודעת FAA אחת ({count}) לא מוצגת במלואה במפה",
     "two": "{count} הודעות FAA לא מוצגות במלואן במפה",
     "other": "{count} הודעות FAA לא מוצגות במלואן במפה"
-  }
+  },
+  "mi": "מייל",
+  "NM": "מייל ימי",
+  "ac": "אקר",
+  "ft²": "רגל²",
+  "mi²": "מייל²",
+  "NM²": "מייל ימי²",
+  "ft · mi": "רגל · מייל",
+  "m · km": "מ׳ · ק״מ",
+  "Measure": "מדידה",
+  "Feet, miles and acres": "רגל, מייל ואקר",
+  "Nautical miles": "מיילים ימיים",
+  "Metres and kilometres": "מטרים וקילומטרים",
+  "Measure distance: click two or more points, then double-click or press Enter. For an area, pick Area or Box in the shape settings.": "מדידת מרחק: לוחצים על שתי נקודות או יותר, ואז לחיצה כפולה או Enter. לשטח, בוחרים אזור או תיבה בהגדרות הצורה.",
+  "Clear measurements": "ניקוי מדידות",
+  "Remove every drawn line and area": "הסרת כל הקווים והאזורים המצוירים"
 }
