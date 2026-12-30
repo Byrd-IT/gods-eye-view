@@ -357,8 +357,9 @@ test('deixis prompt lint: one short rule, and every sentinel it names exists in 
   // Raised to 64,195 for a vessel's lengthM (8 chars).
   const size = instructions.length + JSON.stringify(GEV_REALTIME_TOOLS).length;
   // Byrd-IT fork: 88,100 plus upstream's growth (61,500 -> 64,187), and its
-  // 2026-12-28 merge's 81 characters over that.
-  assert.ok(size <= 90_868, `prompt size ${size}`);
+  // 2026-12-28 merge's 81 characters over that; 8 more with upstream's
+  // lengthM at the 2026-12-30 merge.
+  assert.ok(size <= 90_876, `prompt size ${size}`);
 });
 
 test('after-tool speech allows returned items to answer requested lists and rankings', () => {

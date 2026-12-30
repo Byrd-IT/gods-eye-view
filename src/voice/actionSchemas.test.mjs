@@ -184,7 +184,9 @@ test('the complete Realtime tool payload pins the manifest-generated layer relea
     // Byrd-IT merge 7cf0b88f7 (2026-12-28): REPLACED pin 47921cdb... (live
     // release 47d6c73e4). Every tool equals upstream's new one or the live one;
     // set_layer_visibility and analyst_query carry only upstream's change.
-    '13f937539e5180a3dc8c116d713173599a09ffb16a82c1125ae112ea57f1657c',
+    // Byrd-IT merge d468e4f92 (2026-12-30): REPLACED pin 13f93753... (live
+    // 8d1c77bc1); only analyst_query changed, by upstream's part.
+    'b4d87223d7b6a792296b0b3ef648926be7892711ec3d0a4d8589b2deca5ba858',
   );
 });
 
@@ -591,7 +593,9 @@ test('the complete current Realtime tool inventory is pinned', () => {
     // Re-pinned at the 2026-12-21 upstream merge (9ab52d643): run_workflow's
     // `where` wording now names drawn ("my area"); nothing else moved.
     // Byrd-IT merge 7cf0b88f7: upstream's two schema changes over the fork's.
-    '24486941f3feb346f48b7a365980dd05b71feab22ff81bd853605657295b56cd',
+    // Byrd-IT merge d468e4f92 (2026-12-30): REPLACED pin 24486941... (live
+    // 8d1c77bc1); only analyst_query changed, by upstream's part.
+    '3e9532f729aa205f62593b347488c55817a0a292145924d1cca386219ac4f21c',
   );
 });
 
