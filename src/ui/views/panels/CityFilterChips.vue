@@ -126,10 +126,10 @@ watch([() => props.modelValue, () => props.allSelected, expanded], revealSelecti
   min-inline-size: 24px;
   margin-block: 4px;
   padding: 0;
-  color: rgba(225, 236, 242, 0.8);
+  color: rgb(var(--color-text-primary-rgb) / 0.8);
   background: none;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 0.4rem;
+  border: 1px solid rgb(var(--color-white-rgb) / 0.18);
+  border-radius: calc(0.4rem * var(--corner-scale));
   cursor: pointer;
 }
 

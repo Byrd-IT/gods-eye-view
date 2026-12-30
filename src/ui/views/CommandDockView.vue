@@ -19,6 +19,10 @@ import DockShrinkButtons from '../../byrdit/dockShrink/DockShrinkButtons.vue';
 // The voice control, while a voice session presents one. The Omnibar sits
 // in its row between the microphone and chat (omnibar-dock.css).
 const { view: voice } = storeToRefs(useVoiceStore());
+const panelOpen = (view) => view.panel && (
+  (view.chat.open && !view.chat.minimized) ||
+  (!view.voicePanel.hidden && !view.voicePanel.minimized)
+);
 
 // Where the user pointed while a voice turn is live (PointerReticle).
 const { reticles } = storeToRefs(usePointerReticleStore());
@@ -31,7 +35,7 @@ const { reticles } = storeToRefs(usePointerReticleStore());
   <!-- Byrd-IT fork: the restored LOCATION bar, above the dock and its Omnibar. -->
   <LocationBarView />
   <DockShrinkButtons />
-  <VoiceControl v-if="voice" :key="voice.id" :view="voice" v-root-class="{ 'dock-has-voice': true, 'assistant-voice-mode': voice.root.assistantMode === 'voice', 'chat-panel-open': voice.chat.open && !voice.chat.minimized }" />
+  <VoiceControl v-if="voice" :key="voice.id" :view="voice" v-root-class="{ 'dock-has-voice': true, 'assistant-panel-open': panelOpen(voice), 'assistant-voice-mode': voice.root.assistantMode === 'voice', 'chat-panel-open': voice.chat.open && !voice.chat.minimized }" />
   <PhoneTabBar />
   <Teleport to="body">
     <div v-for="reticle in reticles" :key="reticle.owner.key" class="gev-pointer-reticle" aria-hidden="true" :hidden="!reticle.visible" :data-target="reticle.target" :style="{ left: `${reticle.left}px`, top: `${reticle.top}px` }"></div>

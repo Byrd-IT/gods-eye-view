@@ -9,6 +9,7 @@ import { interruptGlobeRotation } from '../cameraVerbs.js';
 import { normalizeDisplayText } from '../data/displayText.js';
 import { defaultGeospatial } from '../search/defaults.js';
 import {
+  layerItemCount,
   layerSnapshot,
   feedProvenanceEnvelope,
 } from '../data/layerSnapshot.js';
@@ -18,7 +19,7 @@ import {
   VIEW_CENTRE_LABEL,
   attachVoiceResult,
 } from './speech.js';
-import { resolveDeicticArgs } from './deixis.js';
+import { goneName, resolveDeicticArgs } from './deixis.js';
 import { isStoriesOpen } from './realtimeInputPolicy.js';
 export { readLayerLifecycleSummary } from './layerSummary.js';
 import { msg, englishText } from '../i18n/marker.js';
@@ -40,6 +41,7 @@ import { IMAGERY_WORKFLOW } from '../ui/imageryHere.js';
 import { useEntityCardStore } from '../ui/stores/entityCard.js';
 import { useAreasStore } from '../ui/stores/areas.js';
 import { useLayerCountsStore } from '../ui/stores/layerCounts.js';
+import { useSmartLayersStore } from '../ui/stores/smartLayers.js';
 import { useSpaceMissionsStore } from '../ui/stores/spaceMissions.js';
 import {
   fitPanel,
@@ -80,7 +82,10 @@ import {
   streetLevelCardKey,
 } from '../ui/streetLevelEvents.js';
 import {
+  acosClamped,
   distance as chordM,
+  dot,
+  fromDegrees,
   fromRadians,
   toCartographicRadians,
   toDegrees,
@@ -89,6 +94,8 @@ import {
 } from '../geo/index.js';
 import { sphereFromPoints } from '../geo/sphere.js';
 import { eyeZoomed } from '../geo/eyeMoves.js';
+import { isViewFrame, viewFrameOf } from '../geo/viewFrame.js';
+import { loadViewGround, viewGroundHeight } from '../queries/heights.js';
 import {
   cameraOf,
   canvasOf,
@@ -168,6 +175,7 @@ import {
 } from '../cameraVerbs.js';
 import * as defaultFloorServices from '../data/groundFloor.js';
 import { isPickedWorldPosition } from '../data/scenePick.js';
+import { exactPlace } from '../search/partialMatch.js';
 import { unavailablePlaceSearch } from '../search/placeSearch.js';
 import { watchCameraOwner } from '../navigationPolicy.js';
 import { CALL_TURN_MS } from './realtimeProtocol.js';
@@ -820,6 +828,7 @@ export function createGevActionRunner({
   const ensureAnalystEngine = () =>
     (analystEngine ||= createAnalystEngine(
       analystProviders(viewer, dataManager, {
+        floorServices,
         placeSearch,
         resolveRegionRing,
         resolveAreaScope: voiceAreas.resolveAreaScope,
@@ -1333,6 +1342,7 @@ export function createGevActionRunner({
       // last answer.
       answer = await createAnalystEngine(
         analystProviders(viewer, dataManager, {
+          floorServices,
           placeSearch,
           resolveRegionRing,
         }),
@@ -1816,20 +1826,24 @@ export function createGevActionRunner({
       reportProgress('nearest', location.label);
       const nearestEngine = createAnalystEngine(
         analystProviders(viewer, dataManager, {
+          floorServices,
           recordLimitByLayer: { [layerId]: Number.MAX_SAFE_INTEGER },
           placeSearch,
           resolveRegionRing,
         }),
       );
       const nearestIn = (scope) =>
-        nearestEngine.query({
-          layers: [layerId],
-          scope,
-          filters: [{ field: 'onGround', op: 'eq', value: false }],
-          sortBy: 'distance',
-          sortDir: 'asc',
-          limit: 1,
-        });
+        nearestEngine.query(
+          {
+            layers: [layerId],
+            scope,
+            filters: [{ field: 'onGround', op: 'eq', value: false }],
+            sortBy: 'distance',
+            sortDir: 'asc',
+            limit: 1,
+          },
+          { signal: runOptions.signal, isCurrent: current },
+        );
       let nearest = await nearestIn({ kind: 'view' });
       // A city view can hold no airborne aircraft while one is just beyond
       // it: the nearest within reach of the place itself is taken then.
@@ -3007,7 +3021,7 @@ export function createGevActionRunner({
             id: layer.id,
             name: layer.name,
             enabled: layer.enabled,
-            count: layer.stats?.count || 0,
+            count: layerItemCount(layer.stats),
           })),
       };
     }
@@ -3021,7 +3035,7 @@ export function createGevActionRunner({
           return {
             ok: false,
             action: 'fly_to_location',
-            error: `${args.entity.label || args.entity.id} is no longer loaded`,
+            error: `${goneName(args.entity)} is no longer loaded`,
           };
         }
         const { entity: _entity, ...rest } = args;
@@ -3259,11 +3273,15 @@ export function createGevActionRunner({
     }
 
     if (name === 'resolve_area') {
-      return voiceAreas.resolveAreaAction(args, {
+      const resolved = await voiceAreas.resolveAreaAction(args, {
         signal: runOptions.signal,
         isCurrent: current,
         progress: reportProgress,
       });
+      // The geometry goes to the page's own callers, never into the answer.
+      if (resolved.ok)
+        runOptions.onArea?.(voiceAreas.store.get(resolved.areaId));
+      return resolved;
     }
 
     if (name === 'find_imagery') {
@@ -3756,6 +3774,7 @@ export function createGevActionRunner({
           preResolvedRegion || preResolvedArea
             ? createAnalystEngine(
                 analystProviders(viewer, dataManager, {
+                  floorServices,
                   placeSearch,
                   resolveRegionRing: resolveRegionForRun,
                   resolveAreaScope: resolveAreaForRun,
@@ -4107,6 +4126,7 @@ export function createGevActionRunner({
           const outside = await ask(
             createAnalystEngine(
               analystProviders(viewer, dataManager, {
+                floorServices,
                 placeSearch,
                 resolveRegionRing,
                 resolveAreaScope: voiceAreas.resolveAreaScope,
@@ -4275,7 +4295,32 @@ export function createGevActionRunner({
 
     if (name === 'spotlight_entities') {
       invalidateAnalystQueries();
-      return runSpotlightEntities(dataManager, args);
+      if (args.region?.view !== true)
+        return runSpotlightEntities(dataManager, args);
+      // What the camera shows, as an in-view question's highlight covers. The
+      // ground can take seconds to load: a later request or a clear wins.
+      const epoch = analystEpoch;
+      const clears = getSpotlightClearEpoch();
+      const region = await viewSpotlightRegion(
+        analystProviders(viewer, dataManager, {
+          floorServices,
+        }).getViewContext({ signal: runOptions.signal }),
+        args.region.label,
+      );
+      if (
+        runOptions.signal?.aborted ||
+        !current() ||
+        analystEpoch !== epoch ||
+        getSpotlightClearEpoch() !== clears
+      )
+        return {
+          ok: false,
+          action: 'spotlight_entities',
+          code: 'CANCELLED',
+          cancelled: true,
+          error: 'This request was superseded.',
+        };
+      return runSpotlightEntities(dataManager, { ...args, region });
     }
 
     if (name === 'clear_spotlight') {
@@ -4645,6 +4690,7 @@ export function createGevActionRunner({
       return runWorkflowAction(workflows, args, {
         placeSearch,
         areaOf: (areaId) => voiceAreas.store.get(areaId),
+        findArea: voiceAreas.findArea,
         signal: runOptions.signal,
         origin: runOptions.textChat === true ? 'chat' : 'voice',
       });
@@ -5113,6 +5159,7 @@ export function createGevActionRunner({
           osmPlaces()
             ?.getAnalystRecords?.()
             .find((record) => record.id === id) || null,
+        locate: (target) => locateLayerEntity(dataManager, target),
         imageFrame: deixis?.imageFrame?.() || null,
         cameraKey: deixis?.cameraKey?.() || null,
       });
@@ -7421,6 +7468,13 @@ function extractTargetFromRegion(region) {
   return null;
 }
 
+/**
+ * A camera this many times higher than a place is framed from shows too little
+ * of it: a layer loaded by view holds only a few of its contacts from there.
+ */
+const TOO_HIGH_TO_SHOW = 4;
+
+/** Whether the view does not show `target`: it is off to a side, or far below. */
 function isTargetOutsideView(viewer, target) {
   if (
     !viewer ||
@@ -7454,6 +7508,8 @@ function isTargetOutsideView(viewer, target) {
         { lat: target.lat, lon: target.lon },
       );
       if (distKm > viewRadiusKm) return true;
+      const rangeM = computeAutoFlyRangeM(target);
+      if (rangeM && pose.height > TOO_HIGH_TO_SHOW * rangeM) return true;
     }
   } catch {
     /* Minimal test viewer without camera pose */
@@ -7496,8 +7552,27 @@ function computeAutoFlyRangeM(target) {
   return null;
 }
 
+/**
+ * A highlight's area for the camera's view: its frame, or a circle around the
+ * view's centre while the camera has no usable frame. Without a camera it is
+ * empty, which the highlight refuses.
+ */
+async function viewSpotlightRegion(view, label) {
+  const frame = await view?.frame;
+  return {
+    ...(label ? { label } : {}),
+    ...(isViewFrame(frame)
+      ? { frame }
+      : view && {
+          center: { lat: view.lat, lon: view.lon },
+          radiusKm: view.viewRadiusKm,
+        }),
+  };
+}
+
 function buildSpotlightRegionFromScope(resolvedScope, rawScope = null) {
   if (resolvedScope && typeof resolvedScope === 'object') {
+    if (isViewFrame(resolvedScope.frame)) return { frame: resolvedScope.frame };
     const label =
       typeof resolvedScope.name === 'string' && resolvedScope.name.trim()
         ? resolvedScope.name.trim().slice(0, 80)
@@ -7679,6 +7754,8 @@ function evaluateLayerCoverage(
   } = {},
 ) {
   if (!stats || typeof stats !== 'object') return 'waiting';
+  // Map pictures load no records to wait for.
+  if (stats.pictureOnly) return 'ready';
   if (stats.keyRequired === true) return 'unavailable';
   if (timeOutsideCoverage(stats, expectedAtMs)) return 'outside_coverage';
   if (stats.status === 'unavailable' || stats.status === 'error') {
@@ -10296,69 +10373,6 @@ async function flyToRequestedLocation(
 const PLACE_SEARCH_DOWN =
   "Place search isn't answering right now; try again in a moment.";
 
-/** Words too common to tie a place found to the name asked. */
-const PLACE_STOPWORDS = new Set(['the', 'of', 'in', 'at', 'on', 'and']);
-
-/** A name's words, lowercased and without accents. */
-function placeWords(text) {
-  return String(text || '')
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((word) => word.length >= 2 && !PLACE_STOPWORDS.has(word));
-}
-
-/** Levenshtein distance, given up past `limit`. */
-function editDistance(a, b, limit) {
-  if (Math.abs(a.length - b.length) > limit) return limit + 1;
-  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const next = [i];
-    for (let j = 1; j <= b.length; j++)
-      next[j] = Math.min(
-        row[j] + 1,
-        next[j - 1] + 1,
-        row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
-      );
-    row = next;
-  }
-  return row[b.length];
-}
-
-/** Whether a word of the name asked is a word of the place found, or nearly. */
-function wordNamed(asked, found) {
-  if (asked === found) return true;
-  if (asked.length < 4 || found.length < 4) return false;
-  if (found.startsWith(asked) || asked.startsWith(found)) return true;
-  const limit = asked.length >= 8 ? 2 : 1;
-  return editDistance(asked, found, limit) <= limit;
-}
-
-/**
- * A geocode outcome whose place matches the name only in part
- * (`partial_match`, Google's mark) and plainly names something else is a
- * miss: no word of the name asked is in the place's name or label
- * (accents, case and a letter or two aside), or a short Latin-letter code
- * ("LHR") found something other than an airport carrying that code. Any other
- * partial match ("Tokio" for Tokyo) stands.
- */
-function exactPlace(outcome, query) {
-  const place = outcome?.place;
-  if (place?.partial_match !== true) return outcome;
-  const asked = placeWords(query);
-  const found = placeWords(`${place.name || ''} ${place.label || ''}`);
-  const said = String(query || '').trim();
-  const code =
-    asked.length === 1 &&
-    /^[A-Za-z]{2,4}$/.test(said) &&
-    (said === said.toUpperCase() || !/[aeiouy]/i.test(said));
-  const named = code
-    ? (place.types || []).includes('airport') && found.includes(asked[0])
-    : asked.some((word) => found.some((other) => wordNamed(word, other)));
-  return named ? outcome : { ...outcome, place: null, answered: true };
-}
-
 /** A city preset's bounds as a search bias ("south,west|north,east"). */
 function cityBias(city) {
   const box = city?.viewBounds;
@@ -10469,6 +10483,7 @@ async function getEntityContext(
   // A different card, surface or location permission makes the panel read stale.
   const subjectAtStart = panelSubject();
   const sharedAtStart = openCardShared();
+  const viewAtStart = panelView();
   const [scene, read] = await Promise.all([
     scenePromise,
     contextPanel(scenePromise),
@@ -10502,6 +10517,7 @@ async function getEntityContext(
       panelSubject() !== subjectAtStart ||
       !sameShared(sharedAtStart, read.shared) ||
       !sameShared(sharedAtStart, openCardShared()) ||
+      !samePanelView(viewAtStart, panelView()) ||
       openSightingMoved(dataManager, sightingsAfter));
   const panel = changed
     ? { shows: 'changed', searchActive: read.panel?.searchActive === true }
@@ -10528,6 +10544,7 @@ async function getEntityContext(
     selected: selected || null,
     visible,
     count: visible.length,
+    ...(selected ? {} : aircraftInViewFields(viewer, dataManager)),
     visibleScanSkipped: !shouldScanVisibleEntities(cameraHeightM),
     panel,
   };
@@ -10566,7 +10583,10 @@ export function fitEntityContextResult(result, budget = TEXT_TOOL_MAX_BYTES) {
   return result;
 }
 
-/** Identify the card, surface, mission and location permission for this panel read. */
+/**
+ * Identify the card, surface, mission and location permission for this panel
+ * read. The view itself is compared apart (samePanelView).
+ */
 function panelSubject() {
   try {
     const pinia = applicationPinia();
@@ -10586,10 +10606,6 @@ function panelSubject() {
       contextNeedle.value,
       cards.panelSurface === 'view'
         ? [
-            cards.view?.center,
-            cards.view?.rect,
-            cards.view?.heightM,
-            cards.view?.pose,
             cards.inspectorLists.cameras ?? null,
             cards.inspectorLists.radio ?? null,
           ]
@@ -10603,6 +10619,38 @@ function panelSubject() {
   } catch {
     return null;
   }
+}
+
+/** The view the overview is read from and whether its camera is moving; null on another surface. */
+function panelView() {
+  try {
+    const cards = useEntityCardStore(applicationPinia());
+    return cards.panelSurface === 'view'
+      ? { where: cards.view, moving: cards.viewMoving }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether an overview read in view `a` still holds in view `b`. A camera
+ * already moving (following, an orbit) may go on during the read, by up to the
+ * camera port's own default `changed` measure: half its height, or a quarter
+ * of the vertical field of view. Any other difference is another view.
+ */
+function samePanelView(a, b) {
+  if (!a || !b) return a === b;
+  const fields = ({ where }) =>
+    JSON.stringify([where?.center, where?.rect, where?.heightM, where?.pose]);
+  if (fields(a) === fields(b)) return true;
+  const from = a.where?.frustum;
+  const to = b.where?.frustum;
+  if (!a.moving || !b.moving || !from || !to) return false;
+  return (
+    chordM(from.position, to.position) <= a.where.heightM / 2 &&
+    acosClamped(dot(from.direction, to.direction)) <= Math.atan(from.tanY) / 2
+  );
 }
 
 /**
@@ -10629,6 +10677,7 @@ async function contextPanel(sceneReady) {
       ready: sceneReady,
       missions: useSpaceMissionsStore(pinia),
       counts: useLayerCountsStore(pinia),
+      smart: useSmartLayersStore(pinia),
     });
     // Capture the subject when its panel read settles.
     return { panel, subject: panelSubject(), shared: openCardShared() };
@@ -10639,10 +10688,20 @@ async function contextPanel(sceneReady) {
 
 const AIRCRAFT_LAYERS = new Set(['flights', 'military']);
 
-/** Live position of a layer record by id, or null when it is gone. */
-function locateLayerEntity(dataManager, { layerId, id, lat, lon }) {
+/**
+ * Live position of a layer record by id, or null when it is gone. A `pointed`
+ * target (typed chat's pointer) is a train or a vehicle where it is drawn, not
+ * where it last reported, by the key its pick carries.
+ */
+function locateLayerEntity(dataManager, { layerId, id, lat, lon, pointed }) {
   if (!layerId || !id) return null;
   if (dataManager?.isEnabled && !dataManager.isEnabled(layerId)) return null;
+  if (pointed) {
+    const drawn = dataManager?.layers
+      ?.get(layerId)
+      ?.module?.drawnPlaceOf?.(String(id));
+    if (drawn) return drawn;
+  }
   let found = null;
   try {
     found =
@@ -10956,6 +11015,7 @@ async function getTargetContext(
       : {}),
     visible,
     count: visible.length,
+    ...aircraftInViewFields(viewer, dataManager),
   };
 }
 
@@ -11320,6 +11380,82 @@ function visibleEntityContexts(
     .map((item) => item.summary);
 }
 
+/** Aircraft an in-view answer lists, and how far from the camera they are looked for. */
+const IN_VIEW_AIRCRAFT = 3;
+const IN_VIEW_AIRCRAFT_KM = 300;
+/** The types a feed gives airport vehicles and ground stations, and their emitter categories. */
+const GROUND_TYPES = new Set(['ZVEH', 'GRND', 'TWR', 'GND']);
+const GROUND_CATEGORY = /^(C[1-5]|1[6-9]|20)$/i;
+
+/** Whether a Flights record is an airport vehicle or a transmitter, not an aircraft. */
+const isGroundContact = (row) =>
+  row.transmitter === true ||
+  Boolean(row.stationType) ||
+  GROUND_TYPES.has(String(row.typeCode ?? '').toUpperCase()) ||
+  GROUND_CATEGORY.test(String(row.category ?? ''));
+
+/**
+ * The aircraft on screen nearest its middle, first the nearest: what "this
+ * plane" means when none is selected or pointed at. The scan of visible
+ * entities holds no aircraft. Empty from as high as that scan is skipped.
+ */
+function aircraftInView(viewer, dataManager) {
+  const query = findQuery(viewer);
+  const camera = cameraOf(viewer).pose();
+  if (!query || !shouldScanVisibleEntities(camera.height)) return [];
+  const canvas = canvasOf(viewer);
+  const width = canvas.clientWidth || canvas.width || 0;
+  const height = canvas.clientHeight || canvas.height || 0;
+  // Not the point looked at: a view tilted up to an aircraft may have none.
+  const center = { lat: camera.lat, lon: camera.lon };
+  const nearest = new Map();
+  for (const layerId of AIRCRAFT_LAYERS) {
+    if (!dataManager.isEnabled?.(layerId)) continue;
+    const module = dataManager.layers?.get(layerId)?.module;
+    for (const row of module?.getAnalystRecords?.(ANALYST_RECORD_CAP) || []) {
+      if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) continue;
+      if (isGroundContact(row)) continue;
+      if (greatCircleKm(center, row) > IN_VIEW_AIRCRAFT_KM) continue;
+      const screen = query.project(
+        fromDegrees(row.lon, row.lat, Number(row.altitudeM) || 0),
+      );
+      if (
+        !screen ||
+        screen.x < 0 ||
+        screen.y < 0 ||
+        screen.x > width ||
+        screen.y > height
+      )
+        continue;
+      const distancePx = Math.hypot(
+        screen.x - width / 2,
+        screen.y - height / 2,
+      );
+      const id = String(row.icao24 ?? row.id);
+      // One in both feeds is listed once.
+      if (!(nearest.get(id)?.distancePx <= distancePx))
+        nearest.set(id, { layerId, id, label: row.callsign, distancePx });
+    }
+  }
+  return [...nearest.values()]
+    .sort((a, b) => a.distancePx - b.distancePx)
+    .slice(0, IN_VIEW_AIRCRAFT)
+    .map((item) => describeTargetEntity(dataManager, item))
+    .filter(Boolean);
+}
+
+/** `aircraftInView` as an answer's fields; none without an aircraft. */
+function aircraftInViewFields(viewer, dataManager) {
+  const aircraft = aircraftInView(viewer, dataManager);
+  return aircraft.length
+    ? {
+        aircraft,
+        aircraftNote:
+          'Nearest the middle of the screen first. "This plane" with none selected is the first: name it and say it is the one nearest the middle.',
+      }
+    : {};
+}
+
 function insertNearestRecord(records, candidate, limit) {
   if (records.length < limit) {
     records.push(candidate);
@@ -11356,7 +11492,7 @@ async function getSceneContext(
     .map((layer) => ({
       id: layer.id,
       name: layer.name,
-      count: layer.stats?.count || 0,
+      count: layerItemCount(layer.stats),
       source: layer.source,
     }));
   return {
@@ -11980,6 +12116,7 @@ function analystProviders(
   viewer,
   dataManager,
   {
+    floorServices,
     recordLimitByLayer = null,
     placeSearch = unavailablePlaceSearch,
     resolveRegionRing = (name) =>
@@ -12116,17 +12253,28 @@ function analystProviders(
         label: subject.label || subject.id || null,
       };
     },
-    getViewContext() {
+    getViewContext({ signal = null } = {}) {
       const pose = findCamera(viewer)?.pose?.();
       if (!pose) return null;
       const altKm = pose.height / 1000;
-      // View radius scales with altitude: street-level asks stay local,
-      // country-level asks sweep wide. Clamped so "in view" is never absurd.
+      // Fall back to a labelled radius when the camera has no usable frame.
       const viewRadiusKm = Math.max(25, Math.min(2500, altKm * 1.6));
       return {
         lat: pose.lat,
         lon: pose.lon,
         viewRadiusKm,
+        get frame() {
+          // The ground can take seconds to load, and moving records are tested
+          // where they are drawn when it has: read the camera each time.
+          const frameOn = (groundAt) =>
+            viewFrameOf(findCamera(viewer)?.pose?.(), groundAt);
+          return loadViewGround(viewer, frameOn, floorServices, signal).then(
+            (waitedM) =>
+              frameOn((at) =>
+                viewGroundHeight(viewer, at, floorServices, waitedM),
+              ),
+          );
+        },
       };
     },
   };
@@ -12578,6 +12726,7 @@ async function runAnalystQuery(
         }
       : {}),
     ...(result.areaId ? { areaId: result.areaId } : {}),
+    ...(result.areaKind ? { areaKind: result.areaKind } : {}),
     ...(result.centeredOn ? { centeredOn: result.centeredOn } : {}),
     ...(result.window ? { window: result.window } : {}),
     // Records left out because a filtered field has no value on them (most
@@ -12926,6 +13075,7 @@ const NUMERIC_FILTER_UNITS = Object.freeze({
   speedKts: 'kt',
   speedMps: 'm/s',
   altitudeM: 'm',
+  lengthM: 'm',
   ageHours: 'h',
   depthKm: 'km',
 });
@@ -13269,7 +13419,10 @@ function sanitizeSpotlightRegion(raw) {
         : null;
     if (radiusKm !== null && radiusKm > 0) out.radiusKm = radiusKm;
   }
-  return out.bbox || out.polygons || (out.center && out.radiusKm) ? out : null;
+  if (isViewFrame(raw.frame)) out.frame = raw.frame;
+  return out.bbox || out.polygons || out.frame || (out.center && out.radiusKm)
+    ? out
+    : null;
 }
 
 function runSpotlightEntities(dataManager, args = {}) {
@@ -13335,7 +13488,7 @@ function runSpotlightEntities(dataManager, args = {}) {
       ok: false,
       action: 'spotlight_entities',
       error:
-        'Region requires bbox, polygons, or center+radiusKm; call resolve_area first for a named place.',
+        'Region requires bbox, polygons, center+radiusKm, or view: true; call resolve_area first for a named place.',
     };
   }
   const rawFilters = (Array.isArray(args.filters) ? args.filters : []).slice(

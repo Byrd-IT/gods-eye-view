@@ -106,9 +106,7 @@ test('overview fallback, empty results and invalid areas are reported', async ()
     wrapped.call('get_recent_imagery', {
       area: { bbox: [179, 0, -179, 1] },
     }),
-    // The merged guard fires before the imagery search: the area check owns
-    // the west > east case, so no snapshot and no upstream box is requested.
-    /must not cross the antimeridian/,
+    /must not cross the 180° line/,
   );
   assert.equal(crossing.snapshots.length, 0);
   assert.equal(crossing.boxes.length, 0);

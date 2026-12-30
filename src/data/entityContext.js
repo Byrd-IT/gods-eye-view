@@ -14,7 +14,6 @@ import {
   linePointInCap,
   linePointInRect,
   linePointWithinRadius,
-  skyFrustumTest,
 } from './contextGeometry.js';
 import { pointInPreparedArea, prepareArea } from './areaGeometry.js';
 import { msg } from '../i18n/marker.js';
@@ -42,6 +41,7 @@ import {
 import { fromDegrees, fromRadians } from '../geo/ellipsoid.js';
 import { unitVector } from '../geo/vector.js';
 import { horizonFrom } from '../geo/horizon.js';
+import { recordFrameTest, viewFrameTest } from '../geo/viewFrame.js';
 import { KNOT_MPS } from './units.js';
 import { compassName } from './compass.js';
 
@@ -72,7 +72,7 @@ const AIRCRAFT = {
 };
 const KINDS = Object.freeze({
   flights: AIRCRAFT,
-  military: AIRCRAFT,
+  military: { ...AIRCRAFT, icon: 'fighter_jet' },
   'local-adsb': AIRCRAFT,
   'ais-live-vessels': {
     kind: msg('vessel'),
@@ -95,7 +95,7 @@ const KINDS = Object.freeze({
   },
   'fire-perimeters': {
     kind: msg('fire perimeter'),
-    icon: 'local_fire_department',
+    icon: 'mode_heat',
     headline: ['acres', 'containedPct'],
   },
   earthquakes: {
@@ -110,24 +110,24 @@ const KINDS = Object.freeze({
   },
   'air-quality': {
     kind: msg('air quality station'),
-    icon: 'air',
+    icon: 'aq',
     headline: ['value', 'band'],
   },
   'military-installations': {
     kind: msg('installation'),
-    icon: 'factory',
+    icon: 'fort',
     headline: ['installationType'],
   },
-  'local-dams': { kind: msg('dam'), icon: 'factory', headline: ['capacity'] },
+  'local-dams': { kind: msg('dam'), icon: 'water', headline: ['capacity'] },
   'local-datacenters': {
     kind: msg('data centre'),
-    icon: 'factory',
+    icon: 'dns',
     headline: ['capacity'],
   },
   'osm-places': { kind: msg('place'), icon: 'location_on' },
   transit: {
     kind: msg('vehicle'),
-    icon: 'train',
+    icon: 'airport_shuttle',
     moving: true,
     headline: ['speedMps', 'courseDeg'],
   },
@@ -138,7 +138,7 @@ const KINDS = Object.freeze({
   },
   'alpr-cameras': {
     kind: msg('plate reader'),
-    icon: 'videocam',
+    icon: 'photo_camera',
     // Who runs it or, unmapped, who made it, as the map label names it.
     headline: ['operator', 'manufacturer', 'directionDeg', 'cameraType'],
   },
@@ -151,7 +151,7 @@ const KINDS = Object.freeze({
   },
   'drone-airspace': {
     kind: msg('airspace'),
-    icon: 'pentagon',
+    icon: 'block',
     // Floor, ceiling and when it is active; its type and agency read under
     // the title.
     headline: ['lowerAltitude', 'upperAltitude', 'timesOfUse'],
@@ -183,7 +183,7 @@ const KINDS = Object.freeze({
   },
   'telegeography-submarine-cables': {
     kind: msg('submarine cable'),
-    icon: 'timeline',
+    icon: 'cable',
   },
   'bhote-koshi-2026': { kind: msg('evidence'), icon: 'photo_camera' },
   'bhote-koshi-locator': { kind: msg('place'), icon: 'location_on' },
@@ -191,7 +191,7 @@ const KINDS = Object.freeze({
   news: { kind: msg('news report'), icon: 'newspaper' },
   shipwrecks: {
     kind: msg('shipwreck'),
-    icon: 'directions_boat',
+    icon: 'scuba_diving',
     // Deaths lead, as on its map card.
     headline: ['casualties', 'depthM'],
   },
@@ -3217,16 +3217,20 @@ function cameraGroundPoint(eye, center) {
 
 /**
  * Test a position against the settled view used for Context counts and rows.
- * `skyFrustum` (a view with only sky in it, see `skyFrustumTest`) counts only
+ * `skyFrustum` (a view with only sky in it, see `viewFrameTest`) counts only
  * airborne points inside the camera's frame.
  */
 export function inViewTest(
   rect,
   center,
-  { hemisphere, clipViewport, heightM, eye, corners, skyFrustum } = {},
+  { hemisphere, clipViewport, heightM, eye, corners, frame, skyFrustum } = {},
 ) {
+  if (frame && clipViewport && !hemisphere) {
+    const framed = viewFrameTest(frame);
+    if (framed) return framed;
+  }
   if (skyFrustum) {
-    const test = skyFrustumTest(skyFrustum);
+    const test = viewFrameTest(skyFrustum);
     return (at, altitudeM) =>
       Boolean(test) &&
       Number.isFinite(altitudeM) &&
@@ -3329,6 +3333,7 @@ export function inViewTest(
  * @param {InspectorSummaryOptions} [options.inspector] Enable the Inspector's scoped result.
  * @param {number} [options.heightM] Camera height, for the globe view's cap.
  * @param {{lat: number, lon: number}} [options.eye] The ground under the camera.
+ * @param {?object} [options.frame] Camera frame for viewport membership.
  * @param {?object} [options.skyFrustum] A view with only sky in it: the camera's frame (see `inViewTest`).
  * @param {boolean} [options.throwOnReadError] Let a caller with a retry policy handle a reader error.
  * @param {() => void} [options.onSnapshotFallback] Use ordinary records and report an optional reader failure.
@@ -3350,6 +3355,7 @@ export function viewSummaryForLayer(
     heightM,
     eye,
     corners,
+    frame = null,
     skyFrustum = null,
     shownLayerName,
     throwOnReadError = false,
@@ -3377,6 +3383,7 @@ export function viewSummaryForLayer(
     heightM,
     eye,
     corners,
+    frame,
     skyFrustum,
   });
   const lineVisible =
@@ -3389,17 +3396,23 @@ export function viewSummaryForLayer(
   const rankFrom = inspector?.nearestOnly ? seenFrom : center;
   const { x: cx, y: cy, z: cz } = unitVector(rankFrom.lat, rankFrom.lon);
   const vector = { x: 0, y: 0, z: 0 };
-  const scoreInView = (at, altitudeM) => {
-    if (!member(at, altitudeM)) return -Infinity;
+  const inFrame =
+    frame && clipViewport && !hemisphere && recordFrameTest(frame, Date.now());
+  const pointInView = (at, point) => {
+    if (!at) return false;
+    if (inFrame) return inFrame(layerId, point, null, at);
+    const height =
+      isSatelliteLayer || (aircraft && point.onGround === false)
+        ? (point.altitudeM ?? point.renderAltitudeM)
+        : null;
+    return member(at, height);
+  };
+  const scoreAt = (at) => {
     const { x, y, z } =
       at.x === undefined ? unitVector(at.lat, at.lon, vector) : at;
     return cx * x + cy * y + cz * z;
   };
-  // Airborne contacts with no reported altitude are visible at their drawn height.
-  const seenHeightM = (point) =>
-    isSatelliteLayer || (aircraft && point?.onGround === false)
-      ? (point?.altitudeM ?? point?.renderAltitudeM)
-      : null;
+  const scoreInView = (at) => (member(at) ? scoreAt(at) : -Infinity);
   const keep = Math.max(0, Math.floor(perLayer));
   const minimumScore = Number.isFinite(inspector?.sampleRadiusKm)
     ? Math.cos(inspector.sampleRadiusKm / EARTH_RADIUS_KM)
@@ -3557,7 +3570,8 @@ export function viewSummaryForLayer(
         }
         continue;
       }
-      score = scoreInView(at, seenHeightM(point));
+      if (pointInView(at, point)) score = scoreAt(at);
+      else if (indexed) continue;
       if (Array.isArray(point?.parts)) {
         for (const part of point.parts) {
           const position = recordPosition(part);
@@ -3680,7 +3694,7 @@ export function viewSummaryForLayer(
           if (
             dual
               ? distanceKm(dual.anchor, at) <= inspector.radius
-              : scoreInView(at, seenHeightM(point)) !== -Infinity
+              : pointInView(at, point)
           )
             continue;
           if (
@@ -3844,6 +3858,7 @@ export function viewSummaryForLayer(
                     corners,
                     eye,
                     heightM,
+                    frame,
                   ])
                 : '',
             }

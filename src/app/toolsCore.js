@@ -396,6 +396,7 @@ export function createApplicationToolsCore({
       ),
     openSetup: () =>
       useRunsStore(applicationPinia()).openSetup(DIRECTIONS_WORKFLOW),
+    annotations,
   });
   defer(() => directionsWorkflow?.destroy());
   const areaHost = installAreaHost(useAreasStore(applicationPinia()), {

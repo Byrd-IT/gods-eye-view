@@ -83,9 +83,23 @@ async function isServerFeedFailure(response, signal) {
   }
 }
 
-/** Request and validate a complete USGS snapshot before it can replace displayed events. */
+const FEEDS = 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/';
+const DAY_MS = 86_400_000;
+/** The smallest feed that covers these days. */
+const feedFor = (days) =>
+  days <= 1
+    ? 'all_day.geojson'
+    : days <= 7
+      ? '2.5_week.geojson'
+      : '2.5_month.geojson';
+/**
+ * Request and validate a complete USGS snapshot before it can replace displayed
+ * events: the last 24 hours, or the last `days` (at most 30, the longest feed USGS
+ * publishes).
+ */
 export function createUsgsEarthquakeSource({
   fetchImpl = (...args) => globalThis.fetch(...args),
+  now = Date.now,
 } = {}) {
   /**
    * The rows with how fresh they are: when the server answers from its own
@@ -93,9 +107,9 @@ export function createUsgsEarthquakeSource({
    * and the layer reports that instead of narrating an old quake as live.
    * @returns {Promise<{rows: object[], stale: boolean, retryAfterSec: number|null}>}
    */
-  async function getSnapshotDetail({ signal } = {}) {
+  async function getSnapshotDetail({ signal, days = 1 } = {}) {
     signal?.throwIfAborted();
-    const response = await fetchImpl(API_URL, { signal });
+    const response = await fetchImpl(FEEDS + feedFor(days), { signal });
     if (!response.ok) {
       if (await isServerFeedFailure(response, signal))
         throw new Error(msg('Live earthquake feed is unavailable'));
@@ -105,8 +119,12 @@ export function createUsgsEarthquakeSource({
     signal?.throwIfAborted();
     const rows = normalizeEarthquakeSnapshot(payload);
     if (!rows) throw new Error('Malformed USGS response');
+    const since = now() - days * DAY_MS;
     return {
-      rows,
+      rows:
+        days <= 1
+          ? rows
+          : rows.filter((row) => row.time !== null && row.time >= since),
       stale: response.headers?.get?.('X-Data-Stale') === 'true',
       retryAfterSec: secondsFrom(response.headers?.get?.('Retry-After')),
     };
@@ -114,8 +132,8 @@ export function createUsgsEarthquakeSource({
 
   return {
     /** The earthquake rows (see getSnapshotDetail for staleness). */
-    async getSnapshot({ signal } = {}) {
-      return (await getSnapshotDetail({ signal })).rows;
+    async getSnapshot(options = {}) {
+      return (await getSnapshotDetail(options)).rows;
     },
     getSnapshotDetail,
   };

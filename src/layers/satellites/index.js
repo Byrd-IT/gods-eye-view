@@ -87,6 +87,7 @@ export function createSatellitesLayer({
       resolveSatelliteForPass: parts.orbits.resolveSatelliteForPass,
       getAnalystRecords: parts.records.getAnalystRecords,
       scoreSatelliteNameMatch: parts.orbits.scoreSatelliteNameMatch,
+      getContextRecord: parts.records.getContextRecord,
       getNearbyRecords: parts.records.getNearbyRecords,
       getViewRecords: parts.records.getViewRecords,
       describeSatellite: parts.records.describeSatellite,

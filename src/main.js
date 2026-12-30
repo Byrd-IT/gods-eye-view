@@ -1,3 +1,4 @@
+import './ui/pageTheme.js';
 import { createStandaloneApplication } from './standalone/application.js';
 import { startPageLocale } from './i18n/page.js';
 import { describeError } from './app/errors.js';
@@ -5,6 +6,11 @@ import { fetchGoogleKey, fetchIonCredential } from './byrdit/serverKeys.js';
 import { t } from './i18n/index.js';
 import { installEsLiveFetch } from './byrdit/esLive/clientRedirect.js';
 import { PHOTON_SETTING as photonSetting } from './search/photonSetting.js';
+import { watchIconFont } from './ui/iconFont.js';
+
+// The icons wait under `<html data-icons-pending>` for their font, and stay
+// empty boxes where it cannot load.
+void watchIconFont(document);
 
 // GEV_ES_LIVE_*: send the USGS quake and ECCC air-quality requests to this
 // server (our Elasticsearch copy). First, so the history router wraps it.
@@ -42,7 +48,7 @@ const application = Promise.all([
     loaderStatus.textContent = t('Error: {message}', {
       message: describeError(error),
     });
-    loaderStatus.style.color = '#ff4444';
+    loaderStatus.classList.add('loader-status--error');
   });
   return app;
 });
