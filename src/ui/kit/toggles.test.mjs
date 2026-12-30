@@ -132,6 +132,11 @@ const SWITCHES = {
     1,
     'Automatic page cycling: the briefing turns its own pages',
   ],
+  // Byrd-IT fork: Measure is Draw's twin in TOOLS.
+  'src/byrdit/measure/MeasureControls.vue': [
+    1,
+    'Measure: a click on the map places a point instead of picking',
+  ],
   'src/ui/views/panels/DrawControls.vue': [
     1,
     'Draw: changes what a click on the map does',
