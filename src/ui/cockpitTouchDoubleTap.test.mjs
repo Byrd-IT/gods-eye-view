@@ -418,9 +418,12 @@ test('a dblclick right after a touch entry is not a second gesture', () => {
     const realNow = performance.now;
     performance.now = () => clock;
     try {
-      // A plain dblclick away from the track is the orbital double-click.
+      // In the Cockpit, a plain dblclick away from the track is the orbital
+      // double-click (upstream leaves the map's own alone outside it).
+      owner.active = true;
       env.input.dblclick({ x: 900, y: 900 });
       assert.equal(orbital.length, 1);
+      owner.active = false;
       const base = {
         pointerType: 'touch',
         pointerId: 1,

@@ -285,13 +285,19 @@ async function peekAndCancel(response) {
  * @returns {Promise<{answer?: object, refused?: number|null}>} Its answer, or
  *   `refused`: the error code of a request it turned down.
  */
-async function askValhalla({ endpoint, action, body, fetchImpl }) {
+async function askValhalla({
+  endpoint,
+  action,
+  body,
+  fetchImpl,
+  // Byrd-IT: what the failure log names and masks.
+  profile,
+  points,
+}) {
   const upstream = `${endpoint.replace(/\/$/, '')}/${action}?json=${encodeURIComponent(JSON.stringify(body))}`;
   const controller = new AbortController();
   // The 12 s budget includes queue wait, so Directions (15 s) hears back.
   const timer = setTimeout(() => controller.abort(), 12000);
-  const profile = body?.costing;
-  const points = (body?.locations ?? []).map(({ lon, lat }) => [lon, lat]);
   const target = routeTargetForLog(endpoint, profile, points, action);
   let startedAt = 0;
   let upstreamStatus = 0;
@@ -431,6 +437,8 @@ async function fetchRoute({
     action: 'route',
     body,
     fetchImpl,
+    profile,
+    points,
   });
   if (refused === VALHALLA_TOO_LONG)
     return { payload: null, error: 'route too long' };
@@ -463,6 +471,8 @@ async function fetchArea({
     action: 'isochrone',
     body: isochroneRequest({ profile, point, minutes, avoid }),
     fetchImpl,
+    profile,
+    points: [point],
   });
   if (refused === VALHALLA_TOO_MUCH_TIME)
     return { payload: null, error: 'time too long' };

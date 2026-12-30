@@ -38,6 +38,12 @@ function harness() {
   const node = () => ({ id: 'n', style: {}, querySelectorAll: () => [] });
   globalThis.document = {
     body: {
+      // Upstream's panel-room pass asks whether a mode owns the panels.
+      matches(selector) {
+        return selector
+          .split(',')
+          .some((part) => this.classList.contains(part.trim().slice(1)));
+      },
       classList: {
         contains: (name) => classes.has(name),
         toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)),
@@ -69,6 +75,8 @@ function harness() {
   const layouts = [];
   owner._syncLeftPanelAdaptiveLayout = () => layouts.push('left');
   owner._syncRightPanelAdaptiveLayout = () => layouts.push('right');
+  // Upstream's panel-room pass needs real panels; it is stubbed like the rails.
+  owner._settlePanelRoom = () => {};
   const flushFrames = () => {
     for (let guard = 0; frames.size && guard < 20; guard += 1) {
       const batch = [...frames.values()];
@@ -100,8 +108,14 @@ function harness() {
   const end = src.indexOf('\n  }\n', start) + 4;
   const toggleCleanView = new Function(
     'document',
+    'useDisplayStore',
+    'applicationPinia',
     `return { ${src.slice(start, end).trim()} }.toggleCleanView;`,
-  )(globalThis.document);
+  )(
+    globalThis.document,
+    () => ({ publishCleanView() {} }),
+    () => null,
+  );
   const chrome = Object.create(PanelChrome.prototype);
   chrome._panelLayout = owner;
   const shell = {

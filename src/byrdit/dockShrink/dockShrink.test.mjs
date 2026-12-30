@@ -87,8 +87,14 @@ function setup({
 } = {}) {
   const window = new Window({ url: 'http://localhost/' });
   const { document } = window;
-  Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
-  Object.defineProperty(window, 'innerHeight', { value: height, configurable: true });
+  Object.defineProperty(window, 'innerWidth', {
+    value: width,
+    configurable: true,
+  });
+  Object.defineProperty(window, 'innerHeight', {
+    value: height,
+    configurable: true,
+  });
   // Layout is synchronous in the tests: the next frame runs at once.
   Object.defineProperty(window, 'requestAnimationFrame', {
     value: (callback) => {
@@ -153,7 +159,8 @@ function setup({
     timers,
     controller,
     button,
-    stored: () => JSON.parse(storage.map.get(DOCK_SHRINK_STORAGE_KEY) ?? 'null'),
+    stored: () =>
+      JSON.parse(storage.map.get(DOCK_SHRINK_STORAGE_KEY) ?? 'null'),
     // MutationObserver callbacks land in a microtask in happy-dom.
     tick: async () => {
       await Promise.resolve();
@@ -205,7 +212,10 @@ test('bind expands the bar, offers the fold button on the dock corner', () => {
   const shrink = page.button(DOCK_SHRINK_IDS.shrink);
   assert.ok(shrink, 'the fold button exists');
   assert.equal(shrink.hidden, false);
-  assert.equal(page.document.body.classList.contains(SEARCH_SHRUNK_CLASS), false);
+  assert.equal(
+    page.document.body.classList.contains(SEARCH_SHRUNK_CLASS),
+    false,
+  );
   assert.equal(
     page.document.body.classList.contains(ASSISTANT_SHRUNK_CLASS),
     false,
@@ -213,7 +223,10 @@ test('bind expands the bar, offers the fold button on the dock corner', () => {
   // 4 px above the topmost dock child (the location bar), flush right.
   assert.equal(shrink.style.left, '1162px');
   assert.equal(shrink.style.top, '672px');
-  assert.equal(shrink.getAttribute('aria-label'), 'Shrink the search and AI bar to a button');
+  assert.equal(
+    shrink.getAttribute('aria-label'),
+    'Shrink the search and AI bar to a button',
+  );
   assert.equal(page.button(DOCK_SHRINK_IDS.searchRestore).hidden, true);
   assert.equal(page.button(DOCK_SHRINK_IDS.assistantRestore).hidden, true);
   assert.equal(page.button(DOCK_SHRINK_IDS.assistantShrink).hidden, true);
@@ -274,7 +287,10 @@ test('shrinking adds the body class, shows the restore and persists', () => {
   assert.deepEqual(page.stored(), { search: true, assistant: false });
   const restore = page.button(DOCK_SHRINK_IDS.searchRestore);
   assert.equal(restore.hidden, false);
-  assert.equal(restore.getAttribute('aria-label'), 'Show the search and AI bar');
+  assert.equal(
+    restore.getAttribute('aria-label'),
+    'Show the search and AI bar',
+  );
   assert.equal(page.button(DOCK_SHRINK_IDS.shrink).hidden, true);
   // Nothing about the assistant is folded, so its restore stays away.
   assert.equal(page.button(DOCK_SHRINK_IDS.assistantRestore).hidden, true);
@@ -382,9 +398,7 @@ test('Ctrl+K while folded expands before a bubble listener sees it', () => {
   page.controller.setSearchShrunk(true);
   const seen = [];
   page.document.addEventListener('keydown', () => {
-    seen.push(
-      page.document.body.classList.contains(SEARCH_SHRUNK_CLASS),
-    );
+    seen.push(page.document.body.classList.contains(SEARCH_SHRUNK_CLASS));
   });
   page.key(page.document.body, { key: 'k', ctrlKey: true });
   assert.deepEqual(seen, [false], 'the field is back before the Omnibar runs');
@@ -421,7 +435,10 @@ test('a live voice session marks the visible buttons and clears afterwards', asy
   page.document.documentElement.classList.remove('assistant-voice-mode');
   await page.tick();
   assert.equal(restore.getAttribute('data-listening'), null);
-  assert.equal(restore.getAttribute('aria-label'), 'Show the search and AI bar');
+  assert.equal(
+    restore.getAttribute('aria-label'),
+    'Show the search and AI bar',
+  );
   page.controller.destroy();
 });
 
@@ -607,7 +624,10 @@ test('destroy hides the buttons and drops the classes and listeners', () => {
   assert.equal(page.button(DOCK_SHRINK_IDS.shrink).hidden, true);
   // A click on the restore after destroy does nothing.
   page.button(DOCK_SHRINK_IDS.searchRestore).click();
-  assert.equal(page.storage.getItem('gev.dockShrink.state'), JSON.stringify({ search: true, assistant: false }));
+  assert.equal(
+    page.storage.getItem('gev.dockShrink.state'),
+    JSON.stringify({ search: true, assistant: false }),
+  );
   // Idempotent.
   assert.doesNotThrow(() => page.controller.destroy());
   page.controller.setSearchShrunk(true);
@@ -631,7 +651,10 @@ test('a page without the dock buttons binds nothing', () => {
   });
   assert.deepEqual(controller.state(), { search: false, assistant: false });
   controller.setSearchShrunk(true);
-  assert.equal(window.document.body.classList.contains(SEARCH_SHRUNK_CLASS), false);
+  assert.equal(
+    window.document.body.classList.contains(SEARCH_SHRUNK_CLASS),
+    false,
+  );
   assert.doesNotThrow(() => controller.destroy());
 });
 
@@ -691,10 +714,7 @@ test('styles: the buttons look like the eye and sit between dock and sheets', ()
     css,
     /#gev-search-restore,\n#gev-assistant-restore \{\n {2}width: 44px;\n {2}height: 44px;/,
   );
-  assert.match(
-    css,
-    /\[hidden\] \{\n {2}display: none !important;/,
-  );
+  assert.match(css, /\[hidden\] \{\n {2}display: none !important;/);
 });
 
 test('styles: clean view, recording, cockpit, playback and sheets hide them', () => {
@@ -714,7 +734,8 @@ test('styles: clean view, recording, cockpit, playback and sheets hide them', ()
 });
 
 test('styles: the listening dot is red, pulses, and respects reduced motion', () => {
-  assert.match(css, /\[data-listening='true'\]::after \{/);
+  // ::before: the kit draws every button's tap area with ::after.
+  assert.match(css, /\[data-listening='true'\]::before \{/);
   assert.match(css, /background: #ff4d4d/);
   assert.match(css, /width: 10px/);
   assert.match(css, /@keyframes gev-dock-shrink-listening/);

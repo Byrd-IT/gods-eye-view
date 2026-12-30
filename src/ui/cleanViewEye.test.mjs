@@ -96,14 +96,21 @@ function fakeTimers() {
  * class imports Cesium and the whole app, so the method runs alone here
  * against a fake document and a `this` that records every member it reads).
  */
-function loadToggleCleanView(documentRef) {
+function loadToggleCleanView(documentRef, publishCleanView) {
   const src = read('src/ui/applicationShell.js');
   const start = src.indexOf('  toggleCleanView(forceEnabled) {');
   assert.ok(start > 0, 'toggleCleanView(forceEnabled) is still in the shell');
   const end = src.indexOf('\n  }\n', start) + 4;
   const method = src.slice(start, end).trim();
-  return new Function('document', `return { ${method} }.toggleCleanView;`)(
+  return new Function(
+    'document',
+    'useDisplayStore',
+    'applicationPinia',
+    `return { ${method} }.toggleCleanView;`,
+  )(
     documentRef,
+    () => ({ publishCleanView }),
+    () => null,
   );
 }
 
@@ -114,10 +121,13 @@ function fakeShell(documentRef, timers) {
   cleanViewBtn.setAttribute('aria-pressed', 'false'); // as in the markup
   const eyeBtn = new FakeElement('clean-view-eye');
   const exitBtn = new FakeElement('clean-view-exit');
-  const toggle = loadToggleCleanView(documentRef);
+  // Stands for the Visual panel's toggle row, which draws the store's value.
+  const toggle = loadToggleCleanView(documentRef, (on) => {
+    cleanViewBtn.classList.toggle('active', on);
+    cleanViewBtn.setAttribute('aria-pressed', String(on));
+  });
   const layoutCalls = [];
   const target = {
-    _cleanViewBtn: cleanViewBtn,
     // Upstream's context cover compares against this revision.
     _cleanViewRevision: 0,
     _cleanViewEye: bindCleanViewEye({
@@ -345,7 +355,6 @@ test('toggling touches only the body class, the buttons and the rail layout hold
   // The proxy throws on any other member (viewer, camera, layers, data):
   // clean view never moves the camera, refetches or changes layer state.
   assert.deepEqual([...app.reads].sort(), [
-    '_cleanViewBtn',
     '_cleanViewEye',
     '_cleanViewRevision',
     '_panelChrome',

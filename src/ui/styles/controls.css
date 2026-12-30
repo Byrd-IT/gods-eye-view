@@ -1100,39 +1100,6 @@ body.ui-clean-view #cesium-credits .cesium-widget-credits * {
   }
 }
 
-/* ── Detection Toggle States ─────────────────── */
-#detection-toggle.active {
-  border-color: rgba(0, 255, 80, 0.6);
-  background: rgba(0, 255, 80, 0.1);
-  box-shadow: 0 0 12px rgba(0, 255, 80, 0.15);
-}
-
-#detection-toggle.active .pp-label {
-  color: rgba(0, 255, 80, 0.9);
-}
-
-#detection-toggle.active .pp-icon {
-  color: rgba(0, 255, 80, 0.9);
-  text-shadow: 0 0 6px rgba(0, 255, 80, 0.5);
-}
-
-#detection-toggle.panoptic {
-  border-color: rgba(0, 255, 80, 0.8);
-  background: rgba(0, 255, 80, 0.18);
-  box-shadow: 0 0 16px rgba(0, 255, 80, 0.25);
-  animation: detection-pulse 2s ease-in-out infinite;
-}
-
-@keyframes detection-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 12px rgba(0, 255, 80, 0.15);
-  }
-  50% {
-    box-shadow: 0 0 22px rgba(0, 255, 80, 0.35);
-  }
-}
-
 /* ── Parameter Slider Panel ──────────────────── */
 #param-slider-panel {
   display: none;
