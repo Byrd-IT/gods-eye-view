@@ -10,8 +10,8 @@ import {
   onMeasureUnitsChange,
 } from '../../data/measureUnits.js';
 import UiButton from '../../ui/kit/UiButton.vue';
-import UiIcon from '../../ui/kit/UiIcon.vue';
 import UiSegmented from '../../ui/kit/UiSegmented.vue';
+import PanelToggleRow from '../../ui/views/panels/PanelToggleRow.vue';
 import { useAreasStore } from '../../ui/stores/areas.js';
 import { useDisplayStore } from '../../ui/stores/display.js';
 import {
@@ -64,22 +64,19 @@ const clear = () => clearMeasurements({ draw: draw.value, act });
 
 <template>
   <div class="pp-toggle-group byrdit-measure" id="measure-group">
-    <UiButton
-      size="regular"
-      class="pp-toggle-btn"
+    <PanelToggleRow
+      as-switch
+      icon="timeline"
+      :label="t('Measure')"
       :pressed="measuring(draw)"
-      pressed-class="active"
-      id="measure-toggle"
+      toggle-id="measure-toggle"
       @click="toggle"
       :title="
         t(
           'Measure distance: click two or more points, then double-click or press Enter. For an area, pick Area or Box in the shape settings.',
         )
       "
-    >
-      <UiIcon class="pp-icon" name="timeline" :size="null" />
-      <span class="pp-label">{{ t('Measure') }}</span>
-    </UiButton>
+    />
     <UiSegmented
       id="measure-units"
       class="pp-mode-seg"

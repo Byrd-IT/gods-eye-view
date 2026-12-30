@@ -60,6 +60,9 @@ const POP_OBSTACLES = [
   '.gev-panel-rail .ui-rail__item',
   '.gev-panel-rail .ui-rail__label',
   '#top-center-actions',
+  // Byrd-IT: the fork's tall right rail pushes the card inward; never onto the
+  // title.
+  '#title-bar',
 ].join(', ');
 // Right to left the corner is the top left one: boxes are mirrored, and the
 // placement counts from the line's end (`inset-inline-end`) either way.
