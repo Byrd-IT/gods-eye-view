@@ -699,9 +699,7 @@ export function createAircraftIcons({
   };
   /** The delayed instant (epoch ms) every untracked contact is drawn at. */
   const _displayMs = (wallMs) =>
-    followsClock()
-      ? state.now()
-      : (wallMs ?? Date.now()) - _liveDelayMs();
+    followsClock() ? state.now() : (wallMs ?? Date.now()) - _liveDelayMs();
   const drawnClock = new MotionClock();
   // An icon is drawn behind real time and moves on from its last report.
   setDrawnPoint(layerId, (record, id, out, wallMs) => {
