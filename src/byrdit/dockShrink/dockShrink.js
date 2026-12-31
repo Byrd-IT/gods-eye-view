@@ -295,8 +295,28 @@ export function bindDockShrink({
     return hit && hit !== button && !button.contains(hit) ? hit : null;
   };
 
+  /**
+   * Where the controls inside a scrolled surface sit once it is scrolled back
+   * to its top. The chat opens at its newest message, so its header (close,
+   * settings) is out of view when the button is placed and would come back
+   * under it.
+   */
+  const scrolledOutRects = (surface) => {
+    const scrolled = Number(surface?.scrollTop) || 0;
+    if (!scrolled) return [];
+    return [...surface.querySelectorAll(INTERACTIVE_SELECTOR)]
+      .map(rectOf)
+      .filter(Boolean)
+      .map(({ left, right, top, bottom }) => ({
+        left,
+        right,
+        top: top + scrolled,
+        bottom: bottom + scrolled,
+      }));
+  };
+
   /** Put a corner button on the free spot `cornerSpot` finds for `rect`. */
-  const placeAbove = (button, rect) => {
+  const placeAbove = (button, rect, surface = null) => {
     // Re-measure only when the surface or the window changed: the scan reads
     // every control's box, too much for each dock mutation.
     const key = [
@@ -316,7 +336,10 @@ export function bindDockShrink({
       const cover = coveringElement(button);
       if (!cover || stuckFor.get(button) === key) return;
       stuckFor.set(button, key);
-      const { left, top } = cornerSpot(rect, [cover.getBoundingClientRect()]);
+      const { left, top } = cornerSpot(rect, [
+        cover.getBoundingClientRect(),
+        ...scrolledOutRects(surface),
+      ]);
       button.style.left = `${left}px`;
       button.style.top = `${top}px`;
       button.style.right = 'auto';
@@ -325,7 +348,7 @@ export function bindDockShrink({
     }
     placedFor.set(button, key);
     stuckFor.delete(button);
-    const { left, top } = cornerSpot(rect);
+    const { left, top } = cornerSpot(rect, scrolledOutRects(surface));
     button.style.left = `${left}px`;
     button.style.top = `${top}px`;
     button.style.right = 'auto';
@@ -433,7 +456,7 @@ export function bindDockShrink({
 
     const showAssistantShrink = !!panel && !state.assistant;
     setShown(assistantShrink, showAssistantShrink);
-    if (showAssistantShrink) placeAbove(assistantShrink, rectOf(panel));
+    if (showAssistantShrink) placeAbove(assistantShrink, rectOf(panel), panel);
 
     // Restores: the search bar whenever it is folded; the assistant only
     // while an assistant surface is open (nothing to restore otherwise).

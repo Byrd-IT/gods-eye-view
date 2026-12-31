@@ -552,6 +552,30 @@ test('the assistant fold button rides an open panel', async () => {
   page.controller.destroy();
 });
 
+test('a header control scrolled out of an open chat is not covered later', async () => {
+  const page = setup();
+  // The chat opens at its newest message: the close button is scrolled away
+  // and comes back to top 264, where the button would sit, once scrolled up.
+  const close = page.document.createElement('button');
+  close.getBoundingClientRect = () =>
+    asRect({ left: 972, top: 64, right: 1000, bottom: 92 });
+  page.chatPanel.append(close);
+  Object.defineProperty(page.chatPanel, 'scrollTop', { value: 200 });
+  page.chatPanel.hidden = false;
+  page.voice.setAttribute('data-chat-open', 'true');
+  await page.tick();
+  const fold = page.button(DOCK_SHRINK_IDS.assistantShrink);
+  assert.equal(fold.hidden, false);
+  const left = parseFloat(fold.style.left);
+  const top = parseFloat(fold.style.top);
+  assert.equal(
+    left < 1000 && left + 28 > 972 && top < 292 && top + 28 > 264,
+    false,
+    `covers the close button's place (${left},${top})`,
+  );
+  page.controller.destroy();
+});
+
 test('a voice panel that mounts by itself is seen (childList) and shown, with its fold button', async () => {
   const page = setup();
   // A fold stored while nothing was open (review r1): the next surface that
