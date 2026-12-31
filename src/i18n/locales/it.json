@@ -3613,7 +3613,6 @@
   "Show live flights": "Mostra i voli live",
   "AI chat": "Chat IA",
   "GEV CHAT": "CHAT GEV",
-  "Ask about the map. Tell it where to go.": "Fai domande sulla mappa. Digli dove andare.",
   "Close chat": "Chiudi la chat",
   "Conversation": "Conversazione",
   "Explore with a question": "Esplora con una domanda",
@@ -3642,7 +3641,6 @@
   "Connecting…": "Connessione…",
   "Thinking…": "Sto pensando…",
   "Working on the map…": "Sto lavorando sulla mappa…",
-  "Silent chat · microphone off": "Chat silenziosa · microfono spento",
   "Reply interrupted. You can try again.": "Risposta interrotta. Puoi riprovare.",
   "Could not connect. Try again.": "Impossibile connettersi. Riprova.",
   "Session ended. Send a message to start a new conversation.": "Sessione terminata. Invia un messaggio per iniziare una nuova conversazione.",
@@ -6745,5 +6743,13 @@
   "key hint|RESET": "RIPRISTINA",
   "key hint|TILT": "INCLINA",
   "key hint|ZOOM": "AVVICINA/ALLONTANA",
-  "key|Home": "Home"
+  "key|Home": "Home",
+  "Expand chat to a full-height column": "Espandi la chat in una colonna a tutta altezza",
+  "What's flying over London right now?": "Cosa sta volando su Londra in questo momento?",
+  "Where are the biggest fires today?": "Dove sono gli incendi più grandi oggi?",
+  "Show ships near Rotterdam": "Mostra le navi vicino a Rotterdam",
+  "Any strong earthquakes this week?": "Ci sono stati forti terremoti questa settimana?",
+  "Take me to Tokyo": "Portami a Tokyo",
+  "Try “{example}”": "Prova “{example}”",
+  "No recent questions": "Nessuna domanda recente"
 }

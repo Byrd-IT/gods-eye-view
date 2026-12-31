@@ -3719,7 +3719,6 @@
   "Show live flights": "Покажи рейсы в реальном времени",
   "AI chat": "Чат с ИИ",
   "GEV CHAT": "ЧАТ GEV",
-  "Ask about the map. Tell it where to go.": "Задайте вопрос о карте. Укажите, куда перейти.",
   "Close chat": "Закрыть чат",
   "Conversation": "Разговор",
   "Explore with a question": "Начните с вопроса",
@@ -3748,7 +3747,6 @@
   "Connecting…": "Подключение…",
   "Thinking…": "Думаю…",
   "Working on the map…": "Работаю с картой…",
-  "Silent chat · microphone off": "Текстовый чат · микрофон выключен",
   "Reply interrupted. You can try again.": "Ответ прерван. Попробуйте ещё раз.",
   "Could not connect. Try again.": "Не удалось подключиться. Попробуйте ещё раз.",
   "Session ended. Send a message to start a new conversation.": "Сессия завершена. Отправьте сообщение, чтобы начать новый разговор.",
@@ -6946,5 +6944,13 @@
   "key hint|RESET": "СБРОС",
   "key hint|TILT": "НАКЛОН",
   "key hint|ZOOM": "МАСШТАБ",
-  "key|Home": "Home"
+  "key|Home": "Home",
+  "Expand chat to a full-height column": "Развернуть чат во всю высоту",
+  "What's flying over London right now?": "Что сейчас летит над Лондоном?",
+  "Where are the biggest fires today?": "Где сегодня самые крупные пожары?",
+  "Show ships near Rotterdam": "Покажи суда возле Роттердама",
+  "Any strong earthquakes this week?": "Были ли сильные землетрясения на этой неделе?",
+  "Take me to Tokyo": "Перенеси меня в Токио",
+  "Try “{example}”": "Попробуйте «{example}»",
+  "No recent questions": "Недавних вопросов нет"
 }

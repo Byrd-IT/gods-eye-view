@@ -3407,7 +3407,6 @@
   "Show live flights": "显示实时航班",
   "AI chat": "AI 聊天",
   "GEV CHAT": "GEV 聊天",
-  "Ask about the map. Tell it where to go.": "询问地图信息，或指定前往的位置。",
   "Close chat": "关闭聊天",
   "Conversation": "对话",
   "Explore with a question": "从提问开始探索",
@@ -3436,7 +3435,6 @@
   "Connecting…": "正在连接…",
   "Thinking…": "正在思考…",
   "Working on the map…": "正在操作地图…",
-  "Silent chat · microphone off": "静默聊天 · 麦克风已关闭",
   "Reply interrupted. You can try again.": "回复已中断。请重试。",
   "Could not connect. Try again.": "无法连接。请重试。",
   "Session ended. Send a message to start a new conversation.": "会话已结束。发送消息以开始新对话。",
@@ -6343,5 +6341,13 @@
   "key hint|RESET": "复位",
   "key hint|TILT": "倾斜",
   "key hint|ZOOM": "缩放",
-  "key|Home": "Home"
+  "key|Home": "Home",
+  "Expand chat to a full-height column": "将聊天展开为全高栏",
+  "What's flying over London right now?": "现在有哪些飞机在伦敦上空？",
+  "Where are the biggest fires today?": "今天最大的火灾在哪里？",
+  "Show ships near Rotterdam": "显示鹿特丹附近的船舶",
+  "Any strong earthquakes this week?": "本周有强震吗？",
+  "Take me to Tokyo": "带我去东京",
+  "Try “{example}”": "试试“{example}”",
+  "No recent questions": "暂无最近的提问"
 }

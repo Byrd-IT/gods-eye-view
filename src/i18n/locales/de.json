@@ -3510,7 +3510,6 @@
   "Show live flights": "Live-Flüge anzeigen",
   "AI chat": "KI-Chat",
   "GEV CHAT": "GEV-CHAT",
-  "Ask about the map. Tell it where to go.": "Fragen zur Karte stellen und Ziele nennen.",
   "Close chat": "Chat schließen",
   "Conversation": "Gespräch",
   "Explore with a question": "Mit einer Frage erkunden",
@@ -3539,7 +3538,6 @@
   "Connecting…": "Verbindet…",
   "Thinking…": "Denkt nach…",
   "Working on the map…": "Arbeitet an der Karte…",
-  "Silent chat · microphone off": "Chat ohne Ton · Mikrofon aus",
   "Reply interrupted. You can try again.": "Antwort unterbrochen. Erneut versuchen.",
   "Could not connect. Try again.": "Verbindung fehlgeschlagen. Erneut versuchen.",
   "Session ended. Send a message to start a new conversation.": "Sitzung beendet. Für ein neues Gespräch eine Nachricht senden.",
@@ -6544,5 +6542,13 @@
   "key hint|RESET": "ZURÜCKSETZEN",
   "key hint|TILT": "NEIGEN",
   "key hint|ZOOM": "ZOOMEN",
-  "key|Home": "Pos1"
+  "key|Home": "Pos1",
+  "Expand chat to a full-height column": "Chat als Spalte in voller Höhe anzeigen",
+  "What's flying over London right now?": "Was fliegt gerade über London?",
+  "Where are the biggest fires today?": "Wo sind heute die größten Brände?",
+  "Show ships near Rotterdam": "Schiffe bei Rotterdam anzeigen",
+  "Any strong earthquakes this week?": "Gab es diese Woche starke Erdbeben?",
+  "Take me to Tokyo": "Bring mich nach Tokio",
+  "Try “{example}”": "Probier „{example}“",
+  "No recent questions": "Keine letzten Fragen"
 }

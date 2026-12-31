@@ -2866,7 +2866,6 @@
   "Show earthquakes": "Visa jordbävningar",
   "AI chat": "AI-chatt",
   "GEV CHAT": "GEV-CHATT",
-  "Ask about the map. Tell it where to go.": "Fråga om kartan. Säg vart den ska flyga.",
   "Close chat": "Stäng chatten",
   "Conversation": "Konversation",
   "Explore with a question": "Utforska med en fråga",
@@ -2896,7 +2895,6 @@
   "Connecting…": "Ansluter …",
   "Thinking…": "Tänker …",
   "Working on the map…": "Arbetar med kartan …",
-  "Silent chat · microphone off": "Tyst chatt · mikrofon av",
   "Reply interrupted. You can try again.": "Svaret avbröts. Försök igen.",
   "Could not connect. Try again.": "Kunde inte ansluta. Försök igen.",
   "Session ended. Send a message to start a new conversation.": "Sessionen avslutades. Skicka ett meddelande för att starta en ny konversation.",
@@ -6544,5 +6542,13 @@
   "key hint|RESET": "ÅTERSTÄLLER",
   "key hint|TILT": "LUTAR",
   "key hint|ZOOM": "ZOOMAR",
-  "key|Home": "Home"
+  "key|Home": "Home",
+  "Expand chat to a full-height column": "Visa chatten som en kolumn i full höjd",
+  "What's flying over London right now?": "Vad flyger över London just nu?",
+  "Where are the biggest fires today?": "Var är de största bränderna i dag?",
+  "Show ships near Rotterdam": "Visa fartyg nära Rotterdam",
+  "Any strong earthquakes this week?": "Några kraftiga jordbävningar i veckan?",
+  "Take me to Tokyo": "Ta mig till Tokyo",
+  "Try “{example}”": "Prova ”{example}”",
+  "No recent questions": "Inga senaste frågor"
 }
