@@ -6308,12 +6308,9 @@
   "{n} mi²": "{n} mi²",
   "{n} NM²": "{n} NM²",
   "OPEN PUBLIC MAP": "公開マップを開く",
-  "Add provider keys with Power Up, or change the color theme or the language": "［パワーアップ］でプロバイダーのキーを追加するか、カラーテーマや言語を変更します",
   "Automatic page cycling": "ページの自動切り替え",
   "Cockpit weather effects": "コックピットの天候エフェクト",
   "Color theme": "カラーテーマ",
-  "Color theme: {theme}": "カラーテーマ：{theme}",
-  "Change the color theme": "カラーテーマを変更",
   "GET KEY": "キーを取得",
   "MANAGE": "管理",
   "No outline: {places}": "輪郭なし：{places}",
@@ -6349,5 +6346,7 @@
   "Any strong earthquakes this week?": "今週、強い地震はあった？",
   "Take me to Tokyo": "東京へ連れて行って",
   "Try “{example}”": "「{example}」と聞いてみる",
-  "No recent questions": "最近の質問はありません"
+  "No recent questions": "最近の質問はありません",
+  "Reset Visual to its defaults: Normal look, Classic color theme, HUD, Sonar, quality, frame rate, sky, scope, labels and effects": "ビジュアルを既定に戻す：標準の見た目、カラーテーマ「クラシック」、HUD、ソナー、画質、フレームレート、空、スコープ、ラベル、エフェクト",
+  "Add provider keys with Power Up, or change the language": "［パワーアップ］でプロバイダーのキーを追加するか、言語を変更します"
 }

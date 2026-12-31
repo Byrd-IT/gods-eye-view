@@ -6509,12 +6509,9 @@
   "{n} mi²": "{n} mi²",
   "{n} NM²": "{n} sm²",
   "OPEN PUBLIC MAP": "ÖFFENTLICHE KARTE ÖFFNEN",
-  "Add provider keys with Power Up, or change the color theme or the language": "Über „STARTKLAR“ Anbieterschlüssel hinzufügen oder das Farbschema oder die Sprache ändern",
   "Automatic page cycling": "Automatischer Seitenwechsel",
   "Cockpit weather effects": "Cockpit-Wettereffekte",
   "Color theme": "Farbschema",
-  "Color theme: {theme}": "Farbschema: {theme}",
-  "Change the color theme": "Farbschema ändern",
   "GET KEY": "SCHLÜSSEL HOLEN",
   "MANAGE": "VERWALTEN",
   "No outline: {places}": "Kein Umriss: {places}",
@@ -6550,5 +6547,7 @@
   "Any strong earthquakes this week?": "Gab es diese Woche starke Erdbeben?",
   "Take me to Tokyo": "Bring mich nach Tokio",
   "Try “{example}”": "Probier „{example}“",
-  "No recent questions": "Keine letzten Fragen"
+  "No recent questions": "Keine letzten Fragen",
+  "Reset Visual to its defaults: Normal look, Classic color theme, HUD, Sonar, quality, frame rate, sky, scope, labels and effects": "Darstellung auf die Standardwerte zurücksetzen: normaler Look, Farbschema „Klassisch“, HUD, Sonar, Qualität, Bildrate, Himmel, Scope, Beschriftungen und Effekte",
+  "Add provider keys with Power Up, or change the language": "Über „STARTKLAR“ Anbieterschlüssel hinzufügen oder die Sprache ändern"
 }

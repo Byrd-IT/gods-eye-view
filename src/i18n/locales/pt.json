@@ -6710,12 +6710,9 @@
   "{n} mi²": "{n} mi²",
   "{n} NM²": "{n} NM²",
   "OPEN PUBLIC MAP": "ABRIR MAPA PÚBLICO",
-  "Add provider keys with Power Up, or change the color theme or the language": "Use \"ATIVAR\" para adicionar chaves de provedores ou troque o tema de cores ou o idioma",
   "Automatic page cycling": "Alternância automática de páginas",
   "Cockpit weather effects": "Efeitos de clima na cabine",
   "Color theme": "Tema de cores",
-  "Color theme: {theme}": "Tema de cores: {theme}",
-  "Change the color theme": "Mudar o tema de cores",
   "GET KEY": "OBTER CHAVE",
   "MANAGE": "GERENCIAR",
   "No outline: {places}": "Sem contorno: {places}",
@@ -6751,5 +6748,7 @@
   "Any strong earthquakes this week?": "Houve terremotos fortes esta semana?",
   "Take me to Tokyo": "Leve-me a Tóquio",
   "Try “{example}”": "Experimente “{example}”",
-  "No recent questions": "Nenhuma pergunta recente"
+  "No recent questions": "Nenhuma pergunta recente",
+  "Reset Visual to its defaults: Normal look, Classic color theme, HUD, Sonar, quality, frame rate, sky, scope, labels and effects": "Redefinir o Visual para o padrão: aparência Normal, tema de cores Clássico, HUD, Sonar, qualidade, taxa de quadros, céu, mira, rótulos e efeitos",
+  "Add provider keys with Power Up, or change the language": "Use \"ATIVAR\" para adicionar chaves de provedores ou troque o idioma"
 }

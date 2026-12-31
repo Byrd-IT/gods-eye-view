@@ -6308,12 +6308,9 @@
   "{n} mi²": "{n} 平方英里",
   "{n} NM²": "{n} 平方海里",
   "OPEN PUBLIC MAP": "打開公共地圖",
-  "Add provider keys with Power Up, or change the color theme or the language": "在“增強”中添加服務商密鑰，或切換顏色主題或語言",
   "Automatic page cycling": "自動輪換頁面",
   "Cockpit weather effects": "座艙天氣效果",
   "Color theme": "顏色主題",
-  "Color theme: {theme}": "顏色主題：{theme}",
-  "Change the color theme": "更改顏色主題",
   "GET KEY": "獲取密鑰",
   "MANAGE": "管理",
   "No outline: {places}": "無輪廓：{places}",
@@ -6349,5 +6346,7 @@
   "Any strong earthquakes this week?": "本週有強震嗎？",
   "Take me to Tokyo": "帶我去東京",
   "Try “{example}”": "試試“{example}”",
-  "No recent questions": "暫無最近的提問"
+  "No recent questions": "暫無最近的提問",
+  "Reset Visual to its defaults: Normal look, Classic color theme, HUD, Sonar, quality, frame rate, sky, scope, labels and effects": "將視覺恢復為默認設置：常規外觀、“經典”顏色主題、HUD、聲吶、畫質、幀率、天空、視域、標籤和效果",
+  "Add provider keys with Power Up, or change the language": "在“增強”中添加服務商密鑰，或切換語言"
 }

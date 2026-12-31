@@ -6710,12 +6710,9 @@
   "{n} mi²": "{n} מייל²",
   "{n} NM²": "{n} מייל ימי²",
   "OPEN PUBLIC MAP": "פתח מפה ציבורית",
-  "Add provider keys with Power Up, or change the color theme or the language": "הוסף מפתחות של ספקים דרך \"שדרוג\", או שנה את ערכת הצבעים או את השפה",
   "Automatic page cycling": "מעבר אוטומטי בין עמודים",
   "Cockpit weather effects": "אפקטי מזג האוויר של תא הטייס",
   "Color theme": "ערכת צבעים",
-  "Color theme: {theme}": "ערכת צבעים: {theme}",
-  "Change the color theme": "שינוי ערכת הצבעים",
   "GET KEY": "השגת מפתח",
   "MANAGE": "ניהול",
   "No outline: {places}": "אין קו מתאר: {places}",
@@ -6751,5 +6748,7 @@
   "Any strong earthquakes this week?": "היו רעידות אדמה חזקות השבוע?",
   "Take me to Tokyo": "קח אותי לטוקיו",
   "Try “{example}”": "נסה „{example}”",
-  "No recent questions": "אין שאלות אחרונות"
+  "No recent questions": "אין שאלות אחרונות",
+  "Reset Visual to its defaults: Normal look, Classic color theme, HUD, Sonar, quality, frame rate, sky, scope, labels and effects": "איפוס הגדרות התצוגה לברירות המחדל: מראה רגיל, ערכת צבעים קלאסית, HUD, סונאר, איכות, קצב פריימים, שמיים, סקופ, תוויות ואפקטים",
+  "Add provider keys with Power Up, or change the language": "הוסף מפתחות של ספקים דרך \"שדרוג\", או שנה את השפה"
 }

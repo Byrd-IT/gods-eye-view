@@ -7313,12 +7313,9 @@
   "{n} mi²": "{n} ميل²",
   "{n} NM²": "{n} ميل بحري²",
   "OPEN PUBLIC MAP": "فتح الخريطة العامة",
-  "Add provider keys with Power Up, or change the color theme or the language": "أضف مفاتيح المزوّدين عبر «تشغيل»، أو غيّر سمة الألوان أو اللغة",
   "Automatic page cycling": "التدوير التلقائي للصفحات",
   "Cockpit weather effects": "مؤثرات الطقس في القمرة",
   "Color theme": "سمة الألوان",
-  "Color theme: {theme}": "سمة الألوان: {theme}",
-  "Change the color theme": "تغيير سمة الألوان",
   "GET KEY": "الحصول على مفتاح",
   "MANAGE": "إدارة",
   "No outline: {places}": "بلا مخطط: {places}",
@@ -7354,5 +7351,7 @@
   "Any strong earthquakes this week?": "هل وقعت زلازل قوية هذا الأسبوع؟",
   "Take me to Tokyo": "خذني إلى طوكيو",
   "Try “{example}”": "جرّب «{example}»",
-  "No recent questions": "لا توجد أسئلة حديثة"
+  "No recent questions": "لا توجد أسئلة حديثة",
+  "Reset Visual to its defaults: Normal look, Classic color theme, HUD, Sonar, quality, frame rate, sky, scope, labels and effects": "إعادة المرئيات إلى إعداداتها الافتراضية: المظهر العادي وسمة الألوان الكلاسيكية وHUD والسونار والجودة ومعدل الإطارات والسماء والمنظار والتسميات والمؤثرات",
+  "Add provider keys with Power Up, or change the language": "أضف مفاتيح المزوّدين عبر «تشغيل»، أو غيّر اللغة"
 }

@@ -6911,12 +6911,9 @@
   "{n} mi²": "{n} миль²",
   "{n} NM²": "{n} мор. миль²",
   "OPEN PUBLIC MAP": "ВІДКРИТИ ПУБЛІЧНУ КАРТУ",
-  "Add provider keys with Power Up, or change the color theme or the language": "Додайте ключі постачальників через «ЗАПУСК» або змініть колірну тему чи мову",
   "Automatic page cycling": "Автоматичне гортання сторінок",
   "Cockpit weather effects": "Погодні ефекти кабіни",
   "Color theme": "Колірна тема",
-  "Color theme: {theme}": "Колірна тема: {theme}",
-  "Change the color theme": "Змінити колірну тему",
   "GET KEY": "ОТРИМАТИ КЛЮЧ",
   "MANAGE": "КЕРУВАТИ",
   "No outline: {places}": "Немає контуру: {places}",
@@ -6952,5 +6949,7 @@
   "Any strong earthquakes this week?": "Чи були сильні землетруси цього тижня?",
   "Take me to Tokyo": "Перенеси мене до Токіо",
   "Try “{example}”": "Спробуйте «{example}»",
-  "No recent questions": "Немає нещодавніх запитань"
+  "No recent questions": "Немає нещодавніх запитань",
+  "Reset Visual to its defaults: Normal look, Classic color theme, HUD, Sonar, quality, frame rate, sky, scope, labels and effects": "Скинути «Візуал» до типових налаштувань: звичайний вигляд, колірна тема «Класичний», HUD, сонар, якість, частота кадрів, небо, приціл, підписи та ефекти",
+  "Add provider keys with Power Up, or change the language": "Додайте ключі постачальників через «ЗАПУСК» або змініть мову"
 }

@@ -6509,12 +6509,9 @@
   "{n} mi²": "{n} mi²",
   "{n} NM²": "{n} NM²",
   "OPEN PUBLIC MAP": "ÖPPNA OFFENTLIG KARTA",
-  "Add provider keys with Power Up, or change the color theme or the language": "Lägg till leverantörsnycklar med ”Koppla på” eller ändra färgtema eller språk",
   "Automatic page cycling": "Automatisk sidväxling",
   "Cockpit weather effects": "Vädereffekter i cockpit",
   "Color theme": "Färgtema",
-  "Color theme: {theme}": "Färgtema: {theme}",
-  "Change the color theme": "Byt färgtema",
   "GET KEY": "HÄMTA NYCKEL",
   "MANAGE": "HANTERA",
   "No outline: {places}": "Ingen kontur: {places}",
@@ -6550,5 +6547,7 @@
   "Any strong earthquakes this week?": "Några kraftiga jordbävningar i veckan?",
   "Take me to Tokyo": "Ta mig till Tokyo",
   "Try “{example}”": "Prova ”{example}”",
-  "No recent questions": "Inga senaste frågor"
+  "No recent questions": "Inga senaste frågor",
+  "Reset Visual to its defaults: Normal look, Classic color theme, HUD, Sonar, quality, frame rate, sky, scope, labels and effects": "Återställ Visuellt till standard: stilen ”Normal”, färgtemat ”Klassisk”, HUD, Sonar, kvalitet, bildfrekvens, himmel, Scope, etiketter och effekter",
+  "Add provider keys with Power Up, or change the language": "Lägg till leverantörsnycklar med ”Koppla på” eller ändra språk"
 }
