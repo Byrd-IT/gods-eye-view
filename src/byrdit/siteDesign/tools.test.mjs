@@ -234,6 +234,33 @@ test('clicking the first corner closes the footprint', () => {
   assert.equal(calls[calls.length - 1][0], 'drawClose');
 });
 
+test('clicking the first corner closes on ground far above sea level', () => {
+  const r = rig();
+  // A rural site 800 m above the ellipsoid, a new design so the panel's hint
+  // (the average of finished buildings' ground) is still 0. Projecting the
+  // first corner at the hint alone put it ~0.5 km of pixels away from the
+  // pointer and the footprint could never be closed by clicking it.
+  const GROUND = 800;
+  r.viewer.scene.globe.pick = () => 'hit';
+  r.cesium.Cartographic.fromCartesian = () => ({
+    longitude: 0,
+    latitude: 0,
+    height: GROUND,
+  });
+  r.cesium.SceneTransforms.worldToWindowCoordinates = (_scene, p) =>
+    Math.abs(Number(p.h) - GROUND) < 0.001
+      ? { x: 400, y: 200 }
+      : { x: 40, y: 20 };
+  const { tools, calls } = toolsOn(r);
+  tools.setMode('draw');
+  r.fire('click', { position: { x: 400, y: 200 } });
+  r.fire('click', { position: { x: 500, y: 200 } });
+  r.fire('click', { position: { x: 500, y: 260 } });
+  assert.equal(tools.draft().length, 3);
+  r.fire('click', { position: { x: 400, y: 200 } });
+  assert.equal(calls[calls.length - 1][0], 'drawClose');
+});
+
 test('Escape cancels a draw, but not while the person is typing in a field', () => {
   const r = rig();
   const { tools, calls } = toolsOn(r);

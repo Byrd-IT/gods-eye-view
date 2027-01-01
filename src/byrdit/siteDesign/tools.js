@@ -98,6 +98,25 @@ export function createSiteDesignTools({
     savedCameraInputs = null;
   }
 
+  /**
+   * The terrain height under a canvas position, for projecting a corner back
+   * to the screen: the pick that answered the click's lon/lat answers this too.
+   * The tiles are never read. null when the globe cannot say.
+   */
+  function pickedHeightAt(position) {
+    try {
+      const ray = viewer.camera?.getPickRay?.(
+        new cesium.Cartesian2(position.x, position.y),
+      );
+      const hit = ray ? viewer.scene.globe.pick(ray, viewer.scene) : null;
+      const carto = hit ? cesium.Cartographic.fromCartesian(hit) : null;
+      const height = Number(carto?.height);
+      return Number.isFinite(height) ? height : null;
+    } catch {
+      return null;
+    }
+  }
+
   /** The lon/lat under a canvas position: the terrain globe, never the tiles. */
   function worldAt(position) {
     if (!position) return null;
@@ -119,7 +138,11 @@ export function createSiteDesignTools({
     );
     const lon = Number(point?.lon);
     const lat = Number(point?.lat);
-    return Number.isFinite(lon) && Number.isFinite(lat) ? { lon, lat } : null;
+    if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
+    // Keep the height the pick landed on: on ground well above sea level,
+    // projecting the corner at the panel's hint alone put it far from the
+    // pointer, so clicking the first corner never closed the footprint.
+    return { lon, lat, heightM: pickedHeightAt(position) };
   }
 
   const project = (handle) => {
@@ -164,7 +187,11 @@ export function createSiteDesignTools({
     if (draft.length < 3 || !position) return false;
     const spot = project({
       ...draft[0],
-      heightM: Number(groundHintM?.() ?? 0),
+      // The corner's own picked height first: the hint is the panel's average
+      // of the finished buildings, and a footprint on high ground has none yet.
+      heightM: Number.isFinite(draft[0].heightM)
+        ? Number(draft[0].heightM)
+        : Number(groundHintM?.() ?? 0),
     });
     if (!spot) return false;
     return Math.hypot(position.x - spot.x, position.y - spot.y) <= handlePx;
