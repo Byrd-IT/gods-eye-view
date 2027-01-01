@@ -39,8 +39,6 @@ import { metersPerDegree } from '../dronePlan/geo.js';
 export const PANEL_ID = 'site-design-panel';
 export const BODY_ID = 'site-design-panel-body';
 const ENTRY_SELECTOR = '.panel-collapse-btn';
-/** The widest box a pull asks for, in degrees: ~1.1 km across at the equator. */
-const MAX_PULL_SPAN_DEG = 0.0099;
 /** The smallest pull box, metres from the camera to its edge. */
 const MIN_PULL_SPAN_M = 75;
 
@@ -55,18 +53,42 @@ function el(doc, tag, parent, { cls, text, attrs } = {}) {
   return node;
 }
 
-/** The settings' own feet, as metres: the design is stored in metres. */
+/**
+ * The settings' own feet, as metres: the design is stored in metres. The
+ * camera limits come along too, so a typed height or tilt is held to the range
+ * the settings publish instead of to a number in this file.
+ */
 function metricsOf(settings) {
   const defaults = settings?.cameraDefaults ?? {};
   const pull = settings?.pull ?? {};
+  const limits = settings?.cameraLimits ?? {};
+  const mountLowM = toM(Number(limits.minMountHeightFt ?? 1), 'ft');
+  const mountHighM = toM(Number(limits.maxMountHeightFt ?? 100), 'ft');
+  const tiltLowDeg = Number(limits.minTiltDeg ?? 0);
+  const tiltHighDeg = Number(limits.maxTiltDeg ?? 90);
+  const wantedMountM = toM(defaults.mountHeightFt ?? 12, 'ft');
+  const wantedTiltDeg = Number(defaults.tiltDeg ?? 30);
+  const lowM = Number.isFinite(mountLowM) ? mountLowM : toM(1, 'ft');
+  const highM = Number.isFinite(mountHighM) && mountHighM > lowM ? mountHighM : lowM;
+  const lowDeg = Number.isFinite(tiltLowDeg) ? tiltLowDeg : 0;
+  const highDeg =
+    Number.isFinite(tiltHighDeg) && tiltHighDeg > lowDeg ? tiltHighDeg : 90;
   return {
+    mountMinM: lowM,
+    mountMaxM: highM,
+    tiltMinDeg: lowDeg,
+    tiltMaxDeg: highDeg,
     targetHeightM: toM(settings?.targetHeightFt ?? 0, 'ft'),
     maxRangeM: toM(settings?.maxRangeFt ?? 300, 'ft'),
     snapDistanceM: toM(settings?.snapDistanceFt ?? 6, 'ft'),
     snapOffsetM: toM(settings?.snapOffsetFt ?? 0.5, 'ft'),
     handlePx: Number(settings?.handlePx) > 0 ? Number(settings.handlePx) : 16,
-    mountHeightM: toM(defaults.mountHeightFt ?? 12, 'ft'),
-    tiltDeg: Number(defaults.tiltDeg ?? 30),
+    mountHeightM: Number.isFinite(wantedMountM)
+      ? Math.min(highM, Math.max(lowM, wantedMountM))
+      : lowM,
+    tiltDeg: Number.isFinite(wantedTiltDeg)
+      ? Math.min(highDeg, Math.max(lowDeg, wantedTiltDeg))
+      : 30,
     modelId: defaults.model ?? 'g5-bullet',
     wallHeightM: toM(settings?.buildingDefaults?.wallHeightFt ?? 16, 'ft'),
     wallType: settings?.buildingDefaults?.wallType ?? 'Metal',
@@ -126,6 +148,10 @@ export function initSiteDesign({
   let designToken = 0;
   let frame = null;
   const ui = {};
+  /** True while the pointer tool is dragging: no list is rebuilt then. */
+  let dragging = false;
+  /** The saved-design list's last rendered contents, to avoid a rebuild. */
+  let designsSignature = '';
 
   // ------------------------------------------------------------ utilities --
   const modelOf = (camera) =>
@@ -163,6 +189,29 @@ export function initSiteDesign({
       return Promise.resolve([]);
     }
   };
+
+  /**
+   * True when the focused element inside `node` is a text entry: a repaint
+   * must never overwrite what is being typed, nor rebuild the row it sits in.
+   */
+  function focusInside(node) {
+    const active = doc?.activeElement ?? null;
+    if (!node || !active || active === node) return false;
+    const tag = String(active.tagName ?? '').toLowerCase();
+    const typing =
+      active.isContentEditable === true ||
+      tag === 'input' ||
+      tag === 'select' ||
+      tag === 'textarea';
+    if (!typing) return false;
+    for (
+      let cursor = active.parentNode ?? null;
+      cursor;
+      cursor = cursor.parentNode ?? null
+    )
+      if (cursor === node) return true;
+    return false;
+  }
 
   // --------------------------------------------------------------- drawing --
   function recompute(ids = null) {
@@ -244,9 +293,22 @@ export function initSiteDesign({
   /** A design change: the affected cameras' coverage, then the layers. */
   function changed({ cameras = null, drag = false } = {}) {
     if (!state.design) return;
+    dragging = drag === true;
     state.dirty = true;
     recompute(cameras);
     schedule({ drag });
+    paint();
+  }
+
+  /**
+   * Terrain answered for a height we asked about. The drawing moves, but this
+   * is not an edit of the owner's: it must not mark the design dirty, not even
+   * when the answer lands after a save.
+   */
+  function groundArrived({ cameras = null } = {}) {
+    if (!state.design) return;
+    recompute(cameras);
+    schedule();
     paint();
   }
 
@@ -278,10 +340,7 @@ export function initSiteDesign({
           item.groundM = ground;
           any = true;
         });
-        if (any) {
-          state.dirty = true;
-          changed();
-        }
+        if (any) groundArrived();
       })
       .catch(() => {});
   }
@@ -404,6 +463,10 @@ export function initSiteDesign({
       options: [],
     });
     cameraRow.append(ui.model);
+    ui.modelNote = el(doc, 'p', cameras, {
+      cls: 'gev-sd-note gev-sd-model-note',
+      text: t('Model for the next camera'),
+    });
     const placeBar = el(doc, 'div', cameras, { cls: 'gev-sd-bar' });
     ui.place = uiButton(doc, {
       className: 'ui-button gev-sd-place',
@@ -471,6 +534,10 @@ export function initSiteDesign({
       state.design.name = ui.name.value.slice(0, 120);
       state.dirty = true;
     });
+    ui.designs.addEventListener('change', () => {
+      // A confirm is for one design: picking another one drops it.
+      state.confirm = null;
+    });
     ui.model.addEventListener('change', () => {
       if (!state.design) return;
       const model = (state.cameras?.models ?? []).find(
@@ -481,7 +548,11 @@ export function initSiteDesign({
       if (camera) {
         camera.model = model.id;
         changed({ cameras: [camera.id] });
+        return;
       }
+      // Nothing is selected: this row is the model for the next camera.
+      metrics.modelId = model.id;
+      if (ui.modelNote) ui.modelNote.textContent = t('Model for the next camera');
     });
   }
 
@@ -491,10 +562,22 @@ export function initSiteDesign({
   // ------------------------------------------------------------- painting --
   function paint() {
     if (!started || destroyed || !state.design) return;
-    ui.name.value = state.design.name ?? '';
+    // Never write over a name being typed.
+    if (!focusInside(ui.name)) ui.name.value = state.design.name ?? '';
     ui.units.value = units();
-    if (ui.model.options?.length)
-      ui.model.value = ui.model.value || metrics.modelId;
+    const active = selectedCamera();
+    if (ui.model.options?.length) {
+      // The CAMERAS-section model row follows the selected camera; with none
+      // selected it is, and says it is, the model for the next one.
+      const wanted = active?.model ?? metrics.modelId;
+      const options = Array.from(ui.model.options ?? []);
+      const has = options.some((option) => option.value === wanted);
+      ui.model.value = has ? wanted : options[0]?.value ?? '';
+    }
+    if (ui.modelNote) {
+      ui.modelNote.hidden = Boolean(active);
+      ui.modelNote.textContent = active ? '' : t('Model for the next camera');
+    }
     for (const key of ['coverage', 'bands', 'volumes', 'names']) {
       const box = ui.checks[key];
       box.checked = state.design.view?.[key] !== false;
@@ -513,14 +596,22 @@ export function initSiteDesign({
     const list = ui.designs;
     if (!list) return;
     const chosen = list.value;
-    list.textContent = '';
-    for (const meta of state.designs) {
-      const option = doc.createElement('option');
-      option.value = meta.id;
-      option.textContent = meta.name || meta.id;
-      list.append(option);
+    const signature = state.designs
+      .map((meta) => `${meta.id}\u0000${meta.name ?? ''}`)
+      .join('\u0001');
+    // Rebuild only when the list really differs: a rebuild under the
+    // pointer would close the open select.
+    if (signature !== designsSignature) {
+      designsSignature = signature;
+      list.textContent = '';
+      for (const meta of state.designs) {
+        const option = doc.createElement('option');
+        option.value = meta.id;
+        option.textContent = meta.name || meta.id;
+        list.append(option);
+      }
+      if (state.designs.some((meta) => meta.id === chosen)) list.value = chosen;
     }
-    if (state.designs.some((meta) => meta.id === chosen)) list.value = chosen;
     const library = state.library !== false;
     ui.save.disabled = !library;
     ui.open.disabled = !library || !state.designs.length;
@@ -531,6 +622,9 @@ export function initSiteDesign({
   function paintBuildings() {
     const list = ui.buildList;
     if (!list) return;
+    // Not under a finger or a cursor: a rebuild mid-drag, or under a field
+    // being typed in, takes the row (and its text) away.
+    if (dragging || focusInside(list)) return;
     list.textContent = '';
     for (const building of state.design.buildings) {
       const item = el(doc, 'li', list, {
@@ -607,7 +701,9 @@ export function initSiteDesign({
 
   function paintCameras() {
     const list = ui.cameraList;
+    paintEditor();
     if (!list) return;
+    if (dragging || focusInside(list)) return;
     list.textContent = '';
     for (const camera of state.design.cameras) {
       const item = el(doc, 'li', list, {
@@ -629,24 +725,36 @@ export function initSiteDesign({
         schedule();
       });
       head.append(pick);
+      const known = modelOf(camera);
       el(doc, 'p', item, {
         cls: 'gev-sd-facts',
         text: t('{model}, {height} up, {heading}°, {tilt}° down', {
-          model: modelOf(camera)?.name ?? camera.model,
+          model: known?.name ?? String(camera.model ?? ''),
           height: length(camera.mountHeightM),
           heading: Math.round(camera.headingDeg),
           tilt: Math.round(camera.tiltDeg),
         }),
       });
+      // A model the catalog does not know has no field of view: say so here
+      // rather than quietly computing this camera with another model's lens.
+      if (!known)
+        el(doc, 'p', item, {
+          cls: 'gev-sd-note gev-sd-model-warn',
+          text: t(
+            'Model {model} is not in the catalog, so its coverage is not drawn',
+            { model: String(camera.model ?? '') },
+          ),
+        });
       list.append(item);
     }
-    paintEditor();
   }
 
   function paintEditor() {
     const editor = ui.editor;
     if (!editor) return;
     const camera = selectedCamera();
+    if (dragging && !editor.hidden) return;
+    if (focusInside(editor)) return;
     editor.textContent = '';
     editor.hidden = !camera;
     if (!camera) return;
@@ -685,10 +793,26 @@ export function initSiteDesign({
     });
     modelRow.append(model);
 
-    numericRow(editor, t('Mount height'), camera.mountHeightM, (metres) => {
-      camera.mountHeightM = metres;
-      changed({ cameras: [camera.id] });
-    });
+    numericRow(
+      editor,
+      t('Mount height'),
+      camera.mountHeightM,
+      (metres) => {
+        camera.mountHeightM = metres;
+        changed({ cameras: [camera.id] });
+      },
+      {
+        // The settings' own range, in metres: a lens below the wall it hangs
+        // on, or one off the end of the scale, is not a camera.
+        clamp: (metres) => {
+          if (!Number.isFinite(metres) || metres <= 0) {
+            status(t('Mount height must be more than zero'), 'warn');
+            return null;
+          }
+          return Math.min(metrics.mountMaxM, Math.max(metrics.mountMinM, metres));
+        },
+      },
+    );
     numericRow(
       editor,
       t('Heading'),
@@ -704,10 +828,18 @@ export function initSiteDesign({
       t('Tilt'),
       camera.tiltDeg,
       (deg) => {
-        camera.tiltDeg = Math.min(90, Math.max(0, deg));
+        camera.tiltDeg = deg;
         changed({ cameras: [camera.id] });
       },
-      { min: 0, max: 90, digits: 0 },
+      {
+        min: metrics.tiltMinDeg,
+        max: metrics.tiltMaxDeg,
+        digits: 0,
+        clamp: (deg) =>
+          Number.isFinite(deg)
+            ? Math.min(metrics.tiltMaxDeg, Math.max(metrics.tiltMinDeg, deg))
+            : null,
+      },
     );
 
     const current = modelOf(camera);
@@ -741,7 +873,7 @@ export function initSiteDesign({
 
   /** A number field working in the design's units on a metre value. */
   function numericRow(parent, label, metresOrDeg, apply, options = {}) {
-    const { min, max, digits = 1 } = options;
+    const { min, max, digits = 1, clamp } = options;
     const row = el(doc, 'div', parent, { cls: 'gev-sd-row' });
     el(doc, 'span', row, { text: label });
     const value =
@@ -758,14 +890,29 @@ export function initSiteDesign({
         inputmode: 'decimal',
       },
     });
+    const reset = () => {
+      input.value = String(Number(value.toFixed(digits)));
+    };
     input.addEventListener('change', () => {
       const typed = Number(input.value);
       const result = min === undefined ? toM(typed, units()) : typed;
       if (!Number.isFinite(result)) {
-        input.value = String(Number(value.toFixed(digits)));
+        reset();
         return;
       }
-      apply(result);
+      const next = typeof clamp === 'function' ? clamp(result) : result;
+      if (next === null || !Number.isFinite(next)) {
+        reset();
+        return;
+      }
+      // Show what was taken, not what was typed, when the limit moved it.
+      if (next !== result)
+        input.value = String(
+          Number(
+            (min === undefined ? unitsValue(next, digits) : next).toFixed(digits),
+          ),
+        );
+      apply(next);
     });
     row.append(input);
     return input;
@@ -778,11 +925,19 @@ export function initSiteDesign({
     const camera = selectedCamera();
     const coverage = camera ? state.coverages.get(camera.id) : null;
     const bands = coverage?.bands ?? [];
+    const notReached = t('not reached');
     if (camera && bands.length) {
+      // computeCoverage answers null for a band the ground never reaches:
+      // there is no distance to print, so say so instead of printing zero.
       const parts = bands.map((band) =>
         t('{label} {distance}', {
           label: bandLabel(band.id),
-          distance: length(band.rangeM),
+          distance:
+            band?.rangeM === null || band?.rangeM === undefined
+              ? notReached
+              : Number.isFinite(Number(band.rangeM))
+                ? length(band.rangeM)
+                : notReached,
         }),
       );
       el(doc, 'p', box, {
@@ -790,11 +945,15 @@ export function initSiteDesign({
         text: t('estimated: {bands}', { bands: parts.join(' · ') }),
       });
     }
-    if (camera && Number.isFinite(coverage?.irRangeM)) {
+    const irRangeM = coverage?.irRangeM;
+    if (camera && coverage && irRangeM !== undefined) {
       el(doc, 'p', box, {
-        cls: 'gev-sd-facts',
+        cls: 'gev-sd-facts gev-sd-ir',
         text: t('estimated IR {distance}', {
-          distance: length(coverage.irRangeM),
+          distance:
+            irRangeM === null || !Number.isFinite(Number(irRangeM))
+              ? notReached
+              : length(irRangeM),
         }),
       });
     }
@@ -929,16 +1088,32 @@ export function initSiteDesign({
   }
 
   // ----------------------------------------------------------------- modes --
+  /**
+   * Ask the pointer tool for a mode. A tool that refuses — another owner holds
+   * the pointer — leaves the panel exactly where it was, and the status line
+   * says which of the two states the panel is in.
+   */
   function setMode(mode) {
+    const previous = state.mode;
+    let accepted = true;
+    if (typeof tools?.setMode === 'function') {
+      try {
+        accepted = tools.setMode(mode) !== false;
+      } catch {
+        accepted = false;
+      }
+    }
+    if (!accepted) {
+      state.mode = previous;
+      status(t('Another tool is using the pointer'), 'warn');
+      if (started) paint();
+      return false;
+    }
     state.mode = mode;
     if (mode !== 'draw') state.draft = [];
-    try {
-      tools?.setMode?.(mode);
-    } catch {
-      // A tool that refuses the mode leaves the panel's own state alone.
-    }
     if (started) paint();
     schedule();
+    return true;
   }
 
   function startDraw() {
@@ -947,7 +1122,8 @@ export function initSiteDesign({
       return;
     }
     if (!state.design) return;
-    setMode('draw');
+    if (state.mode !== 'idle' && !setMode('idle')) return;
+    if (!setMode('draw')) return;
     status(t('Click the corners of the building, then finish.'), 'info');
   }
 
@@ -964,7 +1140,8 @@ export function initSiteDesign({
       return;
     }
     if (!state.design) return;
-    setMode('place');
+    if (state.mode !== 'idle' && !setMode('idle')) return;
+    if (!setMode('place')) return;
     status(t('Click where the camera hangs.'), 'info');
   }
 
@@ -1010,8 +1187,31 @@ export function initSiteDesign({
         target && (target.kind === 'camera' || target.kind === 'building')
           ? { kind: target.kind, id: String(target.id) }
           : null;
-      if (started) paintCameras();
+      // The whole card, not just the row: picking a camera on the globe also
+      // fills the editor and the band readout.
+      if (started) paint();
       schedule();
+    },
+    /**
+     * The pointer tool's own mode changes: Escape, or the pointer taken by
+     * another owner. The card's buttons follow, so they stop offering to
+     * cancel something that is no longer running.
+     */
+    mode(next, reason) {
+      if (destroyed) return;
+      const wanted = next === 'draw' || next === 'place' ? next : 'idle';
+      if (state.mode === wanted) return;
+      state.mode = wanted;
+      if (wanted !== 'draw') state.draft = [];
+      if (started) paint();
+      schedule();
+      if (wanted === 'idle' && reason)
+        status(
+          reason === 'lost'
+            ? t('Another tool is using the pointer')
+            : t('Drawing cancelled'),
+          'warn',
+        );
     },
     dragCamera(id, point) {
       if (destroyed || !state.design || !point) return;
@@ -1052,7 +1252,11 @@ export function initSiteDesign({
   };
 
   // ------------------------------------------------------------- buildings --
-  /** The pull box: the screen centre, a span from the camera's height. */
+  /**
+   * The pull box: the screen centre, a span from the camera's height. The
+   * widest box is the settings' own `pull.maxSpanFt`, turned into degrees at
+   * this latitude — never a cap written into this file.
+   */
   function pullBox() {
     let centre = null;
     try {
@@ -1074,11 +1278,13 @@ export function initSiteDesign({
       Math.max(MIN_PULL_SPAN_M, metrics.maxSpanM),
     );
     const per = metersPerDegree(centre.lat);
-    const halfLat = Math.min(MAX_PULL_SPAN_DEG, spanM / per.lat);
-    const halfLon = Math.min(
-      MAX_PULL_SPAN_DEG,
-      spanM / Math.max(1, per.lon * Math.cos((centre.lat * Math.PI) / 180)),
-    );
+    const halfLat = spanM / Math.max(1e-6, Math.abs(per.lat));
+    const halfLon =
+      spanM /
+      Math.max(
+        1e-6,
+        Math.abs(per.lon * Math.cos((centre.lat * Math.PI) / 180)),
+      );
     return {
       west: centre.lon - halfLon,
       east: centre.lon + halfLon,
@@ -1096,10 +1302,13 @@ export function initSiteDesign({
       return;
     }
     state.pendingPull = true;
+    const token = designToken;
     status(t('Looking up buildings…'), 'info');
     try {
       const answer = await client.buildings(box);
-      if (destroyed || !state.design) return;
+      // New or Open during the lookup: these buildings belong to a design
+      // that is no longer on screen.
+      if (destroyed || !state.design || token !== designToken) return;
       const known = new Set(
         state.design.buildings.map((b) => b.sourceId).filter(Boolean),
       );
@@ -1149,7 +1358,12 @@ export function initSiteDesign({
     return false;
   }
 
-  /** A two-click confirmation: the first click asks, the second acts. */
+  /**
+   * A two-click confirmation, keyed on the action *and* the design it is for:
+   * "delete" then "delete d2" is not a confirmation of anything.
+   */
+  const confirmKey = (action, target) => `${action}:${target ?? ''}`;
+
   function confirmThen(key, question, run) {
     if (state.confirm !== key) {
       state.confirm = key;
@@ -1176,20 +1390,27 @@ export function initSiteDesign({
   async function save() {
     if (!state.design || state.busy || !libraryReady()) return;
     state.busy = true;
-    const name = (ui.name?.value ?? state.design.name ?? '').slice(0, 120);
-    state.design.name = name;
+    // The design this click is about, and the design that is on screen when
+    // the answer comes back. New or Open during the save makes them differ,
+    // and then the answer belongs to a design nobody is looking at.
+    const design = state.design;
+    const token = designToken;
+    const current = () => !destroyed && token === designToken && state.design === design;
+    const name = (ui.name?.value ?? design.name ?? '').slice(0, 120);
+    design.name = name;
     try {
-      if (state.design.id) {
-        await client.save(state.design.id, state.design, name);
+      if (design.id) {
+        await client.save(design.id, design, name);
       } else {
-        const answer = await client.create(name, state.design);
+        const answer = await client.create(name, design);
         const id = answer?.meta?.id ?? answer?.id ?? null;
-        if (id) state.design.id = String(id);
+        if (id && current()) design.id = String(id);
       }
       if (destroyed) return;
-      state.dirty = false;
-      status(t('Design saved'), 'info');
-      await refreshDesigns();
+      if (current()) {
+        state.dirty = false;
+        status(t('Design saved'), 'info');
+      }
     } catch (error) {
       if (destroyed) return;
       status(
@@ -1200,6 +1421,8 @@ export function initSiteDesign({
       );
     } finally {
       state.busy = false;
+      // Whatever became current meanwhile, the library list is refreshed.
+      await refreshDesigns();
     }
   }
 
@@ -1211,26 +1434,35 @@ export function initSiteDesign({
 
   function newDesign() {
     if (!state.design) return;
-    const start = () => {
+    // Named so it cannot shadow start(): the confirmed path used to run the
+    // new design twice, once from confirmThen and once from the check below.
+    const beginNew = () => {
       setDesign(emptyDesign(state.settings ?? {}));
+      state.confirm = null;
       status(t('New design'), 'info');
     };
-    if (
-      state.dirty &&
-      !confirmThen('new', t('Click New again to discard this design.'), start)
-    )
+    if (!state.dirty) {
+      beginNew();
       return;
-    if (!state.dirty) start();
+    }
+    confirmThen(
+      confirmKey('new', state.design.id),
+      t('Click New again to discard this design.'),
+      beginNew,
+    );
   }
 
   async function openDesign() {
     const id = ui.designs?.value;
     if (!id || !client || state.busy) return;
     const run = async () => {
+      const token = designToken;
       state.busy = true;
       try {
         const answer = await client.open(id);
-        if (destroyed) return;
+        // A design opened while the request was in flight is the one the
+        // owner is working on: this answer is not it.
+        if (destroyed || token !== designToken) return;
         let design = null;
         try {
           design = readDesign(answer?.design, state.settings ?? {});
@@ -1245,7 +1477,7 @@ export function initSiteDesign({
         }
         design.id = String(answer?.meta?.id ?? id);
         discardAnd(() => setDesign(design));
-        flyToAnchor(viewer, design?.anchor);
+        flyToAnchor(viewer, design?.anchor, { settings: state.settings });
         status(t('Design opened'), 'info');
       } catch {
         if (!destroyed) status(t('That design could not be opened'), 'bad');
@@ -1256,7 +1488,7 @@ export function initSiteDesign({
     if (
       state.dirty &&
       !confirmThen(
-        'open',
+        confirmKey('open', id),
         t('Click Open again to discard this design.'),
         () => void run(),
       )
@@ -1283,7 +1515,7 @@ export function initSiteDesign({
     };
     if (
       !confirmThen(
-        'delete',
+        confirmKey('delete', id),
         t('Click Delete again to remove this design.'),
         () => void run(),
       )
@@ -1315,7 +1547,10 @@ export function initSiteDesign({
     // (ground.js). Without it every drawing is placed at the ellipsoid, which
     // on ground 800 m up leaves the whole design buried and invisible.
     if (!groundLookup) groundLookup = createGroundLookup({ viewer });
-    if (!layer) layer = createSiteDesignLayer({ viewer });
+    // The layer needs the same known-ground hint the pointer does: a building
+    // whose terrain has not answered is drawn on the neighbours' ground, not
+    // at the ellipsoid under it.
+    if (!layer) layer = createSiteDesignLayer({ viewer, groundHintM: groundHint });
     if (!tools)
       tools = createSiteDesignTools({
         viewer,
@@ -1408,6 +1643,8 @@ export function initSiteDesign({
       if (!started) start();
     },
     isOpen: () => started,
+    isDirty: () => state.dirty,
+    mode: () => state.mode,
     getDesign: () => state.design,
     setDesign(raw) {
       let design = raw;

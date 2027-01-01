@@ -6784,8 +6784,8 @@
   "Wall height": "גובה הקיר",
   "estimate {height}": "הערכה {height}",
   "Wall type": "סוג הקיר",
-  "Select camera": "בחירת מצלמה",  "Select building": "בחירת מבנה",
-
+  "Select camera": "בחירת מצלמה",
+  "Select building": "בחירת מבנה",
   "{model}, {height} up, {heading}°, {tilt}° down": "{model}, {height} מעל, {heading}°, {tilt}° למטה",
   "Camera name": "שם המצלמה",
   "Mount height": "גובה התקנה",
@@ -6819,5 +6819,10 @@
   "The site design settings could not be read": "לא ניתן היה לקרוא את הגדרות עיצוב האתר",
   "The site design service is unavailable": "שירות עיצוב האתר אינו זמין",
   "SITE DESIGN": "עיצוב האתר",
-  "Site Design": "עיצוב האתר"
+  "Site Design": "עיצוב האתר",
+  "Model for the next camera": "דגם למצלמה הבאה",
+  "Model {model} is not in the catalog, so its coverage is not drawn": "הדגם {model} אינו בקטלוג, ולכן הכיסוי שלו לא מצויר",
+  "Mount height must be more than zero": "גובה ההתקנה חייב להיות גדול מאפס",
+  "not reached": "לא הושג",
+  "Another tool is using the pointer": "כלי אחר משתמש במצביע"
 }

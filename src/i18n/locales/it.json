@@ -6784,8 +6784,8 @@
   "Wall height": "Altezza della parete",
   "estimate {height}": "stimato {height}",
   "Wall type": "Tipo di parete",
-  "Select camera": "Seleziona telecamera",  "Select building": "Seleziona edificio",
-
+  "Select camera": "Seleziona telecamera",
+  "Select building": "Seleziona edificio",
   "{model}, {height} up, {heading}°, {tilt}° down": "{model}, {height} di altezza, {heading}°, {tilt}° verso il basso",
   "Camera name": "Nome della telecamera",
   "Mount height": "Altezza di montaggio",
@@ -6819,5 +6819,10 @@
   "The site design settings could not be read": "Non è stato possibile leggere le impostazioni del progetto del sito",
   "The site design service is unavailable": "Il servizio del progetto del sito non è disponibile",
   "SITE DESIGN": "PROGETTO DEL SITO",
-  "Site Design": "Progetto del sito"
+  "Site Design": "Progetto del sito",
+  "Model for the next camera": "Modello per la prossima telecamera",
+  "Model {model} is not in the catalog, so its coverage is not drawn": "Il modello {model} non è nel catalogo, quindi la sua copertura non viene disegnata",
+  "Mount height must be more than zero": "L'altezza di montaggio deve essere maggiore di zero",
+  "not reached": "non raggiunto",
+  "Another tool is using the pointer": "Un altro strumento sta usando il puntatore"
 }

@@ -6583,8 +6583,8 @@
   "Wall height": "Wandhöhe",
   "estimate {height}": "Schätzung {height}",
   "Wall type": "Wandtyp",
-  "Select camera": "Kamera auswählen",  "Select building": "Gebäude auswählen",
-
+  "Select camera": "Kamera auswählen",
+  "Select building": "Gebäude auswählen",
   "{model}, {height} up, {heading}°, {tilt}° down": "{model}, {height} hoch, {heading}°, {tilt}° nach unten",
   "Camera name": "Kameraname",
   "Mount height": "Montagehöhe",
@@ -6618,5 +6618,10 @@
   "The site design settings could not be read": "Die Einstellungen der Standortplanung konnten nicht gelesen werden",
   "The site design service is unavailable": "Der Dienst für die Standortplanung ist nicht verfügbar",
   "SITE DESIGN": "STANDORTPLANUNG",
-  "Site Design": "Standortplanung"
+  "Site Design": "Standortplanung",
+  "Model for the next camera": "Modell für die nächste Kamera",
+  "Model {model} is not in the catalog, so its coverage is not drawn": "Modell {model} ist nicht im Katalog, daher wird seine Abdeckung nicht gezeichnet",
+  "Mount height must be more than zero": "Die Montagehöhe muss größer als null sein",
+  "not reached": "nicht erreicht",
+  "Another tool is using the pointer": "Ein anderes Werkzeug benutzt den Zeiger"
 }

@@ -6784,8 +6784,8 @@
   "Wall height": "Hauteur du mur",
   "estimate {height}": "estimation {height}",
   "Wall type": "Type de mur",
-  "Select camera": "Sélectionner la caméra",  "Select building": "Sélectionner le bâtiment",
-
+  "Select camera": "Sélectionner la caméra",
+  "Select building": "Sélectionner le bâtiment",
   "{model}, {height} up, {heading}°, {tilt}° down": "{model}, {height} de haut, {heading}°, {tilt}° vers le bas",
   "Camera name": "Nom de la caméra",
   "Mount height": "Hauteur de fixation",
@@ -6819,5 +6819,10 @@
   "The site design settings could not be read": "Les réglages de la conception du site n'ont pas pu être lus",
   "The site design service is unavailable": "Le service de conception du site est indisponible",
   "SITE DESIGN": "CONCEPTION DU SITE",
-  "Site Design": "Conception du site"
+  "Site Design": "Conception du site",
+  "Model for the next camera": "Modèle de la prochaine caméra",
+  "Model {model} is not in the catalog, so its coverage is not drawn": "Le modèle {model} n'est pas dans le catalogue, sa couverture n'est donc pas dessinée",
+  "Mount height must be more than zero": "La hauteur de fixation doit être supérieure à zéro",
+  "not reached": "non atteint",
+  "Another tool is using the pointer": "Un autre outil utilise le pointeur"
 }

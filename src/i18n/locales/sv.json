@@ -6583,8 +6583,8 @@
   "Wall height": "Vägghöjd",
   "estimate {height}": "uppskattning {height}",
   "Wall type": "Väggtyp",
-  "Select camera": "Välj kamera",  "Select building": "Välj byggnad",
-
+  "Select camera": "Välj kamera",
+  "Select building": "Välj byggnad",
   "{model}, {height} up, {heading}°, {tilt}° down": "{model}, {height} upp, {heading}°, {tilt}° ned",
   "Camera name": "Kameranamn",
   "Mount height": "Monteringshöjd",
@@ -6618,5 +6618,10 @@
   "The site design settings could not be read": "Inställningarna för platsutformningen kunde inte läsas",
   "The site design service is unavailable": "Tjänsten för platsutformning är inte tillgänglig",
   "SITE DESIGN": "PLATSUTFORMNING",
-  "Site Design": "Platsutformning"
+  "Site Design": "Platsutformning",
+  "Model for the next camera": "Modell för nästa kamera",
+  "Model {model} is not in the catalog, so its coverage is not drawn": "Modellen {model} finns inte i katalogen, så dess täckning ritas inte",
+  "Mount height must be more than zero": "Monteringshöjden måste vara större än noll",
+  "not reached": "nås inte",
+  "Another tool is using the pointer": "Ett annat verktyg använder pekaren"
 }

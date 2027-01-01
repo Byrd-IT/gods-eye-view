@@ -244,11 +244,13 @@ function start({
   library = true,
   designs = [],
   saved = null,
+  client: givenClient = null,
+  tools: givenTools = null,
 } = {}) {
   const page = makeDoc({ flag });
-  const client = makeClient({ library, designs, saved });
+  const client = givenClient ?? makeClient({ library, designs, saved });
   const layer = makeLayer();
-  const tools = makeTools();
+  const tools = givenTools ?? makeTools();
   const ground = async (points) => points.map(() => 100);
   const handle = initSiteDesign({
     viewer: { scene: {}, camera: {} },
@@ -261,6 +263,32 @@ function start({
     cameras: CAMERAS,
   });
   return { ...page, client, layer, tools, handle };
+}
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** A client whose answers can be held open, to race them against the panel. */
+function heldClient({ designs = [], saved = null, library = true } = {}) {
+  const inner = makeClient({ designs, saved, library });
+  let release = () => {};
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  return {
+    ...inner,
+    calls: inner.calls,
+    release: () => release(),
+    async create(name, design) {
+      inner.calls.push(['create', name, design]);
+      await gate;
+      return { meta: { id: 'd1', name } };
+    },
+    async open(id) {
+      inner.calls.push(['open', id]);
+      await gate;
+      return { meta: { id }, design: saved };
+    },
+  };
 }
 
 // ------------------------------------------------------------------ tests --
@@ -514,4 +542,165 @@ test('a building can be selected from the card, which is what gives it corners',
   );
   const row = find(body, 'gev-sd-item');
   assert.equal(row.getAttribute('data-selected'), 'true');
+});
+
+// ------------------------------------------- races, confirms, limits ----
+
+const DEPOT = {
+  schema: 1,
+  kind: 'gev-site-design',
+  name: 'Depot',
+  units: 'ft',
+  anchor: { lon: -97.1, lat: 32.5 },
+  buildings: [],
+  cameras: [
+    {
+      id: 'c1',
+      model: 'g5-bullet',
+      name: 'North gate',
+      lon: -97.1,
+      lat: 32.5,
+      mountHeightM: 4,
+      headingDeg: 0,
+      tiltDeg: 10,
+      zoom: 0,
+      groundM: 100,
+    },
+  ],
+  view: { coverage: true, bands: true, volumes: true, names: true },
+};
+
+test('a save that lands after New does not touch the new design', async () => {
+  const client = heldClient({ designs: [{ id: 'd1', name: 'Depot' }] });
+  const { handle } = start({ client });
+  handle.open();
+  await tick();
+  handle.on.place({ lon: -97.1, lat: 32.5 });
+  const saved = handle.getDesign();
+  const saving = handle.save();
+  // New arrives while the create is in flight: two clicks, it is dirty.
+  handle.newDesign();
+  handle.newDesign();
+  const fresh = handle.getDesign();
+  assert.notEqual(fresh, saved, 'a new design is on screen');
+  client.release();
+  await saving;
+  assert.ok(!fresh.id, 'the blank design did not inherit the saved id');
+  assert.ok(!saved.id, 'the saved design kept its own identity');
+  assert.equal(handle.getDesign(), fresh, 'the new design is still the open one');
+  assert.equal(
+    client.calls.filter(([name]) => name === 'list').length,
+    2,
+    'the list is refreshed after the save whatever is on screen',
+  );
+});
+
+test('an open that lands against a different design is discarded', async () => {
+  const client = heldClient({
+    designs: [{ id: 'd1', name: 'Depot' }],
+    saved: DEPOT,
+  });
+  const { handle, body } = start({ client });
+  handle.open();
+  await tick();
+  const list = find(body, 'gev-sd-designs');
+  list.value = 'd1';
+  const opening = handle.openDesign();
+  handle.setDesign({
+    ...DEPOT,
+    name: 'Yard',
+    cameras: [],
+    id: undefined,
+  });
+  client.release();
+  await opening;
+  assert.equal(handle.getDesign().name, 'Yard', 'the newer design survives');
+});
+
+test('a delete confirm is for one design: picking another one drops it', async () => {
+  const designs = [
+    { id: 'd1', name: 'Depot' },
+    { id: 'd2', name: 'Yard' },
+  ];
+  const { handle, body, client } = start({ designs });
+  handle.open();
+  await tick();
+  const list = find(body, 'gev-sd-designs');
+  list.value = 'd1';
+  await handle.deleteDesign();
+  assert.deepEqual(
+    client.calls.filter(([name]) => name === 'remove'),
+    [],
+    'the first click only asks',
+  );
+  // Choose another design: the pending "delete" no longer means anything.
+  list.value = 'd2';
+  list.dispatch('change');
+  await handle.deleteDesign();
+  assert.deepEqual(
+    client.calls.filter(([name]) => name === 'remove'),
+    [],
+    'delete d2 asks again rather than using the d1 confirmation',
+  );
+  await handle.deleteDesign();
+  assert.deepEqual(
+    client.calls.filter(([name]) => name === 'remove'),
+    [['remove', 'd2']],
+  );
+});
+
+test('a pointer another tool holds is refused, and the card says why', async () => {
+  const refused = [];
+  const tools = {
+    setMode(mode) {
+      refused.push(mode);
+      return false;
+    },
+    mode: () => 'idle',
+    destroy() {},
+  };
+  const { handle, body } = start({ tools });
+  handle.open();
+  await tick();
+  handle.startPlace ? null : null;
+  find(body, 'gev-sd-place').click();
+  assert.equal(handle.mode(), 'idle', 'the panel did not claim a mode it lost');
+  assert.match(find(body, 'gev-sd-status').textContent, /another tool/i);
+  assert.ok(refused.includes('place'), 'the tool was asked');
+});
+
+test('the pointer tool ending a mode on its own moves the card with it', async () => {
+  const { handle, body } = start();
+  handle.open();
+  await tick();
+  find(body, 'gev-sd-place').click();
+  assert.equal(handle.mode(), 'place');
+  // Escape in the tool: the card must stop saying "Cancel".
+  handle.on.mode('idle', 'escape');
+  assert.equal(handle.mode(), 'idle');
+  assert.match(find(body, 'gev-sd-status').textContent, /cancel/i);
+  assert.equal(find(body, 'gev-sd-place').textContent, 'Place camera');
+});
+
+test('a typed mount height is held to the settings limits', async () => {
+  const { handle, body } = start({ saved: DEPOT });
+  handle.open();
+  await tick();
+  handle.setDesign(DEPOT);
+  await tick();
+  find(body, 'gev-sd-pick-camera').click();
+  const editor = find(body, 'gev-sd-editor');
+  const mount = findAll(editor, 'gev-sd-number')[0];
+  assert.ok(mount, 'the editor has a mount height field');
+  const camera = handle.getDesign().cameras[0];
+  // 10 000 ft is past maxMountHeightFt (100 ft): clamped, and shown so.
+  mount.value = '10000';
+  mount.dispatch('change');
+  assert.equal(mount.value, '100', 'the field shows the height that was taken');
+  assert.ok(Math.abs(camera.mountHeightM - 30.48) < 0.01, 'the camera is at 100 ft');
+  // Zero and below are not a camera: refused, and the field is put back.
+  mount.value = '0';
+  mount.dispatch('change');
+  assert.ok(Math.abs(camera.mountHeightM - 30.48) < 0.01, 'the height is unchanged');
+  assert.match(find(body, 'gev-sd-status').textContent, /more than zero/i);
 });

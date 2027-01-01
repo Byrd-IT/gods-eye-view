@@ -48,17 +48,27 @@ export const HANDLE_PRIORITY = Object.freeze(['aim', 'corner', 'camera']);
  * @param {{lon:number, lat:number}|null|undefined} anchor
  * @param {{cesium?: object}} [options]
  */
-export function flyToAnchor(viewer, anchor, { cesium = Cesium } = {}) {
+export function flyToAnchor(
+  viewer,
+  anchor,
+  { cesium = Cesium, settings = null } = {},
+) {
   if (!anchor || !viewer?.camera) return false;
+  // Both come from the settings (`flyTo.heightFt`, `flyTo.pitchDeg`); the
+  // fallbacks are the 1300 ft / 60° the card shipped with.
+  const askedFt = Number(settings?.flyTo?.heightFt);
+  const askedPitch = Number(settings?.flyTo?.pitchDeg);
+  const heightFt = Number.isFinite(askedFt) && askedFt > 0 ? askedFt : 1300;
+  const pitchDeg = Number.isFinite(askedPitch) ? askedPitch : -60;
   try {
     const destination = cesium.Cartesian3.fromDegrees(
       anchor.lon,
       anchor.lat,
-      400,
+      heightFt * 0.3048,
     );
     viewer.camera.flyTo({
       destination,
-      orientation: { heading: 0, pitch: (-60 * Math.PI) / 180, roll: 0 },
+      orientation: { heading: 0, pitch: (pitchDeg * Math.PI) / 180, roll: 0 },
     });
     return true;
   } catch {
@@ -67,6 +77,12 @@ export function flyToAnchor(viewer, anchor, { cesium = Cesium } = {}) {
 }
 
 const FT_M = 0.3048;
+
+/** Label text size in pixels: the settings' `labels.fontPx`, else 13. */
+function labelFontPx(settings) {
+  const px = Number(settings?.labels?.fontPx);
+  return Number.isFinite(px) && px > 0 ? px : 13;
+}
 
 const finite = (value) => Number.isFinite(Number(value)) && value !== null;
 
@@ -138,7 +154,11 @@ const closedRing = (ring) => [...ring, ring[0]];
  *   clear: () => void, destroy: () => Promise<void>,
  *   dataSource: object }}
  */
-export function createSiteDesignLayer({ viewer, cesium = Cesium } = {}) {
+export function createSiteDesignLayer({
+  viewer,
+  cesium = Cesium,
+  groundHintM = () => 0,
+} = {}) {
   const dataSource = new cesium.CustomDataSource(SITE_DESIGN_SOURCE);
   let attaching = Promise.resolve(viewer?.dataSources?.add(dataSource)).catch(
     () => null,
@@ -156,6 +176,25 @@ export function createSiteDesignLayer({ viewer, cesium = Cesium } = {}) {
     classificationType: cesium.ClassificationType.BOTH,
   });
   const at = (lon, lat, h) => cesium.Cartesian3.fromDegrees(lon, lat, h);
+  /**
+   * The ground the drawing already knows about: the neighbours' height, from
+   * the panel. Never a hard 0 — on ground 800 m up that buries the drawing.
+   * null only when the design knows no ground at all yet.
+   */
+  function groundHint() {
+    try {
+      const hint = Number(groundHintM?.());
+      return Number.isFinite(hint) ? hint : null;
+    } catch {
+      return null;
+    }
+  }
+  /** A building's or camera's ground, falling back to that hint. */
+  function groundOf(value) {
+    if (value === null || value === undefined) return groundHint();
+    const n = Number(value);
+    return Number.isFinite(n) ? n : groundHint();
+  }
   const onGround = (lon, lat) => cesium.Cartesian3.fromDegrees(lon, lat);
 
   function dropBucket(key) {
@@ -213,6 +252,7 @@ export function createSiteDesignLayer({ viewer, cesium = Cesium } = {}) {
       building.ring?.map((p) => [p.lon, p.lat]),
       building.wallHeightM,
       building.groundM,
+      groundHint(),
       design?.view?.names,
       settings?.building,
       selected?.kind === 'building' ? selected.id : null,
@@ -227,7 +267,9 @@ export function createSiteDesignLayer({ viewer, cesium = Cesium } = {}) {
     );
     const out = [];
     if (ring.length < 3) return out;
-    const groundM = finite(building.groundM) ? Number(building.groundM) : 0;
+    // Terrain has not answered for this footprint: stand it on the ground the
+    // rest of the design already knows, not on the ellipsoid.
+    const groundM = groundOf(building.groundM) ?? 0;
     const wallHeightM = finite(building.wallHeightM)
       ? Math.max(0, Number(building.wallHeightM))
       : 0;
@@ -272,7 +314,7 @@ export function createSiteDesignLayer({ viewer, cesium = Cesium } = {}) {
         label: {
           text:
             labels?.buildingName?.(building) ?? building.name ?? building.id,
-          font: '12px sans-serif',
+          font: `${labelFontPx(settings)}px sans-serif`,
           fillColor: color('#ffffff'),
           showBackground: true,
           backgroundColor: color('#0b1220', 0.7),
@@ -289,9 +331,12 @@ export function createSiteDesignLayer({ viewer, cesium = Cesium } = {}) {
   function cameraAim(camera, coverage, state) {
     const { settings } = state;
     const units = settings?.units ?? 'ft';
+    // targetHeightFt is feet whatever the design is stored in: it is a
+    // settings value for the world, not a design length.
+    const askedFt = Number(settings?.targetHeightFt);
     const targetHeightM = Number.isFinite(coverage?.targetHeightM)
       ? coverage.targetHeightM
-      : metres(settings?.targetHeightFt, units, 0);
+      : (Number.isFinite(askedFt) ? askedFt : 0) * FT_M;
     const maxRangeM = Number.isFinite(coverage?.maxRangeM)
       ? coverage.maxRangeM
       : metres(settings?.maxRangeFt, units, 0);
@@ -315,6 +360,7 @@ export function createSiteDesignLayer({ viewer, cesium = Cesium } = {}) {
       camera.zoom,
       camera.model,
       camera.groundM,
+      groundHint(),
       coverageSignature(coverage),
       design?.view?.coverage,
       design?.view?.bands,
@@ -509,7 +555,7 @@ export function createSiteDesignLayer({ viewer, cesium = Cesium } = {}) {
   function buildCamera(camera, coverage, state) {
     const { settings, design, labels, selected } = state;
     const out = [];
-    const groundM = finite(camera.groundM) ? Number(camera.groundM) : 0;
+    const groundM = groundOf(camera.groundM) ?? 0;
     const mountM = finite(camera.mountHeightM)
       ? Number(camera.mountHeightM)
       : 0;
@@ -545,7 +591,7 @@ export function createSiteDesignLayer({ viewer, cesium = Cesium } = {}) {
         position: at(camera.lon, camera.lat, apexH),
         label: {
           text: labels?.cameraName?.(camera) ?? camera.name ?? camera.id,
-          font: '12px sans-serif',
+          font: `${labelFontPx(settings)}px sans-serif`,
           fillColor: color('#ffffff'),
           showBackground: true,
           backgroundColor: color('#0b1220', 0.7),
@@ -642,9 +688,7 @@ export function createSiteDesignLayer({ viewer, cesium = Cesium } = {}) {
           selected.id === building.id &&
           ring.length
         ) {
-          const groundM = finite(building.groundM)
-            ? Number(building.groundM)
-            : 0;
+          const groundM = groundOf(building.groundM) ?? 0;
           const key2 = `bc:${building.id}`;
           drawKey(
             key2,
@@ -685,7 +729,7 @@ export function createSiteDesignLayer({ viewer, cesium = Cesium } = {}) {
           () => buildCamera(camera, coverage, next),
           seen,
         );
-        const groundM = finite(camera.groundM) ? Number(camera.groundM) : 0;
+        const groundM = groundOf(camera.groundM) ?? 0;
         handles.push({
           kind: 'camera',
           id: camera.id,

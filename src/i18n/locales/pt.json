@@ -6784,8 +6784,8 @@
   "Wall height": "Altura da parede",
   "estimate {height}": "estimado {height}",
   "Wall type": "Tipo de parede",
-  "Select camera": "Selecionar câmera",  "Select building": "Selecionar edifício",
-
+  "Select camera": "Selecionar câmera",
+  "Select building": "Selecionar edifício",
   "{model}, {height} up, {heading}°, {tilt}° down": "{model}, {height} de altura, {heading}°, {tilt}° para baixo",
   "Camera name": "Nome da câmera",
   "Mount height": "Altura de montagem",
@@ -6819,5 +6819,10 @@
   "The site design settings could not be read": "Não foi possível ler as configurações do projeto do local",
   "The site design service is unavailable": "O serviço do projeto do local está indisponível",
   "SITE DESIGN": "PROJETO DO LOCAL",
-  "Site Design": "Projeto do local"
+  "Site Design": "Projeto do local",
+  "Model for the next camera": "Modelo para a próxima câmara",
+  "Model {model} is not in the catalog, so its coverage is not drawn": "O modelo {model} não está no catálogo, por isso a sua cobertura não é desenhada",
+  "Mount height must be more than zero": "A altura de montagem tem de ser maior que zero",
+  "not reached": "não alcançado",
+  "Another tool is using the pointer": "Outra ferramenta está a usar o ponteiro"
 }

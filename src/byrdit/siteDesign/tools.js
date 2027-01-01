@@ -51,7 +51,8 @@ function isTypingTarget(event) {
  *   owner?: string,
  *   on?: { place?: Function, drawPoint?: Function, drawClose?: Function,
  *     drawCancel?: Function, select?: Function, dragCamera?: Function,
- *     dragAim?: Function, dragCorner?: Function, dragEnd?: Function } }} deps
+ *     dragAim?: Function, dragCorner?: Function, dragEnd?: Function,
+ *     mode?: (mode: string, reason: 'escape'|'lost'|'refused') => void } }} deps
  * @returns {{ setMode: (mode: string) => boolean, mode: () => string,
  *   destroy: () => void } | null}
  */
@@ -310,6 +311,7 @@ export function createSiteDesignTools({
       on.drawCancel?.();
     }
     setMode('idle');
+    on.mode?.('idle', 'escape');
   };
 
   // ----------------------------------------------------------- lifecycle --
@@ -369,11 +371,18 @@ export function createSiteDesignTools({
       if (mode !== 'idle') return true;
       const claimed = claimPointer(owner, {
         onLost: () => {
+          // Another owner has taken the pointer: the panel must hear about
+          // it, or its buttons keep offering to cancel a mode that has ended.
           lease = null;
+          const was = mode;
           setMode('idle');
+          if (was !== 'idle') on.mode?.('idle', 'lost');
         },
       });
-      if (!claimed) return false;
+      if (!claimed) {
+        on.mode?.(mode, 'refused');
+        return false;
+      }
       lease = claimed;
       mode = wanted;
       draft = [];

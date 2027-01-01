@@ -6417,5 +6417,10 @@
   "The site design settings could not be read": "無法讀取場地設計設置",
   "The site design service is unavailable": "場地設計服務不可用",
   "SITE DESIGN": "場地設計",
-  "Site Design": "場地設計"
+  "Site Design": "場地設計",
+  "Model for the next camera": "下一臺攝像機的型號",
+  "Model {model} is not in the catalog, so its coverage is not drawn": "型號 {model} 不在目錄中，因此不繪製其覆蓋範圍",
+  "Mount height must be more than zero": "安裝高度必須大於零",
+  "not reached": "未達到",
+  "Another tool is using the pointer": "另一個工具正在使用指針"
 }

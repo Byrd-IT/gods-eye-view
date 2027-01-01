@@ -6985,8 +6985,8 @@
   "Wall height": "Висота стіни",
   "estimate {height}": "оцінка {height}",
   "Wall type": "Тип стіни",
-  "Select camera": "Вибрати камеру",  "Select building": "Вибрати будівлю",
-
+  "Select camera": "Вибрати камеру",
+  "Select building": "Вибрати будівлю",
   "{model}, {height} up, {heading}°, {tilt}° down": "{model}, {height} угору, {heading}°, {tilt}° вниз",
   "Camera name": "Назва камери",
   "Mount height": "Висота кріплення",
@@ -7020,5 +7020,10 @@
   "The site design settings could not be read": "Не вдалося прочитати налаштування проєкту ділянки",
   "The site design service is unavailable": "Сервіс проєкту ділянки недоступний",
   "SITE DESIGN": "ПРОЄКТ ДІЛЯНКИ",
-  "Site Design": "Проєкт ділянки"
+  "Site Design": "Проєкт ділянки",
+  "Model for the next camera": "Модель для наступної камери",
+  "Model {model} is not in the catalog, so its coverage is not drawn": "Моделі {model} немає в каталозі, тому її зону огляду не намальовано",
+  "Mount height must be more than zero": "Висота встановлення має бути більшою за нуль",
+  "not reached": "не досягається",
+  "Another tool is using the pointer": "Вказівник використовує інший інструмент"
 }
