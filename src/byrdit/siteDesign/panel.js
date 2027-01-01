@@ -332,6 +332,34 @@ export function initSiteDesign({
   }
 
   /** Ground under every building and camera that does not know its height. */
+  /** Items a drag moved: their ground height belongs to the old spot. */
+  const movedItems = new Map();
+
+  /** Ask for the ground under dragged items again; it is not an edit. */
+  function refreshMovedGround() {
+    const jobs = [...movedItems.entries()];
+    movedItems.clear();
+    if (!jobs.length || !groundLookup) return;
+    const token = designToken;
+    void groundFor(
+      jobs.map(([, point]) => ({ lon: point.lon, lat: point.lat })),
+    )
+      .then((values) => {
+        if (destroyed || token !== designToken) return;
+        let any = false;
+        jobs.forEach(([item, point], index) => {
+          const ground = Number(values?.[index]);
+          // Moved again since: that drag asks for itself.
+          if (!Number.isFinite(ground) || movedItems.has(item)) return;
+          if (point.lon !== point.at.lon || point.lat !== point.at.lat) return;
+          item.groundM = ground;
+          any = true;
+        });
+        if (any) groundArrived();
+      })
+      .catch(() => {});
+  }
+
   function fillMissingGround() {
     if (!state.design || !groundLookup) return;
     const jobs = [];
@@ -731,7 +759,10 @@ export function initSiteDesign({
         cls: 'gev-sd-item',
         attrs: {
           'data-camera-id': camera.id,
-          'data-selected': String(state.selected?.id === camera.id),
+          'data-selected': String(
+            state.selected?.kind === 'camera' &&
+              state.selected.id === camera.id,
+          ),
         },
       });
       const head = el(doc, 'div', item, { cls: 'gev-sd-item-row' });
@@ -1104,6 +1135,8 @@ export function initSiteDesign({
     const before = state.design.buildings.length;
     state.design.buildings = state.design.buildings.filter((b) => b.id !== id);
     if (state.design.buildings.length === before) return false;
+    if (state.selected?.kind === 'building' && state.selected.id === id)
+      state.selected = null;
     changed();
     return true;
   }
@@ -1254,6 +1287,11 @@ export function initSiteDesign({
       const snapped = snapPoint(point);
       camera.lon = snapped.lon;
       camera.lat = snapped.lat;
+      movedItems.set(camera, {
+        lon: camera.lon,
+        lat: camera.lat,
+        at: camera,
+      });
       changed({ cameras: [id], drag: true });
     },
     dragAim(id, point) {
@@ -1279,12 +1317,20 @@ export function initSiteDesign({
       if (!corner) return;
       corner.lon = point.lon;
       corner.lat = point.lat;
+      // A building's ground is sampled at its first corner.
+      if (index === 0)
+        movedItems.set(building, {
+          lon: corner.lon,
+          lat: corner.lat,
+          at: corner,
+        });
       changed({ drag: true });
     },
     dragEnd() {
       if (destroyed) return;
       markDirty();
       changed();
+      refreshMovedGround();
     },
   };
 
@@ -1357,7 +1403,8 @@ export function initSiteDesign({
         const building = addBuilding(ring, {
           origin: 'pulled',
           sourceId: item.sourceId ?? null,
-          wallHeightM: item.heightM,
+          // A zero height is no wall at all: use the default instead.
+          wallHeightM: item.heightM > 0 ? item.heightM : undefined,
           sourceHeightM: item.heightM,
           heightMethod: item.heightMethod ?? null,
           groundM: item.groundElevM,
@@ -1464,7 +1511,9 @@ export function initSiteDesign({
       status(
         error?.code === 'no-identity'
           ? t('Sign in to save designs to your library.')
-          : t('The design could not be saved'),
+          : error?.code === 'name-required'
+            ? t('Give the design a name first')
+            : t('The design could not be saved'),
         'bad',
       );
     } finally {

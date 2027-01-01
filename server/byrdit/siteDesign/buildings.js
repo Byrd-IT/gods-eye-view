@@ -1232,9 +1232,7 @@ export function createBuildingsClient({
         for (const feature of features) {
           if (feature.heightM !== null && feature.heightM < 0) continue;
           if (!intersects(feature.ring, box)) continue;
-          const key =
-            feature.sourceId ||
-            `${tile.zoom}/${tile.x}/${tile.y}:${feature.ring[0].lon},${feature.ring[0].lat}`;
+          const key = feature.sourceId || ringKey(feature.ring);
           const seen = bySource.get(key);
           // The same building twice: keep the larger outline.
           if (seen && seen.areaM2 >= feature.areaM2) continue;
@@ -1297,4 +1295,10 @@ const ERROR_KINDS = ['AbortError', 'TimeoutError', 'TypeError', 'RangeError'];
 
 export function errorKind(error) {
   return ERROR_KINDS.find((name) => name === error?.name) ?? 'Error';
+}
+
+/** A building with no id is the same one at any zoom if it sits on the spot. */
+function ringKey(ring) {
+  const mean = (axis) => ring.reduce((s, p) => s + p[axis], 0) / ring.length;
+  return `at:${mean('lon').toFixed(5)},${mean('lat').toFixed(5)}`;
 }

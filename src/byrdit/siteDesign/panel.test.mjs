@@ -760,3 +760,28 @@ test('an edit made while a save is in flight keeps the design unsaved', async ()
   handle.newDesign();
   assert.equal(handle.getDesign(), design);
 });
+
+test('a dragged camera gets the ground under its new spot', async () => {
+  let height = 100;
+  const page = makeDoc();
+  const handle = initSiteDesign({
+    viewer: { scene: {}, camera: {} },
+    doc: page.doc,
+    client: makeClient(),
+    layer: makeLayer(),
+    tools: makeTools(),
+    groundLookup: async (points) => points.map(() => height),
+    settings: SETTINGS,
+    cameras: CAMERAS,
+  });
+  handle.open();
+  await tick();
+  handle.on.place({ lon: -97.1, lat: 32.5 });
+  await tick();
+  const design = handle.getDesign();
+  height = 140;
+  handle.on.dragCamera(design.cameras[0].id, { lon: -97.2, lat: 32.6 });
+  handle.on.dragEnd();
+  await tick();
+  assert.equal(design.cameras[0].groundM, 140);
+});

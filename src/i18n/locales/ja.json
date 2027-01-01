@@ -6397,6 +6397,7 @@
   "Click where the camera hangs.": "カメラを取り付ける位置をクリックしてください。",
   "A building needs at least three corners": "建物には3つ以上の角が必要です",
   "Building added": "建物を追加しました",
+  "Give the design a name first": "先に設計の名前を入力してください",
   "Point the map at the site first": "先に地図を敷地に合わせてください",
   "Looking up buildings…": "建物を検索中…",
   "{count} buildings pulled": "{count} 件の建物を取得しました",

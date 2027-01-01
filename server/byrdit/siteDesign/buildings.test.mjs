@@ -759,3 +759,16 @@ test('glb: EXT_meshopt_compression positions decode to the same ring', async () 
   assert.equal(packed.ring.length, 4);
   assert.deepEqual(packed.ring, plain.ring);
 });
+
+test('pull: a level over the tile cap is reported, not silently dropped', async () => {
+  const fake = edge({ tiles: { 14: glb([box({ gersId: 'g', height: 5 })]) } });
+  const client = createBuildingsClient({
+    baseUrls: ['https://edge.example'],
+    fetchImpl: fake.fetchImpl,
+    log: () => {},
+    getLimits: () => ({ maxTilesPerLevel: 0.5 }),
+  });
+  const result = await client.pull(SMALL_BOX);
+  assert.equal(result.truncated, true);
+  assert.deepEqual(result.skippedLevels, [12, 13, 14]);
+});
