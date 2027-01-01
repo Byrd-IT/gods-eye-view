@@ -7,9 +7,10 @@ import { siteDesignEnabled } from './siteDesign/index.js';
 /**
  * Shared runtime config for the HTML flag features: the Byrd-IT Open base map
  * (GEV_BASEMAP), Esri Wayback (GEV_BYRDIT_WAYBACK) and site design
- * (GEV_BYRDIT_SITE_DESIGN). Both gate a browser
+ * (GEV_BYRDIT_SITE_DESIGN). Each gates a browser
  * feature through a same-origin flag: `<meta name="gev-basemap|gev-wayback"
- * content="1">`, read synchronously by `basemapFlagOn` / `waybackFlagOn`.
+ * content="1">`, read synchronously by `basemapFlagOn` / `waybackFlagOn` /
+ * `siteDesignFlagOn` (`gev-site-design`).
  *
  * Under `vite dev` the per-feature plugins inject those tags per runtime env
  * (src/byrdit/basemap/proxy.js, server/byrdit/wayback/index.js), already

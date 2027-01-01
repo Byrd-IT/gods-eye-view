@@ -3,6 +3,7 @@
 // Every fixture here is built in the test: box buildings (10 m by 20 m, 5 m
 // high) in glb form, positioned by a real node matrix at a real lon/lat, with
 // an EXT_structural_metadata property table. Nothing reaches a network.
+import { pullBoxAround } from '../../../src/byrdit/siteDesign/units.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -419,7 +420,8 @@ test('glb: a 10x20 box decodes to a four-corner base ring, 5 m tall', async () =
   const [building] = buildings;
   assert.equal(building.ring.length, 4);
   assert.equal(building.heightM, 5);
-  assert.equal(building.groundElevM, 100);
+  // The mesh floor (an ellipsoid height), not the tile's ground_elev of 100.
+  assert.ok(Math.abs(building.groundElevM) < 0.01);
   assert.equal(building.heightMethod, 'overture');
   assert.equal(building.sourceId, 'gers-1');
   assert.equal(building.name, 'Test Box');
@@ -505,7 +507,7 @@ test('pull: no edge configured is 503', async () => {
 test('pull: an edge URL with userinfo is refused, and never printed', async () => {
   const secret = 'synthetic-secret-token-0123456789';
   const logs = [];
-  const CRED = 'edgeuser' + ':' + '*' * 3 + '@';
+  const CRED = 'edgeuser' + ':' + 'synthetic-password' + '@';
   const configured = buildingsBaseUrls(
     {
       GEV_BASEMAP_BUILDINGS_URLS: `https://${CRED}edge.example/v1?key=${secret}`,
@@ -711,4 +713,17 @@ test('log: an error name is printed only when it is a known kind', () => {
   assert.equal(errorKind({ name: 'TypeError' }), 'TypeError');
   assert.equal(errorKind({ name: 'Bearer_synthetic_value' }), 'Error');
   assert.equal(errorKind(undefined), 'Error');
+});
+
+test('box: the panel box passes the server check at any latitude', () => {
+  for (const lat of [0, 30, 45, 60]) {
+    const box = pullBoxAround({ lon: -97.7, lat }, 5000, 2000 * 0.3048);
+    const search = new URLSearchParams(
+      Object.entries(box).map(([k, v]) => [k, String(v)]),
+    );
+    assert.ok(parsePullBox(search, { maxSpanFt: 2000 }));
+    // The same ground size east-west as north-south.
+    const ew = (box.east - box.west) * Math.cos((lat * Math.PI) / 180);
+    assert.ok(Math.abs(ew - (box.north - box.south)) < 1e-9);
+  }
 });

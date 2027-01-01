@@ -712,20 +712,30 @@ test('buildings: pulls over server.maxConcurrentPulls are 429 busy, and recover'
 });
 
 test('buildings: the concurrency cap is server.maxConcurrentPulls, read per request', async () => {
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  let entered;
+  const inside = new Promise((resolve) => (entered = resolve));
   const app = await boot({
     settingsOverride: { server: { maxConcurrentPulls: 1 } },
     buildings: {
-      pull: async () => ({ version: 'v1', truncated: false, buildings: [] }),
+      pull: async () => {
+        entered();
+        await held;
+        return { version: 'v1', truncated: false, buildings: [] };
+      },
     },
   });
   const small =
     '/buildings?west=-97.7005&south=30.2995&east=-97.6995&north=30.3005';
   try {
-    // One at a time is fine; the cap is 1, so two overlapping pulls are not.
-    assert.equal((await app.call('GET', small)).status, 200);
-    const config = await app.call('GET', '/config');
-    assert.equal(config.json.settings.server.maxConcurrentPulls, 1);
+    const first = app.call('GET', small);
+    await inside;
+    assert.equal((await app.call('GET', small)).status, 429);
+    release();
+    assert.equal((await first).status, 200);
   } finally {
+    release();
     await app.close();
   }
 });

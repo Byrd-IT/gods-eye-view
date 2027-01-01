@@ -41,7 +41,7 @@ export const SITE_NAMES = Object.freeze({
 export const HANDLE_PRIORITY = Object.freeze(['aim', 'corner', 'camera']);
 
 /**
- * Frame a design's anchor from 400 m up, for the card's Open. Lives here, with
+ * Frame a design's anchor from `flyTo.heightFt` up, for the card's Open. Lives here, with
  * the rest of the Cesium-facing code, so the panel never loads the runtime.
  * A viewer without a camera keeps the view it already has.
  * @param {object} viewer

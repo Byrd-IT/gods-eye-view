@@ -44,3 +44,37 @@ export function formatLength(metres, units = 'ft', digits = 0) {
   if (Math.abs(value) < 0.5 * 10 ** -d) value = 0;
   return `${value.toFixed(d)} ${system}`;
 }
+
+/** Metres in one degree of latitude, for the "pull buildings" box. */
+export const BOX_M_PER_DEG_LAT = 110540;
+
+/**
+ * The widest "pull buildings" box, in degrees, at a latitude. The limit is a
+ * ground size, and a degree of longitude shrinks with cos(lat). The server's
+ * check and the panel's box both come from here, so they cannot disagree.
+ * @param {number} maxSpanFt
+ * @param {number} [latDeg]
+ */
+export function maxBoxSpanDeg(maxSpanFt, latDeg = 0) {
+  const lat = (maxSpanFt * FT_M) / BOX_M_PER_DEG_LAT;
+  const cos = Math.max(0.01, Math.cos((latDeg * Math.PI) / 180));
+  return { lat, lon: lat / cos };
+}
+
+/**
+ * A box around `centre` reaching `halfM` metres each way, never wider than
+ * `maxSpanM` on a side.
+ * @param {{ lon: number, lat: number }} centre
+ * @param {number} halfM
+ * @param {number} maxSpanM
+ */
+export function pullBoxAround(centre, halfM, maxSpanM) {
+  const half = Math.min(halfM, maxSpanM / 2);
+  const span = maxBoxSpanDeg((half * 2) / FT_M, centre.lat);
+  return {
+    west: centre.lon - span.lon / 2,
+    east: centre.lon + span.lon / 2,
+    south: centre.lat - span.lat / 2,
+    north: centre.lat + span.lat / 2,
+  };
+}

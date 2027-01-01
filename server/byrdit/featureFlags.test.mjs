@@ -400,3 +400,11 @@ test('actual vite preview keeps security, embed policy, fallback and runtime fla
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test('site design: the baked meta is stripped, the runtime tag needs siteDesign', () => {
+  const baked = '<head><meta name="gev-site-design" content="1"></head>';
+  const off = applyRuntimeFlagMetas(baked, { siteDesign: false });
+  assert.equal(off.includes('gev-site-design'), false);
+  const on = applyRuntimeFlagMetas(baked, { siteDesign: true });
+  assert.equal(on.split('gev-site-design').length - 1, 1);
+});

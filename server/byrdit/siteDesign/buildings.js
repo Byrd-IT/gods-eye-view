@@ -44,6 +44,8 @@ export const BUILDINGS_URLS_ENV = 'GEV_BASEMAP_BUILDINGS_URLS';
 /** Our buildings tiles are built at these zooms (ADD refinement). */
 export const TILE_LEVELS = Object.freeze([12, 13, 14]);
 /** Metres in a degree of latitude: the pull area is measured on this. */
+import { maxBoxSpanDeg } from '../../../src/byrdit/siteDesign/units.js';
+
 const M_PER_DEG_LAT = 110540;
 /** Feet in a metre. */
 const FT_TO_M = 0.3048;
@@ -81,7 +83,7 @@ export const MAX_PULL_BUILDINGS = 200;
  * `count * byteStride` is the allocation the decoder would make, and a hostile
  * tile can put any number in it.
  */
-const MESHOPT_ALLOC_FACTOR = 64;
+const MESHOPT_ALLOC_FACTOR = 8;
 /**
  * The `server` settings block's defaults. Every one of them is a setting
  * (config/byrdit/site-design/settings.json) read per pull, so these are only
@@ -187,10 +189,14 @@ export function parsePullBox(search, { maxSpanFt = DEFAULT_MAX_SPAN_FT } = {}) {
   if (!(west < east) || !(south < north)) {
     throw new BuildingsError('bad-box', 'The box is empty or wrapped');
   }
-  const limit = maxBoxDegrees(maxSpanFt);
+  const feet =
+    Number.isFinite(maxSpanFt) && maxSpanFt > 0
+      ? maxSpanFt
+      : DEFAULT_MAX_SPAN_FT;
+  const limit = maxBoxSpanDeg(feet, (south + north) / 2);
   if (
-    east - west > limit + SPAN_TOLERANCE_DEG ||
-    north - south > limit + SPAN_TOLERANCE_DEG
+    east - west > limit.lon + SPAN_TOLERANCE_DEG ||
+    north - south > limit.lat + SPAN_TOLERANCE_DEG
   ) {
     throw new BuildingsError(
       'area-too-large',
@@ -815,7 +821,6 @@ export async function decodeBuildingsTile(buffer, { maxBytes } = {}) {
   };
 
   const heights = await numeric('height');
-  const grounds = await numeric('ground_elev');
   const methods = await strings('height_method');
   const names = await strings('name');
   const gersIds = await strings('gers_id');
@@ -941,7 +946,7 @@ export async function decodeBuildingsTile(buffer, { maxBytes } = {}) {
       heightM: heights?.[feature] ?? null,
       heightMethod: methods[feature] ?? null,
       sourceId: gersIds[feature] ?? null,
-      groundElevM: grounds?.[feature] ?? null,
+      groundElevM: lowest.get(feature) ?? null,
       name: names[feature] ?? null,
     });
   }

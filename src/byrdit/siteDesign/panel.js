@@ -18,7 +18,13 @@ import {
 } from '../../ui/kit/domControls.js';
 import { cesiumViewerFor } from '../cesiumViewer.js';
 import { siteDesignFlagOn } from './flag.js';
-import { formatLength, fromM, normalizeUnits, toM } from './units.js';
+import {
+  pullBoxAround,
+  formatLength,
+  fromM,
+  normalizeUnits,
+  toM,
+} from './units.js';
 import {
   DesignError,
   emptyDesign,
@@ -1025,7 +1031,7 @@ export function initSiteDesign({
           const metres = Number(values?.[0]);
           if (!Number.isFinite(metres)) return;
           building.groundM = metres;
-          changed();
+          groundArrived();
         })
         .catch(() => {});
     }
@@ -1067,7 +1073,7 @@ export function initSiteDesign({
           const metres = Number(values?.[0]);
           if (!Number.isFinite(metres)) return;
           camera.groundM = metres;
-          changed({ cameras: [camera.id] });
+          groundArrived({ cameras: [camera.id] });
         })
         .catch(() => {});
     }
@@ -1274,30 +1280,18 @@ export function initSiteDesign({
     if (!centre || !Number.isFinite(centre.lon)) return null;
     let height = 0;
     try {
-      const camera = viewer?.camera;
-      const carto = camera?.positionCartographic;
-      if (carto && Number.isFinite(carto.height)) height = carto.height;
+      const carto = viewer?.camera?.positionCartographic;
+      // Height above the site's ground, not above the ellipsoid.
+      if (carto && Number.isFinite(carto.height))
+        height = carto.height - (groundHint() || 0);
     } catch {
       height = 0;
     }
-    const spanM = Math.min(
+    return pullBoxAround(
+      centre,
       Math.max(height, MIN_PULL_SPAN_M),
-      Math.max(MIN_PULL_SPAN_M, metrics.maxSpanM),
+      metrics.maxSpanM * 2,
     );
-    const per = metersPerDegree(centre.lat);
-    const halfLat = spanM / Math.max(1e-6, Math.abs(per.lat));
-    const halfLon =
-      spanM /
-      Math.max(
-        1e-6,
-        Math.abs(per.lon * Math.cos((centre.lat * Math.PI) / 180)),
-      );
-    return {
-      west: centre.lon - halfLon,
-      east: centre.lon + halfLon,
-      south: centre.lat - halfLat,
-      north: centre.lat + halfLat,
-    };
   }
 
   async function pullBuildings() {

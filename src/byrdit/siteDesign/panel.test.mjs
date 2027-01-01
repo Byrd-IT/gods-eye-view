@@ -674,7 +674,6 @@ test('a pointer another tool holds is refused, and the card says why', async () 
   const { handle, body } = start({ tools });
   handle.open();
   await tick();
-  handle.startPlace ? null : null;
   find(body, 'gev-sd-place').click();
   assert.equal(handle.mode(), 'idle', 'the panel did not claim a mode it lost');
   assert.match(find(body, 'gev-sd-status').textContent, /another tool/i);
