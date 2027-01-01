@@ -70,7 +70,7 @@ export function designRoot(env = process.env) {
 }
 
 /** Routes that answer without an identity (the map is public either way). */
-const OPEN_PATHS = new Set([`${API_PREFIX}/config`, `${API_PREFIX}/buildings`]);
+const OPEN_PATHS = new Set([`${API_PREFIX}/config`]);
 
 /** GET's answer, HEAD included: the method is read, the body is not. */
 const readable = (method) => method === 'GET' || method === 'HEAD';
@@ -279,7 +279,9 @@ export function createSiteDesignHandler({
     }
 
     if (parts[0] === 'buildings' && parts.length === 1) {
-      if (!readable(method))
+      // Method first: a HEAD or a POST sent while pulls are busy is still a
+      // 405, not a 429 about a pull it would never have made.
+      if (method !== 'GET')
         throw new LibraryError('method', 'Method not allowed', 405);
       const { settings } = await reader.read();
       // The area cap is the owner's setting, in feet, converted to degrees.
@@ -297,13 +299,27 @@ export function createSiteDesignHandler({
           'The buildings layer is busy: try again',
           429,
         );
-      // Not HEAD: a pull costs upstream fetches and nothing needs its headers.
-      if (method !== 'GET')
-        throw new LibraryError('method', 'Method not allowed', 405);
       pullsInFlight += 1;
       try {
-        const maxBuildings = settings?.pull?.maxBuildings;
-        return send(res, 200, await pull({ ...box, maxBuildings }));
+        // One pull limit: the smaller of the owner's pull cap and the server's
+        // own, so neither setting is dead config.
+        return send(
+          res,
+          200,
+          await pull({
+            ...box,
+            maxBuildings: Math.min(
+              ...[
+                settings?.pull?.maxBuildings,
+                settings?.server?.maxPullBuildings,
+              ]
+                .map((n) =>
+                  Number.isFinite(n) && n > 0 ? Math.floor(n) : null,
+                )
+                .filter((n) => n !== null),
+            ),
+          }),
+        );
       } finally {
         pullsInFlight -= 1;
       }

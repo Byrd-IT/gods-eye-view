@@ -46,7 +46,7 @@ function isTypingTarget(event) {
 
 /**
  * @param {{ viewer: object, cesium?: object,
- *   layer: { handles: () => object[] }, handlePx?: number,
+ *   layer: { handles: () => object[] }, handlePx?: number|(() => number),
  *   groundHintM?: () => number, documentRef?: object,
  *   owner?: string,
  *   on?: { place?: Function, drawPoint?: Function, drawClose?: Function,
@@ -83,6 +83,16 @@ export function createSiteDesignTools({
   let draft = [];
 
   const requestRender = () => viewer.scene.requestRender?.();
+  /**
+   * The handle radius in pixels: a number, or a getter so a settings override
+   * that arrives after the tools were created still reaches the pointer.
+   */
+  const handlePxNow = () => {
+    const value = typeof handlePx === 'function' ? handlePx() : handlePx;
+    return Number.isFinite(value) && value > 0
+      ? Number(value)
+      : DEFAULT_HANDLE_PX;
+  };
   const cameraController = () => viewer.scene.screenSpaceCameraController;
 
   function freezeCamera() {
@@ -170,7 +180,7 @@ export function createSiteDesignTools({
       const spot = project(handle);
       if (!spot) continue;
       const distance = Math.hypot(position.x - spot.x, position.y - spot.y);
-      if (distance > handlePx) continue;
+      if (distance > handlePxNow()) continue;
       if (
         !best ||
         HANDLE_ORDER[handle.kind] < HANDLE_ORDER[best.handle.kind] ||
@@ -195,7 +205,9 @@ export function createSiteDesignTools({
         : Number(groundHintM?.() ?? 0),
     });
     if (!spot) return false;
-    return Math.hypot(position.x - spot.x, position.y - spot.y) <= handlePx;
+    return (
+      Math.hypot(position.x - spot.x, position.y - spot.y) <= handlePxNow()
+    );
   }
 
   // --------------------------------------------------------------- drags --

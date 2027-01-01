@@ -161,7 +161,7 @@ function glbContainer(gltf, bin) {
  * @param {ReturnType<typeof box>[]} boxes
  * @param {{ interleaved?: boolean }} [options]
  */
-function glb(boxes, { interleaved = false } = {}) {
+function glb(boxes, { interleaved = false, encoder = null } = {}) {
   const views = [];
   const chunks = [];
   let offset = 0;
@@ -214,6 +214,26 @@ function glb(boxes, { interleaved = false } = {}) {
     const bytes = Buffer.alloc(vertexCount * 12);
     positions.forEach((value, i) => bytes.writeFloatLE(value, i * 4));
     positionView = add(bytes);
+    if (encoder) {
+      const packed = Buffer.from(
+        encoder.encodeGltfBuffer(bytes, vertexCount, 12, 'ATTRIBUTES'),
+      );
+      // Bytes only, no bufferView of their own: accessor i reads view i.
+      const pad = (4 - (offset % 4)) % 4;
+      chunks.push(Buffer.alloc(pad), packed);
+      const start = offset + pad;
+      offset = start + packed.length;
+      views[positionView].extensions = {
+        EXT_meshopt_compression: {
+          buffer: 0,
+          byteOffset: start,
+          byteLength: packed.length,
+          byteStride: 12,
+          count: vertexCount,
+          mode: 'ATTRIBUTES',
+        },
+      };
+    }
   }
   const indexBytes = Buffer.alloc(indices.length * 4);
   indices.forEach((value, i) => indexBytes.writeUInt32LE(value, i * 4));
@@ -726,4 +746,16 @@ test('box: the panel box passes the server check at any latitude', () => {
     const ew = (box.east - box.west) * Math.cos((lat * Math.PI) / 180);
     assert.ok(Math.abs(ew - (box.north - box.south)) < 1e-9);
   }
+});
+
+test('glb: EXT_meshopt_compression positions decode to the same ring', async () => {
+  const { MeshoptEncoder } = await import('meshoptimizer');
+  await MeshoptEncoder.ready;
+  const only = box({ gersId: 'gers-1', name: 'Test Box', height: 5 });
+  const [plain] = await decodeBuildingsTile(glb([only]));
+  const [packed] = await decodeBuildingsTile(
+    glb([only], { encoder: MeshoptEncoder }),
+  );
+  assert.equal(packed.ring.length, 4);
+  assert.deepEqual(packed.ring, plain.ring);
 });

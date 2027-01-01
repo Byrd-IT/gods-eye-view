@@ -243,6 +243,16 @@ test('identity: no identity is 401 for designs, {library:false} for /me', async 
       (await app.call('GET', '/designs/p_0123456789abcdef')).status,
       401,
     );
+    // A pull needs an identity too: an anonymous client must not be able to
+    // hold one of the two pull slots (and the CPU) forever.
+    const pull = await app.call(
+      'GET',
+      '/buildings?west=-97.7005&south=30.2995&east=-97.6995&north=30.3005',
+    );
+    assert.equal(pull.status, 401);
+    assert.deepEqual(pull.json, { error: 'no-identity' });
+    // /config is the one route that answers an anonymous caller.
+    assert.equal((await app.call('GET', '/config')).status, 200);
   } finally {
     await app.close();
   }
@@ -539,13 +549,16 @@ test('buildings: box errors are 400, an unreachable layer is 503 with no URL', a
     },
   });
   try {
-    const bad = await app.call('GET', '/buildings?west=-97.7&south=30.3');
+    const bad = await app.call('GET', '/buildings?west=-97.7&south=30.3', {
+      user: 'Alice',
+    });
     assert.equal(bad.status, 400);
     assert.equal(bad.json.error, 'bad-box');
 
     const large = await app.call(
       'GET',
       '/buildings?west=-98&south=30.3&east=-97.9&north=30.4',
+      { user: 'Alice' },
     );
     assert.equal(large.status, 400);
     // The box is refused before anything is pulled.
@@ -554,6 +567,7 @@ test('buildings: box errors are 400, an unreachable layer is 503 with no URL', a
     const down = await app.call(
       'GET',
       '/buildings?west=-97.9&south=30.3&east=-97.899&north=30.301',
+      { user: 'Alice' },
     );
     assert.equal(down.status, 503);
     assert.equal(down.json.error, 'buildings-unavailable');
@@ -563,6 +577,7 @@ test('buildings: box errors are 400, an unreachable layer is 503 with no URL', a
     const ok = await app.call(
       'GET',
       '/buildings?west=-97.7005&south=30.2995&east=-97.6995&north=30.3005',
+      { user: 'Alice' },
     );
     assert.equal(ok.status, 200, ok.text);
     assert.equal(ok.json.version, 'v1');
@@ -586,6 +601,7 @@ test('errors: a thrown handler error is 500 with no internals', async () => {
     const answer = await app.call(
       'GET',
       '/buildings?west=-97.7005&south=30.2995&east=-97.6995&north=30.3005',
+      { user: 'Alice' },
     );
     assert.equal(answer.status, 500);
     assert.equal(answer.json.error, 'internal');
@@ -668,6 +684,7 @@ test('HEAD: a GET is also a HEAD, with the same status and headers and no body',
     const pull = await app.call(
       'HEAD',
       '/buildings?west=-97.7005&south=30.2995&east=-97.6995&north=30.3005',
+      { user: 'Alice' },
     );
     assert.equal(pull.status, 405, 'a HEAD never pulls');
   } finally {
@@ -693,13 +710,13 @@ test('buildings: pulls over server.maxConcurrentPulls are 429 busy, and recover'
   const small =
     '/buildings?west=-97.7005&south=30.2995&east=-97.6995&north=30.3005';
   try {
-    const first = app.call('GET', small);
-    const second = app.call('GET', small);
+    const first = app.call('GET', small, { user: 'Alice' });
+    const second = app.call('GET', small, { user: 'Alice' });
     // Both are inside the puller before the third arrives.
     for (let i = 0; i < 400 && started < 2; i += 1)
       await new Promise((resolve) => setTimeout(resolve, 5));
     assert.equal(started, 2);
-    const third = await app.call('GET', small);
+    const third = await app.call('GET', small, { user: 'Alice' });
     assert.equal(third.status, 429);
     assert.equal(third.json.error, 'busy');
     // Nothing about the edge is in the refusal.
@@ -708,7 +725,7 @@ test('buildings: pulls over server.maxConcurrentPulls are 429 busy, and recover'
     for (const answer of await Promise.all([first, second]))
       assert.equal(answer.status, 200);
     // The count is back to zero: the next pull is served, not refused.
-    assert.equal((await app.call('GET', small)).status, 200);
+    assert.equal((await app.call('GET', small, { user: 'Alice' })).status, 200);
   } finally {
     release();
     await app.close();
@@ -733,14 +750,67 @@ test('buildings: the concurrency cap is server.maxConcurrentPulls, read per requ
   const small =
     '/buildings?west=-97.7005&south=30.2995&east=-97.6995&north=30.3005';
   try {
-    const first = app.call('GET', small);
+    const first = app.call('GET', small, { user: 'Alice' });
     await inside;
-    assert.equal((await app.call('GET', small)).status, 429);
+    assert.equal((await app.call('GET', small, { user: 'Alice' })).status, 429);
+    // The method is checked before the busy check: a HEAD sent while the only
+    // slot is taken is still the documented 405, not a 429 about a pull it
+    // would never have made.
+    assert.equal(
+      (await app.call('HEAD', small, { user: 'Alice' })).status,
+      405,
+    );
     release();
     assert.equal((await first).status, 200);
   } finally {
     release();
     await app.close();
+  }
+});
+
+test('buildings: one pull limit, the smaller of pull.maxBuildings and server.maxPullBuildings', async () => {
+  const seen = [];
+  const app = await boot({
+    settingsOverride: {
+      pull: { maxBuildings: 40 },
+      server: { maxPullBuildings: 25 },
+    },
+    buildings: {
+      pull: async (request) => {
+        seen.push(request);
+        return { version: 'v1', truncated: false, buildings: [] };
+      },
+    },
+  });
+  const small =
+    '/buildings?west=-97.7005&south=30.2995&east=-97.6995&north=30.3005';
+  try {
+    assert.equal((await app.call('GET', small, { user: 'Alice' })).status, 200);
+    assert.equal(seen[0].maxBuildings, 25);
+  } finally {
+    await app.close();
+  }
+  // And the other way round: neither setting is the dead one.
+  const flipped = await boot({
+    settingsOverride: {
+      pull: { maxBuildings: 30 },
+      server: { maxPullBuildings: 90 },
+    },
+    buildings: {
+      pull: async (request) => {
+        seen.push(request);
+        return { version: 'v1', truncated: false, buildings: [] };
+      },
+    },
+  });
+  try {
+    assert.equal(
+      (await flipped.call('GET', small, { user: 'Alice' })).status,
+      200,
+    );
+    assert.equal(seen[seen.length - 1].maxBuildings, 30);
+  } finally {
+    await flipped.close();
   }
 });
 

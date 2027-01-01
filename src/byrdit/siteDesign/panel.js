@@ -27,6 +27,8 @@ import {
 } from './units.js';
 import {
   DesignError,
+  MAX_BUILDINGS,
+  MAX_CORNERS,
   emptyDesign,
   nextCameraName,
   nextId,
@@ -145,6 +147,16 @@ export function initSiteDesign({
     confirm: null,
     pendingPull: false,
   };
+  /**
+   * Every edit bumps `edits`: a save only clears `dirty` when nothing changed
+   * while it was in flight, because an edit made during a save is not in the
+   * copy the server stored.
+   */
+  let edits = 0;
+  function markDirty() {
+    state.dirty = true;
+    edits += 1;
+  }
   let metrics = metricsOf(state.settings ?? {});
   let started = false;
   let destroyed = false;
@@ -301,7 +313,7 @@ export function initSiteDesign({
   function changed({ cameras = null, drag = false } = {}) {
     if (!state.design) return;
     dragging = drag === true;
-    state.dirty = true;
+    markDirty();
     recompute(cameras);
     schedule({ drag });
     paint();
@@ -514,7 +526,7 @@ export function initSiteDesign({
       box.addEventListener('change', () => {
         if (!state.design) return;
         state.design.view = { ...state.design.view, [key]: box.checked };
-        state.dirty = true;
+        markDirty();
         schedule();
       });
       row.append(box);
@@ -533,13 +545,13 @@ export function initSiteDesign({
     ui.units.addEventListener('change', () => {
       if (!state.design) return;
       state.design.units = normalizeUnits(ui.units.value);
-      state.dirty = true;
+      markDirty();
       paint();
     });
     ui.name.addEventListener('change', () => {
       if (!state.design) return;
       state.design.name = ui.name.value.slice(0, 120);
-      state.dirty = true;
+      markDirty();
     });
     ui.designs.addEventListener('change', () => {
       // A confirm is for one design: picking another one drops it.
@@ -702,7 +714,7 @@ export function initSiteDesign({
       });
       type.addEventListener('change', () => {
         building.wallType = type.value;
-        state.dirty = true;
+        markDirty();
       });
       typeRow.append(type);
     }
@@ -1172,7 +1184,9 @@ export function initSiteDesign({
     },
     drawPoint(point) {
       if (destroyed || !state.design || !point) return;
-      if (state.draft.length >= 200) return;
+      // The design's own corner cap, so a draw cannot build a ring the
+      // store would refuse (model.js MAX_CORNERS).
+      if (state.draft.length >= MAX_CORNERS) return;
       state.draft = [...state.draft, { lon: point.lon, lat: point.lat }];
       schedule();
     },
@@ -1269,7 +1283,7 @@ export function initSiteDesign({
     },
     dragEnd() {
       if (destroyed) return;
-      state.dirty = true;
+      markDirty();
       changed();
     },
   };
@@ -1331,7 +1345,9 @@ export function initSiteDesign({
         const ring = Array.isArray(item?.ring) ? item.ring : [];
         if (ring.length < 3 || (item.sourceId && known.has(item.sourceId)))
           continue;
-        if (state.design.buildings.length >= 500) break;
+        // The design's own building cap (model.js MAX_BUILDINGS), not a number
+        // repeated here: the store refuses a design over it.
+        if (state.design.buildings.length >= MAX_BUILDINGS) break;
         const building = addBuilding(ring, {
           origin: 'pulled',
           sourceId: item.sourceId ?? null,
@@ -1351,6 +1367,15 @@ export function initSiteDesign({
       );
     } catch (error) {
       if (destroyed) return;
+      if (error?.code === 'no-identity') {
+        // A pull needs an identity (the server refuses an anonymous one), so a
+        // refused pull is the library being off: the same note and the same
+        // disabled buttons as any other library-off action.
+        state.library = false;
+        paint();
+        libraryReady();
+        return;
+      }
       status(
         error?.code === 'buildings-unavailable'
           ? t('Buildings are unavailable right now')
@@ -1406,6 +1431,9 @@ export function initSiteDesign({
     // and then the answer belongs to a design nobody is looking at.
     const design = state.design;
     const token = designToken;
+    // Edits made while the request is in flight are NOT in the saved copy, so
+    // the design is only clean again if nothing changed since this line.
+    const startedEdits = edits;
     const current = () =>
       !destroyed && token === designToken && state.design === design;
     const name = (ui.name?.value ?? design.name ?? '').slice(0, 120);
@@ -1420,7 +1448,9 @@ export function initSiteDesign({
       }
       if (destroyed) return;
       if (current()) {
-        state.dirty = false;
+        // Dirty is cleared only for the copy that was sent: an edit during the
+        // save leaves it set, so the next New or Open still confirms.
+        if (edits === startedEdits) state.dirty = false;
         status(t('Design saved'), 'info');
       }
     } catch (error) {
@@ -1568,7 +1598,9 @@ export function initSiteDesign({
       tools = createSiteDesignTools({
         viewer,
         layer,
-        handlePx: metrics.handlePx,
+        // A getter, not a value: the tools are built before loadConfig resolves,
+        // so an owner's handlePx override arrives afterwards.
+        handlePx: () => metrics.handlePx,
         groundHintM: groundHint,
         on,
       });
@@ -1680,7 +1712,7 @@ export function initSiteDesign({
       if (!['coverage', 'bands', 'volumes', 'names'].includes(key))
         return false;
       state.design.view = { ...state.design.view, [key]: value === true };
-      state.dirty = true;
+      markDirty();
       if (started) paint();
       schedule();
       return true;

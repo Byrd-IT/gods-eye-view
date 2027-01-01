@@ -322,6 +322,16 @@ export function validateSettings(raw) {
   );
   if (!integer(maxBuildings))
     fail('settings', 'pull.maxBuildings must be an integer');
+  // The smallest pull box the pointer will accept (below it a drag is a click).
+  // It is a setting the panel reads as `minPullM`, so it is validated and
+  // passed on rather than replaced by a number in the panel.
+  const minHalfSpanFt = numberIn(
+    pull.minHalfSpanFt,
+    'settings',
+    'pull.minHalfSpanFt',
+    10,
+    10000,
+  );
 
   // The server's own limits. They are settings, not constants, so an owner can
   // raise a size cap or a pull budget without a restart; the bounds here keep
@@ -464,7 +474,7 @@ export function validateSettings(raw) {
       100,
     ),
     handlePx: numberIn(raw.handlePx, 'settings', 'handlePx', 4, 200),
-    pull: { maxSpanFt, maxBuildings },
+    pull: { maxSpanFt, maxBuildings, minHalfSpanFt },
     server: serverLimits,
     flyTo: {
       heightFt: numberIn(flyTo.heightFt, 'settings', 'flyTo.heightFt', 10, 1e6),
@@ -472,6 +482,9 @@ export function validateSettings(raw) {
     },
     labels: {
       fontPx: numberIn(labels.fontPx, 'settings', 'labels.fontPx', 6, 96),
+      // The label colours the map draws with (draw.js labelText/labelBack).
+      color: colorIn(labels.color, 'labels.color'),
+      background: colorIn(labels.background, 'labels.background'),
     },
     bands: outBands,
     bandsEstimated: raw.bandsEstimated === true,

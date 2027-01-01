@@ -189,7 +189,7 @@ Model `source` must start with https://techspecs.ui.com/.
 
 ### server /api/byrdit/site-design/* (JSON; no-store; only mounted when the flag is on)
 
-    GET  /config               -> { settings, cameras }          (no identity needed)
+    GET  /config               -> { settings, cameras }          (no identity needed; the only such route)
     GET  /me                   -> { library: false } | { library: true, user }
     GET  /designs              -> { designs: [meta] }
     POST /designs              { name, design }  -> 201 { meta }
@@ -199,6 +199,7 @@ Model `source` must start with https://techspecs.ui.com/.
     GET  /buildings?west=&south=&east=&north=
         -> { version, truncated, buildings: [ { ring:[{lon,lat}], heightM, heightMethod,
              sourceId, groundElevM, name } ] }   400 bad box/too large, 503 { error:'buildings-unavailable' }
+        (identity required; GET only; truncated is also true when a tile level was skipped)
 
 Designs routes need identity (401 {error:'no-identity'}); writes need the CSRF
 header rule `admitsStateChange` from planLibrary/api.js. A user only ever sees

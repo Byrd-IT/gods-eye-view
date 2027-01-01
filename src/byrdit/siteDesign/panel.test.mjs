@@ -744,3 +744,19 @@ test('after the zoom slider, picking another camera fills the editor with it', a
     delete fov.tele;
   }
 });
+
+test('an edit made while a save is in flight keeps the design unsaved', async () => {
+  const client = heldClient();
+  const { handle } = start({ client });
+  handle.open();
+  await tick();
+  handle.on.place({ lon: -97.1, lat: 32.5 });
+  const design = handle.getDesign();
+  const saving = handle.save();
+  handle.on.place({ lon: -97.2, lat: 32.6 });
+  client.release();
+  await saving;
+  // Unsaved, so New asks first: one call leaves the design on screen.
+  handle.newDesign();
+  assert.equal(handle.getDesign(), design);
+});

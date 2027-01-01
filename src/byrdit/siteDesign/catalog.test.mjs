@@ -309,7 +309,11 @@ test('settings: the server block ships with sane bounds and rejects the absurd',
 test('settings: flyTo and labels are validated data, not code', () => {
   const settings = validateSettings(shipped());
   assert.deepEqual(settings.flyTo, { heightFt: 1300, pitchDeg: -60 });
-  assert.deepEqual(settings.labels, { fontPx: 13 });
+  assert.deepEqual(settings.labels, {
+    fontPx: 13,
+    color: '#ffffff',
+    background: '#0b1220',
+  });
 
   const clone = () => JSON.parse(JSON.stringify(shipped()));
   const rejects = (mutate, pattern) => {
@@ -325,13 +329,60 @@ test('settings: flyTo and labels are validated data, not code', () => {
   rejects((raw) => delete raw.labels, /labels must be an object/);
   rejects((raw) => (raw.labels.fontPx = 0), /labels\.fontPx/);
   rejects((raw) => (raw.labels.fontPx = 400), /labels\.fontPx/);
+  // A colour name is not a colour: the map needs #rrggbb for both.
+  rejects((raw) => (raw.labels.color = 'cyan'), /labels\.color/);
+  rejects((raw) => (raw.labels.color = '#ffff'), /labels\.color/);
+  rejects((raw) => delete raw.labels.color, /labels\.color/);
+  rejects((raw) => (raw.labels.background = 0x0b1220), /labels\.background/);
+  rejects((raw) => (raw.pull.minHalfSpanFt = 0), /pull\.minHalfSpanFt/);
+  rejects((raw) => (raw.pull.minHalfSpanFt = 'wide'), /pull\.minHalfSpanFt/);
+  rejects((raw) => delete raw.pull.minHalfSpanFt, /pull\.minHalfSpanFt/);
 
-  // Both are owner-changeable: a merged override is normalised like the default.
+  // Every one is owner-changeable: a merged override is normalised like the
+  // default, and the validated object carries the override through.
   const merged = mergeSettings(clone(), {
     flyTo: { heightFt: 900 },
-    labels: { fontPx: 15 },
+    labels: { fontPx: 15, color: '#00ff00', background: '#101010' },
+    pull: { minHalfSpanFt: 120 },
   });
   const out = validateSettings(merged);
   assert.deepEqual(out.flyTo, { heightFt: 900, pitchDeg: -60 });
-  assert.deepEqual(out.labels, { fontPx: 15 });
+  assert.deepEqual(out.labels, {
+    fontPx: 15,
+    color: '#00ff00',
+    background: '#101010',
+  });
+  assert.equal(out.pull.minHalfSpanFt, 120);
+  assert.equal(out.pull.maxSpanFt, 2000);
+});
+
+test('settings: every leaf key in the shipped settings.json survives validation', () => {
+  // validateSettings rebuilds its output field by field, so a leaf key it
+  // forgets silently becomes a dead setting: an owner override would be
+  // ignored, and nothing would say so. Walk the shipped file instead of
+  // trusting the list, so a new key cannot be added without being handled.
+  const leaves = (value, prefix = []) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return [{ path: prefix.join('.'), value }];
+    }
+    return Object.entries(value).flatMap(([key, child]) =>
+      leaves(child, [...prefix, key]),
+    );
+  };
+  const out = validateSettings(shipped());
+  const missing = [];
+  for (const { path: leaf, value } of leaves(shipped())) {
+    // 'about' is documentation text, not a setting: it is not passed on.
+    if (leaf === 'about') continue;
+    const parts = leaf.split('.');
+    let at = out;
+    for (const part of parts) {
+      at = at?.[part];
+    }
+    if (at === undefined) missing.push(leaf);
+    // An object-shaped leaf (an array entry) cannot be compared by value here.
+    else if (typeof value !== 'object' && at !== value)
+      missing.push(`${leaf} (became ${JSON.stringify(at)})`);
+  }
+  assert.deepEqual(missing, []);
 });

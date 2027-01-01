@@ -349,7 +349,8 @@ function readElements(bytes, { offset = 0, count, components, array, stride }) {
  * EXT_meshopt_compression alike, with or without a byteStride.
  * `maxBytes` (the settings' `server.maxTileBytes`) bounds the one allocation a
  * tile can ask for: a compressed view that claims more is refused before the
- * array is created, because `count * byteStride` comes straight from the file.
+ * array is created, because `count * byteStride` comes straight from the file,
+ * and the total of every compressed view in the tile is held to the same cap.
  * @param {object} gltf
  * @param {Uint8Array|Buffer|null} bin
  * @param {{ maxBytes?: number }} [options]
@@ -359,6 +360,9 @@ export function createGlbReader(gltf, bin, { maxBytes = MAX_TILE_BYTES } = {}) {
   const allocationCap =
     (Number.isFinite(maxBytes) && maxBytes > 0 ? maxBytes : MAX_TILE_BYTES) *
     MESHOPT_ALLOC_FACTOR;
+  // Running total for this tile: the cap is per tile, not per view, so a tile
+  // of many small views cannot allocate the cap over and over.
+  let allocated = 0;
 
   async function meshopt() {
     return loadMeshopt();
@@ -378,30 +382,37 @@ export function createGlbReader(gltf, bin, { maxBytes = MAX_TILE_BYTES } = {}) {
         throw new Error('bad meshopt count');
       if (!Number.isSafeInteger(byteStride) || byteStride < 0)
         throw new Error('bad meshopt byteStride');
+      // Both range fields are integers from the file: an undefined byteLength
+      // would make `end` NaN, pass the range check and take the rest of the
+      // buffer.
+      const start = compressed.byteOffset;
+      const length = compressed.byteLength;
+      if (!Number.isSafeInteger(start) || start < 0)
+        throw new Error('bad meshopt byteOffset');
+      if (!Number.isSafeInteger(length) || length < 0)
+        throw new Error('bad meshopt byteLength');
       // Checked BEFORE the allocation: an absurd count*byteStride in a small
-      // tile must not become a multi-gigabyte Uint8Array on our heap.
-      if (count * byteStride > allocationCap)
+      // tile must not become a multi-gigabyte Uint8Array on our heap, and the
+      // running total bounds the whole tile, not just this view.
+      const size = count * byteStride;
+      if (allocated + size > allocationCap)
         throw new Error('meshopt view too large');
       const decoder = await meshopt();
-      const start = compressed.byteOffset ?? 0;
-      const end = start + compressed.byteLength;
+      const end = start + length;
       if (!bin || end > bin.byteLength)
         throw new Error('buffer view out of range');
-      const out = new Uint8Array(count * byteStride);
+      allocated += size;
+      const out = new Uint8Array(size);
       decoder.decodeGltfBuffer(
         out,
         count,
         byteStride,
-        new Uint8Array(
-          bin.buffer,
-          bin.byteOffset + start,
-          compressed.byteLength,
-        ),
+        new Uint8Array(bin.buffer, bin.byteOffset + start, length),
         compressed.mode,
         compressed.filter,
       );
       bytes = out;
-      stride = byteStride ?? stride;
+      stride = byteStride;
     } else {
       const start = entry.byteOffset ?? 0;
       const end = start + entry.byteLength;
@@ -765,7 +776,8 @@ export async function decodeBuildingsTile(buffer, { maxBytes } = {}) {
   const schema = metadata?.schema?.classes?.[table?.class]?.properties ?? {};
   const properties = table?.properties ?? {};
   // No table means no metadata (a tile of bare geometry): the footprints still
-  // decode, and every building reports null height, method, id and name.
+  // decode, every outline ring is its own building, and each reports null
+  // height, method, id and name.
   const featureCount = Number.isInteger(table?.count) ? table.count : 0;
 
   const numeric = async (name) => {
@@ -927,10 +939,14 @@ export async function decodeBuildingsTile(buffer, { maxBytes } = {}) {
   }
 
   const out = [];
-  for (const [feature, entry] of bases) {
-    if (feature >= featureCount && featureCount > 0) continue;
-    const rings = footprintsFromEdges(entry.points, entry.edges);
-    if (!rings.length) continue;
+  // With a property table one feature is one building, so the building is that
+  // feature's largest ring (its other rings are courtyard walls). Without a
+  // table there are no feature ids at all: every vertex maps to feature 0, so
+  // the rings are the only structure the tile has, and every one of them is a
+  // building. Keeping just the largest would report one building for a tile
+  // that holds a whole block.
+  const withMetadata = featureCount > 0;
+  const largestOf = (rings) => {
     let ring = rings[0];
     let areaM2 = ringArea(ring);
     for (const candidate of rings.slice(1)) {
@@ -940,15 +956,24 @@ export async function decodeBuildingsTile(buffer, { maxBytes } = {}) {
         areaM2 = area;
       }
     }
-    out.push({
-      ring,
-      areaM2,
-      heightM: heights?.[feature] ?? null,
-      heightMethod: methods[feature] ?? null,
-      sourceId: gersIds[feature] ?? null,
-      groundElevM: lowest.get(feature) ?? null,
-      name: names[feature] ?? null,
-    });
+    return ring;
+  };
+  for (const [feature, entry] of bases) {
+    if (withMetadata && feature >= featureCount) continue;
+    const rings = footprintsFromEdges(entry.points, entry.edges);
+    if (!rings.length) continue;
+    const chosen = withMetadata ? [largestOf(rings)] : rings;
+    for (const ring of chosen) {
+      out.push({
+        ring,
+        areaM2: ringArea(ring),
+        heightM: heights?.[feature] ?? null,
+        heightMethod: methods[feature] ?? null,
+        sourceId: gersIds[feature] ?? null,
+        groundElevM: lowest.get(feature) ?? null,
+        name: names[feature] ?? null,
+      });
+    }
   }
   return out;
 }
@@ -1137,7 +1162,7 @@ export function createBuildingsClient({
    * @param {{ west: number, south: number, east: number, north: number,
    *   maxBuildings?: number }} request
    * @returns {Promise<{ version: string, truncated: boolean,
-   *   buildings: Array<object> }>}
+   *   skippedLevels: number[], buildings: Array<object> }>}
    */
   async function pull({ west, south, east, north, maxBuildings = null }) {
     if (!urls.length) {
@@ -1158,9 +1183,19 @@ export function createBuildingsClient({
         ? live.tileLevels
         : TILE_LEVELS
     ).filter((zoom) => zoom >= minZoom && (maxZoom === 0 || zoom <= maxZoom));
-    const tiles = levels.flatMap(
-      (zoom) => coverTiles(box, zoom, live.maxTilesPerLevel) ?? [],
-    );
+    const tiles = [];
+    // A level that needs more tiles than `server.maxTilesPerLevel` is dropped
+    // rather than hammering the edge; the answer says so instead of claiming a
+    // complete pull.
+    const skippedLevels = [];
+    for (const zoom of levels) {
+      const covered = coverTiles(box, zoom, live.maxTilesPerLevel);
+      if (covered === null) {
+        skippedLevels.push(zoom);
+        continue;
+      }
+      tiles.push(...covered);
+    }
 
     const bySource = new Map();
     let failure = null;
@@ -1235,7 +1270,11 @@ export function createBuildingsClient({
           : MAX_PULL_BUILDINGS;
     return {
       version: layer.version,
-      truncated: everything.length > limit,
+      // Truncated covers both cuts: a level the tile cap dropped, and buildings
+      // past the count limit. `skippedLevels` says which, so a caller can tell
+      // an incomplete view from a full one.
+      truncated: skippedLevels.length > 0 || everything.length > limit,
+      skippedLevels,
       buildings: everything.slice(0, limit).map((feature) => ({
         ring: feature.ring.map((point) => ({ lon: point.lon, lat: point.lat })),
         heightM: feature.heightM,
