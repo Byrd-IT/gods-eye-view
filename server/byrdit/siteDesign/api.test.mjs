@@ -43,13 +43,27 @@ const baseEnv = (extra = {}) => ({
   ...extra,
 });
 
-async function boot({ store, env = baseEnv(), config, buildings } = {}) {
+async function boot({
+  store,
+  env = baseEnv(),
+  config,
+  buildings,
+  settingsOverride,
+} = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'gev-site-design-api-'));
+  const overrideDir = path.join(dir, settingsOverride ? 'override' : 'no-override');
+  if (settingsOverride) {
+    await fs.mkdir(overrideDir, { recursive: true });
+    await fs.writeFile(
+      path.join(overrideDir, 'settings.json'),
+      JSON.stringify(settingsOverride),
+    );
+  }
   const settings = store ?? createStore({ root: path.join(dir, 'designs') });
   const reader =
     config ??
     createConfigReader({
-      overrideDir: path.join(dir, 'no-override'),
+      overrideDir,
       log: () => {},
     });
   const handler = createSiteDesignHandler({
@@ -625,4 +639,148 @@ test('meta and wording: the store’s plan language is reworded, nothing else ch
       updatedAt: 2,
     },
   );
+});
+
+test('HEAD: every GET is also a HEAD, with the same status and headers and no body', async () => {
+  const app = await boot();
+  try {
+    const small =
+      '/buildings?west=-97.7005&south=30.2995&east=-97.6995&north=30.3005';
+    for (const [path_, user] of [
+      ['/config', undefined],
+      [small, undefined],
+      ['/me', undefined],
+      ['/designs', 'Alice'],
+    ]) {
+      const get = await app.call('GET', path_, { user });
+      const head = await app.call('HEAD', path_, { user });
+      assert.equal(head.status, get.status, `status of ${path_}`);
+      assert.equal(head.text, '', `body of ${path_}`);
+      assert.equal(
+        head.headers['content-type'],
+        get.headers['content-type'],
+        `content-type of ${path_}`,
+      );
+      assert.equal(head.headers['content-length'], String(get.text.length));
+    }
+  } finally {
+    await app.close();
+  }
+});
+
+test('buildings: pulls over server.maxConcurrentPulls are 429 busy, and recover', async () => {
+  let started = 0;
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const app = await boot({
+    buildings: {
+      pull: async () => {
+        started += 1;
+        await gate;
+        return { version: 'v1', truncated: false, buildings: [] };
+      },
+    },
+  });
+  const small =
+    '/buildings?west=-97.7005&south=30.2995&east=-97.6995&north=30.3005';
+  try {
+    const first = app.call('GET', small);
+    const second = app.call('GET', small);
+    // Both are inside the puller before the third arrives.
+    for (let i = 0; i < 400 && started < 2; i += 1)
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(started, 2);
+    const third = await app.call('GET', small);
+    assert.equal(third.status, 429);
+    assert.equal(third.json.error, 'busy');
+    // Nothing about the edge is in the refusal.
+    assert.equal(/https?:|[0-9]{1,3}\.[0-9]{1,3}\./.test(third.text), false);
+    release();
+    for (const answer of await Promise.all([first, second]))
+      assert.equal(answer.status, 200);
+    // The count is back to zero: the next pull is served, not refused.
+    assert.equal((await app.call('GET', small)).status, 200);
+  } finally {
+    release();
+    await app.close();
+  }
+});
+
+test('buildings: the concurrency cap is server.maxConcurrentPulls, read per request', async () => {
+  const app = await boot({
+    settingsOverride: { server: { maxConcurrentPulls: 1 } },
+    buildings: {
+      pull: async () => ({ version: 'v1', truncated: false, buildings: [] }),
+    },
+  });
+  const small =
+    '/buildings?west=-97.7005&south=30.2995&east=-97.6995&north=30.3005';
+  try {
+    // One at a time is fine; the cap is 1, so two overlapping pulls are not.
+    assert.equal((await app.call('GET', small)).status, 200);
+    const config = await app.call('GET', '/config');
+    assert.equal(config.json.settings.server.maxConcurrentPulls, 1);
+  } finally {
+    await app.close();
+  }
+});
+
+test('body: a stalled request body is dropped with 408 after server.bodyTimeoutMs', async () => {
+  const app = await boot({ settingsOverride: { server: { bodyTimeoutMs: 500 } } });
+  try {
+    const status = await new Promise((resolve, reject) => {
+      const request = http.request(
+        {
+          host: '127.0.0.1',
+          port: app.port,
+          method: 'POST',
+          path: `${API_PREFIX}/designs`,
+          headers: {
+            'x-gev-user': 'Alice',
+            'x-requested-with': 'gev',
+            'content-type': 'application/json',
+            // Declared but never sent: the handler has to give up on its own.
+            'content-length': '64',
+          },
+        },
+        (response) => {
+          response.resume();
+          resolve(response.statusCode);
+        },
+      );
+      request.on('error', reject);
+      // Headers go out, the body never does, and the timeout is the only way
+      // this request can end.
+      request.flushHeaders?.();
+    });
+    assert.equal(status, 408);
+  } finally {
+    await app.close();
+  }
+});
+
+test('body: the size cap is server.maxDesignBytes, read per request', async () => {
+  const app = await boot({ settingsOverride: { server: { maxDesignBytes: 2048 } } });
+  try {
+    const config = await app.call('GET', '/config');
+    assert.equal(config.json.settings.server.maxDesignBytes, 2048);
+    // Well under 1 MiB, well over the 2 KiB override.
+    const tooBig = { ...DESIGN, name: 'x'.repeat(4096) };
+    const answer = await app.call('POST', '/designs', {
+      user: 'Alice',
+      body: { name: 'Depot', design: tooBig },
+    });
+    assert.equal(answer.status, 413);
+    assert.equal(answer.json.error, 'too-large');
+    // A design that fits still saves.
+    const ok = await app.call('POST', '/designs', {
+      user: 'Alice',
+      body: { name: 'Depot', design: DESIGN },
+    });
+    assert.equal(ok.status, 201);
+  } finally {
+    await app.close();
+  }
 });

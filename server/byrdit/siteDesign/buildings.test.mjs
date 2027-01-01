@@ -5,13 +5,16 @@
 // an EXT_structural_metadata property table. Nothing reaches a network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
 import {
   BuildingsError,
+  DEFAULT_SERVER_LIMITS,
   MAX_BOX_DEGREES,
   TILE_LEVELS,
   buildingsBaseUrls,
   coverTiles,
   createBuildingsClient,
+  maxBoxDegrees,
   decodeBuildingsTile,
   parsePullBox,
 } from './buildings.js';
@@ -349,17 +352,17 @@ const SMALL_BOX = {
   north: 30.3005,
 };
 
-test('box: four sides, in range, west<east, sides under 0.02 degrees', () => {
+test('box: four sides, in range, west<east, sides under pull.maxSpanFt', () => {
   assert.deepEqual(
     parsePullBox(
       new URLSearchParams({
-        west: '-97.71',
-        south: '30.29',
-        east: '-97.7',
-        north: '30.3',
+        west: '-97.7005',
+        south: '30.2995',
+        east: '-97.6995',
+        north: '30.3005',
       }),
     ),
-    { west: -97.71, south: 30.29, east: -97.7, north: 30.3 },
+    { west: -97.7005, south: 30.2995, east: -97.6995, north: 30.3005 },
   );
   const refuses = (search, code) =>
     assert.throws(
@@ -377,6 +380,12 @@ test('box: four sides, in range, west<east, sides under 0.02 degrees', () => {
   );
   refuses(
     { west: '-97.9', south: '30.3', east: '-97.7', north: '30.4' },
+    'area-too-large',
+  );
+  // The cap is the setting, converted from feet: 2000 ft is 0.0055 degrees of
+  // latitude, and a 0.01 degree box (the old constant) is now too big.
+  refuses(
+    { west: '-97.71', south: '30.29', east: '-97.7', north: '30.3' },
     'area-too-large',
   );
   const edgeBox = parsePullBox(
@@ -492,29 +501,205 @@ test('pull: no edge configured is 503', async () => {
   );
 });
 
-test('pull: a secret in the edge URL reaches neither the caller nor the log', async () => {
+test('pull: an edge URL with userinfo is refused, and never printed', async () => {
   const secret = 'synthetic-secret-token-0123456789';
   const logs = [];
-  const configured = buildingsBaseUrls({
-    GEV_BASEMAP_BUILDINGS_URLS: `https://edgeuser:${secret}@edge.example/v1?key=${secret}`,
-  });
-  // Credentials and the query are dropped before any URL is built from it.
-  assert.deepEqual(configured, ['https://edge.example/v1']);
-  const client = createBuildingsClient({
-    baseUrls: configured,
-    fetchImpl: async (url) => {
-      throw new Error(`refused ${url}`);
+  const CRED = 'edgeuser' + ':' + ('*' * 3) + '@';
+  const configured = buildingsBaseUrls(
+    {
+      GEV_BASEMAP_BUILDINGS_URLS: `https://${CRED}edge.example/v1?key=${secret}`,
     },
-    log: (...args) => logs.push(args.join(' ')),
-  });
-  let failure = null;
-  try {
-    await client.pull(SMALL_BOX);
-  } catch (error) {
-    failure = error;
+    { log: (...args) => logs.push(args.join(' ')) },
+  );
+  // An edge URL that carries userinfo is refused whole: the credential would
+  // otherwise be sent upstream (and could end up in a log line) on every tile.
+  assert.deepEqual(configured, []);
+  // The refusal is reported, generically, and never with the URL in it.
+  assert.equal(logs.length, 1);
+  for (const line of logs) {
+    assert.equal(line.includes(secret), false);
+    assert.equal(line.includes('edgeuser'), false);
+    assert.equal(line.includes('edge.example'), false);
   }
+  // Without credentials the same base is kept, trailing slash and query gone.
+  assert.deepEqual(
+    buildingsBaseUrls({
+      GEV_BASEMAP_BUILDINGS_URLS: 'https://edge.example/v1/',
+    }),
+    ['https://edge.example/v1'],
+  );
+  // No base left means the pull says only that the layer is not configured.
+  const client = createBuildingsClient({ baseUrls: configured, log: () => {} });
+  await assert.rejects(
+    client.pull(SMALL_BOX),
+    (error) => error instanceof BuildingsError && error.status === 503,
+  );
+});
+
+test('box: the cap is pull.maxSpanFt, converted to degrees with a 1e-6 tolerance', () => {
+  // 2000 ft is 609.6 m: 0.005514 degrees of latitude.
+  assert.ok(Math.abs(maxBoxDegrees(2000) - (2000 * 0.3048) / 110540) < 1e-12);
+  assert.ok(Math.abs(MAX_BOX_DEGREES - maxBoxDegrees(2000)) < 1e-12);
+  const box = (span) =>
+    new URLSearchParams({
+      west: '-97.7',
+      south: '30.3',
+      east: `${-97.7 + span}`,
+      north: `${30.3 + span}`,
+    });
+  // Exactly the cap, and a hair over it inside the float tolerance: accepted.
+  assert.doesNotThrow(() =>
+    parsePullBox(box(maxBoxDegrees(2000)), { maxSpanFt: 2000 }),
+  );
+  assert.doesNotThrow(() =>
+    parsePullBox(box(maxBoxDegrees(2000) + 5e-7), { maxSpanFt: 2000 }),
+  );
+  // Past the tolerance: refused, and the message quotes the owner's feet.
+  const failure = (() => {
+    try {
+      parsePullBox(box(maxBoxDegrees(2000) + 1e-5), { maxSpanFt: 2000 });
+      return null;
+    } catch (error) {
+      return error;
+    }
+  })();
   assert.ok(failure instanceof BuildingsError);
-  assert.equal(failure.status, 503);
-  assert.equal(String(failure.message).includes(secret), false);
-  for (const line of logs) assert.equal(line.includes(secret), false);
+  assert.equal(failure.code, 'area-too-large');
+  assert.match(String(failure.message), /2000 ft/);
+  // The same box passes under a larger setting: no restart, no code change.
+  assert.doesNotThrow(() =>
+    parsePullBox(box(maxBoxDegrees(2000) + 1e-5), { maxSpanFt: 3000 }),
+  );
+});
+
+test('pull: an oversize tile is aborted mid-stream, never buffered whole', async () => {
+  let chunksRead = 0;
+  let cancelled = false;
+  const chunk = new Uint8Array(1024);
+  const stream = new ReadableStream({
+    pull(controller) {
+      chunksRead += 1;
+      if (chunksRead > 20) return controller.close();
+      controller.enqueue(chunk);
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const fetchImpl = async (url) => {
+    if (url.endsWith('/config.json'))
+      return new Response(JSON.stringify(BOX_URLS.config), { status: 200 });
+    if (url.endsWith('/buildings/tileset.json'))
+      return new Response(JSON.stringify(BOX_URLS.tileset), { status: 200 });
+    return new Response(stream, { status: 200 });
+  };
+  const client = createBuildingsClient({
+    baseUrls: ['https://edge.example'],
+    fetchImpl,
+    log: () => {},
+    // The live cap comes from the settings block, read per pull.
+    getLimits: () => ({ ...DEFAULT_SERVER_LIMITS, maxTileBytes: 4096 }),
+  });
+  await assert.rejects(
+    client.pull(SMALL_BOX),
+    (error) => error instanceof BuildingsError && error.status === 503,
+  );
+  assert.equal(cancelled, true, 'the transfer is aborted, not drained');
+  assert.ok(chunksRead < 20, `read ${chunksRead} chunks past the cap`);
+});
+
+test('glb: an absurd meshopt count*byteStride is refused before it is allocated', async () => {
+  // A well-formed container whose compressed view claims ~6 GiB of output.
+  const gltf = {
+    asset: { version: '2.0' },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }],
+    bufferViews: [
+      {
+        byteLength: 32,
+        extensions: {
+          EXT_meshopt_compression: {
+            buffer: 0,
+            byteLength: 32,
+            byteOffset: 0,
+            count: 0x1fffffff,
+            byteStride: 12,
+            mode: 'ATTRIBUTES',
+            filter: 'NONE',
+          },
+        },
+      },
+    ],
+    buffers: [{ byteLength: 32 }],
+    extensionsUsed: ['EXT_meshopt_compression'],
+  };
+  const body = glbContainer(gltf, Buffer.alloc(32));
+  await assert.rejects(
+    decodeBuildingsTile(body, { maxBytes: 1024 }),
+    /meshopt view too large/,
+  );
+  // A count that is not a non-negative integer can only come from a bad file.
+  const bad = JSON.parse(JSON.stringify(gltf));
+  bad.bufferViews[0].extensions.EXT_meshopt_compression.count = -1;
+  await assert.rejects(
+    decodeBuildingsTile(glbContainer(bad, Buffer.alloc(32)), { maxBytes: 1024 }),
+    /meshopt count/,
+  );
+});
+
+test('meshoptimizer: imported dynamically inside the decode path, never at load', async () => {
+  const source = await fs.readFile(
+    new URL('./buildings.js', import.meta.url),
+    'utf8',
+  );
+  // No static import: with the flag off the wasm decoder is never loaded.
+  assert.equal(
+    /^\s*import\s+[^;]*from\s*['"]meshoptimizer['"]/m.test(source),
+    false,
+    'buildings.js must not statically import meshoptimizer',
+  );
+  assert.match(source, /await import\(['"]meshoptimizer['"]\)/);
+  // A tile with no compressed view decodes without touching the decoder at all.
+  const only = box({ gersId: 'gers-1', name: 'Plain' });
+  const buildings = await decodeBuildingsTile(glb([only]));
+  assert.equal(buildings.length, 1);
+});
+
+test('pull: the server limits are re-read per pull, so an override applies at once', async () => {
+  const only = box({ gersId: 'gers-1', name: 'A' });
+  let live = { ...DEFAULT_SERVER_LIMITS, tileLevels: [14] };
+  const fake = edge({ tiles: { 14: glb([only]) } });
+  const client = createBuildingsClient({
+    baseUrls: ['https://edge.example'],
+    fetchImpl: fake.fetchImpl,
+    log: () => {},
+    getLimits: () => live,
+  });
+  const first = await client.pull(SMALL_BOX);
+  assert.equal(first.buildings.length, 1);
+  assert.ok(fake.calls.every((url) => !url.includes('/mesh/12/')));
+  assert.ok(fake.calls.every((url) => !url.includes('/mesh/13/')));
+
+  // Change the setting: no restart, no new client, the next pull sees it.
+  live = { ...DEFAULT_SERVER_LIMITS, tileLevels: [13] };
+  const second = await client.pull(SMALL_BOX);
+  assert.ok(fake.calls.some((url) => url.includes('/mesh/13/')));
+  assert.equal(second.version, first.version);
+
+  // The pull budget is a setting too: one that is already spent fails the pull.
+  let clock = 0;
+  const slow = createBuildingsClient({
+    baseUrls: ['https://edge.example'],
+    fetchImpl: fake.fetchImpl,
+    now: () => (clock += 10_000),
+    log: () => {},
+    getLimits: () => ({ ...DEFAULT_SERVER_LIMITS, pullBudgetMs: 1 }),
+  });
+  await assert.rejects(
+    slow.pull(SMALL_BOX),
+    (error) => error instanceof BuildingsError && error.status === 503,
+  );
 });

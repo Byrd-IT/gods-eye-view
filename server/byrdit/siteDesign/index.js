@@ -37,11 +37,11 @@ export const siteDesignEnabled = (env = process.env) =>
  * Where the pieces read and write.
  * @param {Record<string, string|undefined>} [env]
  */
-export function siteDesignSettingsFromEnv(env = process.env) {
+export function siteDesignSettingsFromEnv(env = process.env, { log } = {}) {
   return {
     root: designRoot(env),
     configDir: defaultConfigDir(env),
-    buildingsUrls: buildingsBaseUrls(env),
+    buildingsUrls: buildingsBaseUrls(env, log ? { log } : {}),
   };
 }
 
@@ -53,8 +53,8 @@ export function siteDesignSettingsFromEnv(env = process.env) {
  */
 export function siteDesignPlugins({ env = process.env, ...deps } = {}) {
   if (!siteDesignEnabled(env)) return [];
-  const settings = siteDesignSettingsFromEnv(env);
   const log = deps.log ?? ((...args) => console.warn(...args));
+  const settings = siteDesignSettingsFromEnv(env, { log });
   const store = deps.store ?? createStore({ root: settings.root });
   const config =
     deps.config ??
@@ -65,6 +65,9 @@ export function siteDesignPlugins({ env = process.env, ...deps } = {}) {
       baseUrls: settings.buildingsUrls,
       fetchImpl: deps.fetchImpl,
       log,
+      // The tile caps and the pull budget are settings: each pull re-reads
+      // them, so an owner's override applies without a restart.
+      getLimits: async () => (await config.read()).settings.server,
     });
   const handler = createSiteDesignHandler({
     env,

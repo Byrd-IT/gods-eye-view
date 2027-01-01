@@ -226,3 +226,106 @@ test('mergeSettings ignores prototype-poisoning keys', () => {
   assert.equal(Object.getPrototypeOf(merged), Object.prototype);
   assert.equal('polluted' in merged, false);
 });
+
+test('settings: pull.maxSpanFt is a site, not a county (100..10000 ft)', () => {
+  const clone = () => JSON.parse(JSON.stringify(shipped()));
+  for (const feet of [100, 2000, 10000]) {
+    const raw = clone();
+    raw.pull.maxSpanFt = feet;
+    assert.equal(validateSettings(raw).pull.maxSpanFt, feet);
+  }
+  for (const feet of [99, 0, -2000, 10001, 1_000_000]) {
+    const raw = clone();
+    raw.pull.maxSpanFt = feet;
+    assert.throws(() => validateSettings(raw), /pull\.maxSpanFt/, String(feet));
+  }
+});
+
+test('settings: cameraLimits.minTiltDeg is at least 0 and maxTiltDeg at most 90', () => {
+  const clone = () => JSON.parse(JSON.stringify(shipped()));
+  const up = clone();
+  up.cameraLimits.minTiltDeg = -1;
+  assert.throws(() => validateSettings(up), /cameraLimits\.minTiltDeg/);
+  const down = clone();
+  down.cameraLimits.maxTiltDeg = 91;
+  assert.throws(() => validateSettings(down), /cameraLimits\.maxTiltDeg/);
+  const range = clone();
+  range.cameraLimits.minTiltDeg = 0;
+  range.cameraLimits.maxTiltDeg = 90;
+  range.cameraDefaults.tiltDeg = 90;
+  assert.deepEqual(validateSettings(range).cameraLimits, {
+    minMountHeightFt: 1,
+    maxMountHeightFt: 100,
+    minTiltDeg: 0,
+    maxTiltDeg: 90,
+  });
+});
+
+test('settings: the server block ships with sane bounds and rejects the absurd', () => {
+  const settings = validateSettings(shipped());
+  const server = settings.server;
+  assert.equal(server.maxDesignBytes, 1024 * 1024);
+  assert.equal(server.maxTileBytes, 16 * 1024 * 1024);
+  assert.equal(server.pullBudgetMs, 15000);
+  assert.equal(server.maxPullBuildings, 200);
+  assert.equal(server.maxTilesPerLevel, 16);
+  assert.equal(server.maxConcurrentPulls, 2);
+  assert.equal(server.bodyTimeoutMs, 15000);
+  assert.deepEqual(server.tileLevels, [12, 13, 14]);
+
+  const clone = () => JSON.parse(JSON.stringify(shipped()));
+  const rejects = (mutate, pattern) => {
+    const raw = clone();
+    mutate(raw.server);
+    assert.throws(() => validateSettings(raw), pattern);
+  };
+  rejects((s) => delete s.maxConcurrentPulls, /server\.maxConcurrentPulls/);
+  rejects((s) => (s.maxConcurrentPulls = 0), /server\.maxConcurrentPulls/);
+  rejects((s) => (s.maxConcurrentPulls = 3.5), /server\.maxConcurrentPulls/);
+  rejects((s) => (s.maxConcurrentPulls = 10_000), /server\.maxConcurrentPulls/);
+  rejects((s) => (s.bodyTimeoutMs = 10), /server\.bodyTimeoutMs/);
+  rejects((s) => (s.maxDesignBytes = 8), /server\.maxDesignBytes/);
+  rejects((s) => (s.maxTileBytes = 1024), /server\.maxTileBytes/);
+  rejects((s) => (s.pullBudgetMs = 0), /server\.pullBudgetMs/);
+  rejects((s) => (s.maxPullBuildings = 0), /server\.maxPullBuildings/);
+  rejects((s) => (s.maxTilesPerLevel = 0), /server\.maxTilesPerLevel/);
+  rejects((s) => (s.tileLevels = []), /server\.tileLevels/);
+  rejects((s) => (s.tileLevels = [14, 12]), /server\.tileLevels must be strictly ascending/);
+  rejects((s) => (s.tileLevels = [12, 12]), /strictly ascending/);
+  rejects((s) => (s.tileLevels = [0]), /server\.tileLevels\[0\]/);
+  rejects((s) => (s.tileLevels = [12, 13, 14, 15, 16, 17, 18, 19, 20]), /at most 8/);
+  // The whole block is required: a settings file without it is not valid.
+  const raw = clone();
+  delete raw.server;
+  assert.throws(() => validateSettings(raw), /server must be an object/);
+});
+
+test('settings: flyTo and labels are validated data, not code', () => {
+  const settings = validateSettings(shipped());
+  assert.deepEqual(settings.flyTo, { heightFt: 1300, pitchDeg: -60 });
+  assert.deepEqual(settings.labels, { fontPx: 13 });
+
+  const clone = () => JSON.parse(JSON.stringify(shipped()));
+  const rejects = (mutate, pattern) => {
+    const raw = clone();
+    mutate(raw);
+    assert.throws(() => validateSettings(raw), pattern);
+  };
+  rejects((raw) => delete raw.flyTo, /flyTo must be an object/);
+  rejects((raw) => (raw.flyTo.heightFt = 0), /flyTo\.heightFt/);
+  rejects((raw) => (raw.flyTo.heightFt = 'high'), /flyTo\.heightFt/);
+  rejects((raw) => (raw.flyTo.pitchDeg = -120), /flyTo\.pitchDeg/);
+  rejects((raw) => (raw.flyTo.pitchDeg = 91), /flyTo\.pitchDeg/);
+  rejects((raw) => delete raw.labels, /labels must be an object/);
+  rejects((raw) => (raw.labels.fontPx = 0), /labels\.fontPx/);
+  rejects((raw) => (raw.labels.fontPx = 400), /labels\.fontPx/);
+
+  // Both are owner-changeable: a merged override is normalised like the default.
+  const merged = mergeSettings(clone(), {
+    flyTo: { heightFt: 900 },
+    labels: { fontPx: 15 },
+  });
+  const out = validateSettings(merged);
+  assert.deepEqual(out.flyTo, { heightFt: 900, pitchDeg: -60 });
+  assert.deepEqual(out.labels, { fontPx: 15 });
+});

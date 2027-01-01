@@ -129,6 +129,9 @@ const SETTINGS_KEYS = new Set([
   'mountWallToleranceFt',
   'handlePx',
   'pull',
+  'server',
+  'flyTo',
+  'labels',
   'bands',
   'bandsEstimated',
   'bandsSource',
@@ -149,6 +152,12 @@ const numberIn = (value, where, key, min, max) => {
 const colorIn = (value, key) => {
   if (typeof value !== 'string' || !COLOR.test(value))
     fail('settings', `${key} must be a #rrggbb colour`);
+  return value;
+};
+
+const intIn = (value, key, min, max) => {
+  if (!integer(value) || value < min || value > max)
+    fail('settings', `${key} must be an integer between ${min} and ${max}`);
   return value;
 };
 
@@ -189,17 +198,20 @@ export function validateSettings(raw) {
       cameraLimits.minTiltDeg,
       'settings',
       'cameraLimits.minTiltDeg',
-      -90,
+      0,
       90,
     ),
     maxTiltDeg: numberIn(
       cameraLimits.maxTiltDeg,
       'settings',
       'cameraLimits.maxTiltDeg',
-      -90,
+      0,
       90,
     ),
   };
+  // A camera is mounted at or above the horizon and looks no further down than
+  // straight down: the 0..90 windows above are the rule, and the range check
+  // names the key when an override tries to go past either end.
   if (limits.minMountHeightFt > limits.maxMountHeightFt)
     fail(
       'settings',
@@ -293,12 +305,13 @@ export function validateSettings(raw) {
 
   const pull = raw.pull;
   if (!isObject(pull)) fail('settings', 'pull must be an object');
+  // A pull box is a few streets: 100 ft is one lot, 10,000 ft is a small town.
   const maxSpanFt = numberIn(
     pull.maxSpanFt,
     'settings',
     'pull.maxSpanFt',
-    1,
-    1000000,
+    100,
+    10000,
   );
   const maxBuildings = numberIn(
     pull.maxBuildings,
@@ -309,6 +322,73 @@ export function validateSettings(raw) {
   );
   if (!integer(maxBuildings))
     fail('settings', 'pull.maxBuildings must be an integer');
+
+  // The server's own limits. They are settings, not constants, so an owner can
+  // raise a size cap or a pull budget without a restart; the bounds here keep
+  // an override from turning this box into a proxy for the whole edge.
+  const server = raw.server;
+  if (!isObject(server)) fail('settings', 'server must be an object');
+  const levels = server.tileLevels;
+  if (!Array.isArray(levels) || !levels.length)
+    fail('settings', 'server.tileLevels must be a non-empty array of zooms');
+  if (levels.length > 8)
+    fail('settings', 'server.tileLevels must hold at most 8 zooms');
+  const tileLevels = levels.map((zoom, index) => {
+    if (!integer(zoom) || zoom < 1 || zoom > 22)
+      fail(
+        'settings',
+        `server.tileLevels[${index}] must be an integer between 1 and 22`,
+      );
+    if (index > 0 && zoom <= levels[index - 1])
+      fail('settings', 'server.tileLevels must be strictly ascending');
+    return zoom;
+  });
+  const serverLimits = {
+    maxDesignBytes: intIn(
+      server.maxDesignBytes,
+      'server.maxDesignBytes',
+      1024,
+      64 * 1024 * 1024,
+    ),
+    maxTileBytes: intIn(
+      server.maxTileBytes,
+      'server.maxTileBytes',
+      64 * 1024,
+      256 * 1024 * 1024,
+    ),
+    pullBudgetMs: intIn(server.pullBudgetMs, 'server.pullBudgetMs', 1000, 120000),
+    tileLevels,
+    maxPullBuildings: intIn(
+      server.maxPullBuildings,
+      'server.maxPullBuildings',
+      1,
+      5000,
+    ),
+    maxTilesPerLevel: intIn(
+      server.maxTilesPerLevel,
+      'server.maxTilesPerLevel',
+      1,
+      256,
+    ),
+    maxConcurrentPulls: intIn(
+      server.maxConcurrentPulls,
+      'server.maxConcurrentPulls',
+      1,
+      64,
+    ),
+    bodyTimeoutMs: intIn(
+      server.bodyTimeoutMs,
+      'server.bodyTimeoutMs',
+      500,
+      120000,
+    ),
+  };
+
+  // The map's own view settings (the UI reads these; they are data, not code).
+  const flyTo = raw.flyTo;
+  if (!isObject(flyTo)) fail('settings', 'flyTo must be an object');
+  const labels = raw.labels;
+  if (!isObject(labels)) fail('settings', 'labels must be an object');
 
   const coverage = raw.coverage;
   if (!isObject(coverage)) fail('settings', 'coverage must be an object');
@@ -380,6 +460,14 @@ export function validateSettings(raw) {
     ),
     handlePx: numberIn(raw.handlePx, 'settings', 'handlePx', 4, 200),
     pull: { maxSpanFt, maxBuildings },
+    server: serverLimits,
+    flyTo: {
+      heightFt: numberIn(flyTo.heightFt, 'settings', 'flyTo.heightFt', 10, 1e6),
+      pitchDeg: numberIn(flyTo.pitchDeg, 'settings', 'flyTo.pitchDeg', -90, 90),
+    },
+    labels: {
+      fontPx: numberIn(labels.fontPx, 'settings', 'labels.fontPx', 6, 96),
+    },
     bands: outBands,
     bandsEstimated: raw.bandsEstimated === true,
     bandsSource:

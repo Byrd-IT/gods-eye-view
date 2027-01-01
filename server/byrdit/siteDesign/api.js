@@ -10,6 +10,10 @@
 //   GET    /buildings?west=&south=&east=&north=
 //                                    { version, truncated, buildings: [...] }
 //
+// Every GET is also a HEAD: same status and headers, no body. A pull that is
+// over the settings' concurrency cap answers 429 { error: 'busy' } instead of
+// queueing on the edge, and a request body that stalls is dropped with 408.
+//
 // One store, the plan library's: a design is the store's `plan` document with
 // its own root (GEV_SITE_DESIGN_DIR), so it gets the same atomic writes,
 // versions and 30-day trash without a second implementation of any of it.
@@ -41,8 +45,16 @@ export const API_PREFIX = '/api/byrdit/site-design';
 export const PLUGIN_NAME = 'byrdit-site-design';
 /** Saved designs live outside the checkout: a deploy never touches them. */
 export const DESIGN_DIR_ENV = 'GEV_SITE_DESIGN_DIR';
-/** One design is a few hundred corners and cameras: 1 MiB is generous. */
+/**
+ * One design is a few hundred corners and cameras: 1 MiB is generous. This is
+ * only the fallback: the live cap is `server.maxDesignBytes`, read per request.
+ */
 export const MAX_DESIGN_BYTES = 1024 * 1024;
+/** A request body that stalls is dropped after this, unless the settings say. */
+export const DEFAULT_BODY_TIMEOUT_MS = 15_000;
+/** Pulls in flight at once, unless `server.maxConcurrentPulls` says otherwise. */
+export const DEFAULT_MAX_CONCURRENT_PULLS = 2;
+
 /**
  * The design root: an absolute GEV_SITE_DESIGN_DIR, else ~/gev-data/site-designs.
  * A relative value is refused (it would depend on the process's cwd).
@@ -59,12 +71,18 @@ export function designRoot(env = process.env) {
 /** Routes that answer without an identity (the map is public either way). */
 const OPEN_PATHS = new Set([`${API_PREFIX}/config`, `${API_PREFIX}/buildings`]);
 
+/** GET's answer, HEAD included: the method is read, the body is not. */
+const readable = (method) => method === 'GET' || method === 'HEAD';
+
 function send(res, status, body) {
   const text = JSON.stringify(body);
   res.statusCode = status;
   res.setHeader('content-type', 'application/json; charset=utf-8');
   res.setHeader('cache-control', 'no-store');
   res.setHeader('x-content-type-options', 'nosniff');
+  res.setHeader('content-length', String(Buffer.byteLength(text)));
+  // A HEAD is answered exactly like the GET, headers and all, with no body.
+  if (res.req?.method === 'HEAD') return res.end();
   res.end(text);
 }
 
@@ -94,12 +112,42 @@ export function designMeta(meta) {
   };
 }
 
-function readBody(req, limit) {
+/**
+ * One JSON request body, capped at `limit` bytes and abandoned after
+ * `timeoutMs`: a body that stalls must not hold the route (or its socket)
+ * forever. 413 for oversize, 408 for a body that never finishes.
+ * @param {import('node:http').IncomingMessage} req
+ * @param {number} limit
+ * @param {number} [timeoutMs]
+ */
+function readBody(req, limit, timeoutMs = DEFAULT_BODY_TIMEOUT_MS) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
     let over = false;
+    let settled = false;
+    const settle = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn(value);
+    };
+    const wait =
+      Number.isFinite(timeoutMs) && timeoutMs > 0
+        ? timeoutMs
+        : DEFAULT_BODY_TIMEOUT_MS;
+    const timer = setTimeout(() => {
+      // Stop reading (and stop buffering): the client is broken, so the answer
+      // goes back without the rest of the body.
+      chunks.length = 0;
+      req.pause?.();
+      settle(
+        reject,
+        new LibraryError('timeout', 'The request body took too long', 408),
+      );
+    }, wait);
     req.on('data', (chunk) => {
+      if (settled) return;
       if (over) {
         // Drain (keep nothing) so the 413 can reach the client, but only up to
         // one more limit's worth: an endless body is cut off.
@@ -111,25 +159,32 @@ function readBody(req, limit) {
       if (size > limit) {
         over = true;
         chunks.length = 0;
-        reject(new LibraryError('too-large', 'The request is too large', 413));
+        settle(
+          reject,
+          new LibraryError('too-large', 'The request is too large', 413),
+        );
         return;
       }
       chunks.push(chunk);
     });
     req.on('end', () => {
-      if (!size) return resolve({});
+      if (settled) return;
+      if (!size) return settle(resolve, {});
       try {
         const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
         if (!value || typeof value !== 'object' || Array.isArray(value)) {
           throw new Error('not an object');
         }
-        resolve(value);
+        settle(resolve, value);
       } catch {
-        reject(new LibraryError('bad-json', 'The request body is not JSON'));
+        settle(
+          reject,
+          new LibraryError('bad-json', 'The request body is not JSON'),
+        );
       }
     });
     req.on('error', () =>
-      reject(new LibraryError('aborted', 'Request aborted')),
+      settle(reject, new LibraryError('aborted', 'Request aborted')),
     );
   });
 }
@@ -198,6 +253,10 @@ export function createSiteDesignHandler({
   const reader = config ?? createConfigReader({ env, log });
   const puller = buildings ?? createBuildingsClient({});
   const pull = (request) => puller.pull(request);
+  // Pulls in flight through THIS handler. The cap is a setting, so an owner can
+  // raise it without a restart; the default keeps one click from queuing a
+  // county's worth of tile fetches on a shared box.
+  let pullsInFlight = 0;
 
   async function route(req, res, url, who) {
     const parts = url.pathname
@@ -205,13 +264,13 @@ export function createSiteDesignHandler({
       .split('/')
       .filter(Boolean);
     const method = req.method;
-    const write = method !== 'GET' && method !== 'HEAD';
+    const write = !readable(method);
     if (write && !admitsStateChange(req)) {
       throw new LibraryError('csrf', 'Missing or foreign request origin', 403);
     }
 
     if (parts[0] === 'config' && parts.length === 1) {
-      if (method !== 'GET')
+      if (!readable(method))
         throw new LibraryError('method', 'Method not allowed', 405);
       // Read per request: an owner's override takes effect on the next load.
       const { settings, cameras, warnings } = await reader.read();
@@ -219,16 +278,35 @@ export function createSiteDesignHandler({
     }
 
     if (parts[0] === 'buildings' && parts.length === 1) {
-      if (method !== 'GET')
+      if (!readable(method))
         throw new LibraryError('method', 'Method not allowed', 405);
-      const box = parsePullBox(url.searchParams);
       const { settings } = await reader.read();
-      const maxBuildings = settings?.pull?.maxBuildings;
-      return send(res, 200, await pull({ ...box, maxBuildings }));
+      // The area cap is the owner's setting, in feet, converted to degrees.
+      const box = parsePullBox(url.searchParams, {
+        maxSpanFt: settings?.pull?.maxSpanFt,
+      });
+      const cap =
+        Number.isFinite(settings?.server?.maxConcurrentPulls) &&
+        settings.server.maxConcurrentPulls > 0
+          ? Math.floor(settings.server.maxConcurrentPulls)
+          : DEFAULT_MAX_CONCURRENT_PULLS;
+      if (pullsInFlight >= cap)
+        throw new LibraryError(
+          'busy',
+          'The buildings layer is busy: try again',
+          429,
+        );
+      pullsInFlight += 1;
+      try {
+        const maxBuildings = settings?.pull?.maxBuildings;
+        return send(res, 200, await pull({ ...box, maxBuildings }));
+      } finally {
+        pullsInFlight -= 1;
+      }
     }
 
     if (parts[0] === 'me' && parts.length === 1) {
-      if (method !== 'GET')
+      if (!readable(method))
         throw new LibraryError('method', 'Method not allowed', 405);
       if (!who) throw new LibraryError('no-identity', 'No identity', 401);
       return send(res, 200, { library: true, user: who.user });
@@ -240,14 +318,18 @@ export function createSiteDesignHandler({
     if (!who) throw new LibraryError('no-identity', 'No identity', 401);
 
     if (parts.length === 1) {
-      if (method === 'GET') {
+      if (readable(method)) {
         return send(res, 200, {
           designs: designs.list(who.user).map(designMeta),
         });
       }
       if (method === 'POST') {
-        const body = await readBody(req, MAX_DESIGN_BYTES);
         const { settings } = await reader.read();
+        const body = await readBody(
+          req,
+          settings?.server?.maxDesignBytes ?? MAX_DESIGN_BYTES,
+          settings?.server?.bodyTimeoutMs,
+        );
         const design = readDesignOrThrow(body.design, settings);
         return send(res, 201, {
           meta: designMeta(
@@ -262,7 +344,7 @@ export function createSiteDesignHandler({
     if (parts.length !== 2) {
       throw new LibraryError('not-found', 'No such route', 404);
     }
-    if (method === 'GET') {
+    if (readable(method)) {
       const { meta, plan } = designs.get(who.user, id);
       // A trashed design is gone from every read until it is restored; the
       // store keeps it (and its versions) for 30 days.
@@ -271,8 +353,12 @@ export function createSiteDesignHandler({
       return send(res, 200, { meta: designMeta(meta), design: plan });
     }
     if (method === 'PUT') {
-      const body = await readBody(req, MAX_DESIGN_BYTES);
       const { settings } = await reader.read();
+      const body = await readBody(
+        req,
+        settings?.server?.maxDesignBytes ?? MAX_DESIGN_BYTES,
+        settings?.server?.bodyTimeoutMs,
+      );
       const design = readDesignOrThrow(body.design, settings);
       const details = body.name === undefined ? {} : { name: body.name };
       return send(res, 200, {

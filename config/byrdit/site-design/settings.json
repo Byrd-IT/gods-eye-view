@@ -36,6 +36,27 @@
     "maxSpanFt": 2000,
     "maxBuildings": 200
   },
+  "server": {
+    "maxDesignBytes": 1048576,
+    "maxTileBytes": 16777216,
+    "pullBudgetMs": 15000,
+    "tileLevels": [
+      12,
+      13,
+      14
+    ],
+    "maxPullBuildings": 200,
+    "maxTilesPerLevel": 16,
+    "maxConcurrentPulls": 2,
+    "bodyTimeoutMs": 15000
+  },
+  "flyTo": {
+    "heightFt": 1300,
+    "pitchDeg": -60
+  },
+  "labels": {
+    "fontPx": 13
+  },
   "bands": [
     {
       "id": "identification",

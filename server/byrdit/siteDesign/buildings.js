@@ -23,14 +23,47 @@
 // No upstream URL, base name or file path ever reaches a caller: every failure
 // is `buildings-unavailable` and the log line carries a class, not a target.
 
-import { MeshoptDecoder } from 'meshoptimizer';
+// meshoptimizer is a big wasm decoder and it is only needed by a tile that
+// actually uses EXT_meshopt_compression, so it is imported lazily inside the
+// decode path: with the feature flag off nothing here is ever called, and the
+// module is never loaded. A static import would load it on every boot.
+let meshoptModule = null;
+
+/** The shared MeshoptDecoder, loaded on first use. */
+async function loadMeshopt() {
+  if (!meshoptModule) {
+    const loaded = await import('meshoptimizer');
+    meshoptModule = loaded.MeshoptDecoder;
+  }
+  await meshoptModule.ready;
+  return meshoptModule;
+}
 
 /** Comma list of buildings edge bases (P5/P6), tried in order. */
 export const BUILDINGS_URLS_ENV = 'GEV_BASEMAP_BUILDINGS_URLS';
 /** Our buildings tiles are built at these zooms (ADD refinement). */
 export const TILE_LEVELS = Object.freeze([12, 13, 14]);
-/** One box side, degrees. A site is a few streets, not a county. */
-export const MAX_BOX_DEGREES = 0.02;
+/** Metres in a degree of latitude: the pull area is measured on this. */
+const M_PER_DEG_LAT = 110540;
+/** Feet in a metre. */
+const FT_TO_M = 0.3048;
+/** Float slack on the pull box: a degrees conversion never refuses the edge. */
+const SPAN_TOLERANCE_DEG = 1e-6;
+/** The pull area when the settings say nothing (server DEFAULT_SERVER_LIMITS). */
+export const DEFAULT_MAX_SPAN_FT = 2000;
+/**
+ * One box side, degrees, from the settings' `pull.maxSpanFt`. A site is a few
+ * streets, not a county: the limit is the owner's, converted here so the
+ * setting is feet on one latitude and degrees on the wire.
+ * @param {number} [maxSpanFt]
+ */
+export function maxBoxDegrees(maxSpanFt = DEFAULT_MAX_SPAN_FT) {
+  const feet =
+    Number.isFinite(maxSpanFt) && maxSpanFt > 0 ? maxSpanFt : DEFAULT_MAX_SPAN_FT;
+  return (feet * FT_TO_M) / M_PER_DEG_LAT;
+}
+/** The default pull area in degrees (kept for the map's own callers). */
+export const MAX_BOX_DEGREES = maxBoxDegrees(DEFAULT_MAX_SPAN_FT);
 /** Tiles per level; 0.02 degrees needs at most 2x2, so this is a guard. */
 export const MAX_TILES_PER_LEVEL = 16;
 /** A whole pull (metadata + every tile) must finish inside this. */
@@ -41,6 +74,25 @@ export const MAX_TILE_BYTES = 16 * 1024 * 1024;
 export const METADATA_TTL_MS = 60_000;
 /** Buildings returned by one pull unless the settings say otherwise. */
 export const MAX_PULL_BUILDINGS = 200;
+/**
+ * A meshopt buffer view may not claim more than this many times the tile cap:
+ * `count * byteStride` is the allocation the decoder would make, and a hostile
+ * tile can put any number in it.
+ */
+const MESHOPT_ALLOC_FACTOR = 64;
+/**
+ * The `server` settings block's defaults. Every one of them is a setting
+ * (config/byrdit/site-design/settings.json) read per pull, so these are only
+ * what applies when nothing overrides them.
+ */
+export const DEFAULT_SERVER_LIMITS = Object.freeze({
+  maxTileBytes: MAX_TILE_BYTES,
+  pullBudgetMs: PULL_BUDGET_MS,
+  tileLevels: TILE_LEVELS,
+  maxPullBuildings: MAX_PULL_BUILDINGS,
+  maxTilesPerLevel: MAX_TILES_PER_LEVEL,
+});
+
 /** Vertices this close to a feature's lowest height are part of its base. */
 const BASE_TOLERANCE_M = 0.3;
 /** A ring corner this close to the line between its neighbours is noise. */
@@ -71,8 +123,18 @@ export class BuildingsError extends Error {
   }
 }
 
-/** The configured edge bases: comma list, absolute http(s) URLs only. */
-export function buildingsBaseUrls(env = process.env) {
+/**
+ * The configured edge bases: comma list, absolute http(s) URLs only.
+ * A base with userinfo (`https://user:secret@host`) is refused outright and
+ * the refusal is logged generically: the URL is never printed, by this module
+ * or by a caller, because the credential would be in the log line.
+ * @param {Record<string, string|undefined>} [env]
+ * @param {{ log?: (...args: unknown[]) => void }} [options]
+ */
+export function buildingsBaseUrls(
+  env = process.env,
+  { log = () => {} } = {},
+) {
   return String(env?.[BUILDINGS_URLS_ENV] ?? '')
     .split(',')
     .map((part) => part.trim())
@@ -81,6 +143,11 @@ export function buildingsBaseUrls(env = process.env) {
       try {
         const url = new URL(part);
         if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+        if (url.username || url.password) {
+          // No target, no credential: which edge it was is the only secret.
+          log('[site-design] a buildings edge URL with credentials was refused');
+          return null;
+        }
         // The path is ours to build: a base with a query or a fragment would
         // end up spliced into the middle of an upstream URL.
         return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
@@ -93,12 +160,13 @@ export function buildingsBaseUrls(env = process.env) {
 
 /**
  * The pull box from a query: all four sides, in range, west<east, south<north,
- * no side over MAX_BOX_DEGREES. Wrapping boxes are refused rather than
- * guessed at.
+ * no side over the settings' `pull.maxSpanFt` (converted to degrees of
+ * latitude). Wrapping boxes are refused rather than guessed at.
  * @param {URLSearchParams} search
+ * @param {{ maxSpanFt?: number }} [options]
  * @returns {{ west: number, south: number, east: number, north: number }}
  */
-export function parsePullBox(search) {
+export function parsePullBox(search, { maxSpanFt = DEFAULT_MAX_SPAN_FT } = {}) {
   const read = (key, lo, hi) => {
     const raw = search?.get?.(key);
     if (raw === null || raw === undefined || raw === '') return null;
@@ -118,10 +186,16 @@ export function parsePullBox(search) {
   if (!(west < east) || !(south < north)) {
     throw new BuildingsError('bad-box', 'The box is empty or wrapped');
   }
-  if (east - west > MAX_BOX_DEGREES || north - south > MAX_BOX_DEGREES) {
+  const limit = maxBoxDegrees(maxSpanFt);
+  if (
+    east - west > limit + SPAN_TOLERANCE_DEG ||
+    north - south > limit + SPAN_TOLERANCE_DEG
+  ) {
     throw new BuildingsError(
       'area-too-large',
-      'Pull a smaller area: 0.02 degrees a side at most',
+      `Pull a smaller area: ${Math.round(
+        Number.isFinite(maxSpanFt) ? maxSpanFt : DEFAULT_MAX_SPAN_FT,
+      )} ft a side at most`,
     );
   }
   return { west, south, east, north };
@@ -148,18 +222,23 @@ function tileY(lat, zoom) {
 
 /**
  * The tiles of one zoom that cover a box, or null when that would take more
- * than MAX_TILES_PER_LEVEL (the caller then skips the level rather than
- * hammering the edge).
+ * than `maxTiles` (the caller then skips the level rather than hammering the
+ * edge). The cap is the settings' `server.maxTilesPerLevel`.
  * @param {{west: number, south: number, east: number, north: number}} box
  * @param {number} zoom
+ * @param {number} [maxTiles]
  * @returns {Array<{ zoom: number, x: number, y: number }>|null}
  */
-export function coverTiles(box, zoom) {
+export function coverTiles(box, zoom, maxTiles = MAX_TILES_PER_LEVEL) {
+  const cap =
+    Number.isFinite(maxTiles) && maxTiles > 0
+      ? Math.floor(maxTiles)
+      : MAX_TILES_PER_LEVEL;
   const x0 = tileX(box.west, zoom);
   const x1 = tileX(box.east, zoom);
   const y0 = tileY(box.north, zoom);
   const y1 = tileY(box.south, zoom);
-  if ((x1 - x0 + 1) * (y1 - y0 + 1) > MAX_TILES_PER_LEVEL) return null;
+  if ((x1 - x0 + 1) * (y1 - y0 + 1) > cap) return null;
   const out = [];
   for (let x = x0; x <= x1; x += 1) {
     for (let y = y0; y <= y1; y += 1) out.push({ zoom, x, y });
@@ -261,18 +340,25 @@ function readElements(bytes, { offset = 0, count, components, array, stride }) {
 /**
  * A reader over one glb's buffer views and accessors: plain buffer views and
  * EXT_meshopt_compression alike, with or without a byteStride.
+ * `maxBytes` (the settings' `server.maxTileBytes`) bounds the one allocation a
+ * tile can ask for: a compressed view that claims more is refused before the
+ * array is created, because `count * byteStride` comes straight from the file.
  * @param {object} gltf
  * @param {Uint8Array|Buffer|null} bin
+ * @param {{ maxBytes?: number }} [options]
  */
-export function createGlbReader(gltf, bin) {
+export function createGlbReader(
+  gltf,
+  bin,
+  { maxBytes = MAX_TILE_BYTES } = {},
+) {
   const cache = new Map();
-  let ready = null;
+  const allocationCap =
+    (Number.isFinite(maxBytes) && maxBytes > 0 ? maxBytes : MAX_TILE_BYTES) *
+    MESHOPT_ALLOC_FACTOR;
 
   async function meshopt() {
-    if (!ready) {
-      ready = MeshoptDecoder.ready.then(() => MeshoptDecoder);
-    }
-    return ready;
+    return loadMeshopt();
   }
 
   async function view(index) {
@@ -283,16 +369,26 @@ export function createGlbReader(gltf, bin) {
     let stride = entry.byteStride ?? 0;
     const compressed = entry.extensions?.EXT_meshopt_compression;
     if (compressed) {
+      const count = compressed.count;
+      const byteStride = compressed.byteStride;
+      if (!Number.isSafeInteger(count) || count < 0)
+        throw new Error('bad meshopt count');
+      if (!Number.isSafeInteger(byteStride) || byteStride < 0)
+        throw new Error('bad meshopt byteStride');
+      // Checked BEFORE the allocation: an absurd count*byteStride in a small
+      // tile must not become a multi-gigabyte Uint8Array on our heap.
+      if (count * byteStride > allocationCap)
+        throw new Error('meshopt view too large');
       const decoder = await meshopt();
       const start = compressed.byteOffset ?? 0;
       const end = start + compressed.byteLength;
       if (!bin || end > bin.byteLength)
         throw new Error('buffer view out of range');
-      const out = new Uint8Array(compressed.count * compressed.byteStride);
+      const out = new Uint8Array(count * byteStride);
       decoder.decodeGltfBuffer(
         out,
-        compressed.count,
-        compressed.byteStride,
+        count,
+        byteStride,
         new Uint8Array(
           bin.buffer,
           bin.byteOffset + start,
@@ -302,7 +398,7 @@ export function createGlbReader(gltf, bin) {
         compressed.filter,
       );
       bytes = out;
-      stride = compressed.byteStride ?? stride;
+      stride = byteStride ?? stride;
     } else {
       const start = entry.byteOffset ?? 0;
       const end = start + entry.byteLength;
@@ -355,7 +451,6 @@ export function createGlbReader(gltf, bin) {
 const A = 6378137;
 const F = 1 / 298.257223563;
 const E2 = F * (2 - F);
-const M_PER_DEG_LAT = 110540;
 const M_PER_DEG_LON = 111320;
 
 /**
@@ -652,13 +747,14 @@ export function footprintsFromEdges(points, edges) {
  * Every feature of one glb as a building: its metadata plus its largest
  * outline ring, ready for the pull response.
  * @param {Uint8Array|ArrayBuffer|Buffer} buffer
+ * @param {{ maxBytes?: number }} [options] the settings' `server.maxTileBytes`
  * @returns {Promise<Array<{ ring: Array<{lon: number, lat: number}>, areaM2: number,
  *   heightM: number|null, heightMethod: string|null, sourceId: string|null,
  *   groundElevM: number|null, name: string|null }>>}
  */
-export async function decodeBuildingsTile(buffer) {
+export async function decodeBuildingsTile(buffer, { maxBytes } = {}) {
   const { gltf, bin } = parseGlb(buffer);
-  const reader = createGlbReader(gltf, bin);
+  const reader = createGlbReader(gltf, bin, { maxBytes });
 
   // EXT_structural_metadata: one property table, one row per feature.
   const metadata = gltf.extensions?.EXT_structural_metadata;
@@ -878,8 +974,58 @@ function intersects(ring, box) {
 }
 
 /**
+ * Read a response body, stopping the download the moment it passes `maxBytes`:
+ * an oversize tile is refused while it is still arriving, never buffered whole.
+ * @param {Response} response
+ * @param {number} maxBytes
+ * @returns {Promise<Uint8Array>}
+ */
+async function readBounded(response, maxBytes) {
+  const stream = response.body;
+  if (!stream || typeof stream.getReader !== 'function') {
+    const whole = new Uint8Array(await response.arrayBuffer());
+    if (whole.byteLength > maxBytes) throw new Error('oversize');
+    return whole;
+  }
+  const reader = stream.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value?.byteLength) continue;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        // Abort the transfer rather than drain it: nothing past the cap is
+        // read, and the edge stops sending.
+        await reader.cancel().catch(() => {});
+        throw new Error('oversize');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    try {
+      reader.releaseLock?.();
+    } catch {
+      /* already released */
+    }
+  }
+  const body = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return body;
+}
+
+/**
  * @param {{ baseUrls?: string[], fetchImpl?: typeof fetch, now?: () => number,
- *   log?: (...args: unknown[]) => void, budgetMs?: number }} [options]
+ *   log?: (...args: unknown[]) => void, budgetMs?: number,
+ *   getLimits?: (() => (object|Promise<object>|null))|null }} [options]
+ *   `getLimits` returns the live `server` settings block (or null): every pull
+ *   re-reads it, so an owner's override applies without a restart.
  */
 export function createBuildingsClient({
   baseUrls = [],
@@ -887,9 +1033,27 @@ export function createBuildingsClient({
   now = Date.now,
   log = (...args) => console.warn(...args),
   budgetMs = PULL_BUDGET_MS,
+  getLimits = null,
 } = {}) {
   const urls = baseUrls.filter(Boolean);
   let cached = null;
+
+  /** The limits this pull runs under: the defaults, the budget option, then settings. */
+  async function limits() {
+    let overrides = null;
+    if (typeof getLimits === 'function') {
+      try {
+        overrides = await getLimits();
+      } catch {
+        overrides = null; // an unreadable override is the defaults, never a failure
+      }
+    }
+    return {
+      ...DEFAULT_SERVER_LIMITS,
+      pullBudgetMs: budgetMs,
+      ...(overrides && typeof overrides === 'object' ? overrides : {}),
+    };
+  }
 
   /** One bounded GET: no redirects, a deadline, and never the caller's headers. */
   async function get(url, deadline, { maxBytes = MAX_TILE_BYTES } = {}) {
@@ -911,9 +1075,7 @@ export function createBuildingsClient({
       await response.body?.cancel?.().catch(() => {});
       throw new Error('oversize');
     }
-    const body = new Uint8Array(await response.arrayBuffer());
-    if (body.byteLength > maxBytes) throw new Error('oversize');
-    return body;
+    return await readBounded(response, maxBytes);
   }
 
   /**
@@ -980,7 +1142,7 @@ export function createBuildingsClient({
     south,
     east,
     north,
-    maxBuildings = MAX_PULL_BUILDINGS,
+    maxBuildings = null,
   }) {
     if (!urls.length) {
       throw new BuildingsError(
@@ -989,15 +1151,20 @@ export function createBuildingsClient({
         503,
       );
     }
+    const live = await limits();
     const box = { west, south, east, north };
-    const deadline = now() + budgetMs;
+    const deadline = now() + live.pullBudgetMs;
     const layer = await metadata(deadline);
     const minZoom = layer.minzoom > 0 ? layer.minzoom : 0;
     const maxZoom = layer.maxzoom > 0 ? layer.maxzoom : 0;
-    const levels = TILE_LEVELS.filter(
-      (zoom) => zoom >= minZoom && (maxZoom === 0 || zoom <= maxZoom),
+    const levels = (
+      Array.isArray(live.tileLevels) && live.tileLevels.length
+        ? live.tileLevels
+        : TILE_LEVELS
+    ).filter((zoom) => zoom >= minZoom && (maxZoom === 0 || zoom <= maxZoom));
+    const tiles = levels.flatMap(
+      (zoom) => coverTiles(box, zoom, live.maxTilesPerLevel) ?? [],
     );
-    const tiles = levels.flatMap((zoom) => coverTiles(box, zoom) ?? []);
 
     const bySource = new Map();
     let failure = null;
@@ -1011,7 +1178,7 @@ export function createBuildingsClient({
         const url = `${layer.baseUrl}/v/${layer.version}/buildings/${layer.impl}/${tile.zoom}/${tile.x}/${tile.y}.glb`;
         let body;
         try {
-          body = await get(url, deadline);
+          body = await get(url, deadline, { maxBytes: live.maxTileBytes });
         } catch (error) {
           // 404 is an empty tile: the refinement puts buildings where they are.
           if (error?.status === 404) continue;
@@ -1020,7 +1187,9 @@ export function createBuildingsClient({
         }
         let features;
         try {
-          features = await decodeBuildingsTile(body);
+          features = await decodeBuildingsTile(body, {
+            maxBytes: live.maxTileBytes,
+          });
         } catch (error) {
           if (!failure) failure = error;
           return;
@@ -1064,7 +1233,9 @@ export function createBuildingsClient({
     const limit =
       Number.isFinite(maxBuildings) && maxBuildings > 0
         ? Math.floor(maxBuildings)
-        : MAX_PULL_BUILDINGS;
+        : Number.isFinite(live.maxPullBuildings) && live.maxPullBuildings > 0
+          ? Math.floor(live.maxPullBuildings)
+          : MAX_PULL_BUILDINGS;
     return {
       version: layer.version,
       truncated: everything.length > limit,
