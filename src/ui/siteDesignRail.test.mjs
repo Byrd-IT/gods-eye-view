@@ -14,8 +14,9 @@ const count = (text, needle) => text.split(needle).length - 1;
 test('the Site Design card is a flag-gated collapsed rail launcher', () => {
   const context = read('src/ui/views/ContextView.vue');
   const tag =
-    context.match(/<RailPanel\s+v-if="siteDesignOn"\s+id="site-design-panel"[^>]*>/)?.[0] ??
-    '';
+    context.match(
+      /<RailPanel\s+v-if="siteDesignOn"\s+id="site-design-panel"[^>]*>/,
+    )?.[0] ?? '';
   assert.ok(tag, 'the card is rendered only while the flag is on');
   assert.match(tag, /start-collapsed/);
   assert.match(tag, /sideways/);
@@ -121,7 +122,10 @@ test('the panel reads the flag before it touches the document', () => {
     'and before any DOM lookup',
   );
   // The viewer arrives through the fork's own seam, as the drone panel's does.
-  assert.match(panel, /import \{ cesiumViewerFor \} from '\.\.\/cesiumViewer\.js';/);
+  assert.match(
+    panel,
+    /import \{ cesiumViewerFor \} from '\.\.\/cesiumViewer\.js';/,
+  );
   assert.doesNotMatch(
     panel,
     /from '(?:\.\.\/)+cesium'/,

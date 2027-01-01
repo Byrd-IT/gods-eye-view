@@ -76,7 +76,10 @@ function send(res, status, body) {
 export function designWording(message) {
   return String(message ?? '').replace(
     /\b(plans|plan|Plans|Plan)\b/g,
-    (word) => ({ plans: 'designs', plan: 'design', Plans: 'Designs', Plan: 'Design' })[word],
+    (word) =>
+      ({ plans: 'designs', plan: 'design', Plans: 'Designs', Plan: 'Design' })[
+        word
+      ],
   );
 }
 
@@ -125,7 +128,9 @@ function readBody(req, limit) {
         reject(new LibraryError('bad-json', 'The request body is not JSON'));
       }
     });
-    req.on('error', () => reject(new LibraryError('aborted', 'Request aborted')));
+    req.on('error', () =>
+      reject(new LibraryError('aborted', 'Request aborted')),
+    );
   });
 }
 
@@ -206,14 +211,16 @@ export function createSiteDesignHandler({
     }
 
     if (parts[0] === 'config' && parts.length === 1) {
-      if (method !== 'GET') throw new LibraryError('method', 'Method not allowed', 405);
+      if (method !== 'GET')
+        throw new LibraryError('method', 'Method not allowed', 405);
       // Read per request: an owner's override takes effect on the next load.
       const { settings, cameras, warnings } = await reader.read();
       return send(res, 200, { settings, cameras, warnings });
     }
 
     if (parts[0] === 'buildings' && parts.length === 1) {
-      if (method !== 'GET') throw new LibraryError('method', 'Method not allowed', 405);
+      if (method !== 'GET')
+        throw new LibraryError('method', 'Method not allowed', 405);
       const box = parsePullBox(url.searchParams);
       const { settings } = await reader.read();
       const maxBuildings = settings?.pull?.maxBuildings;
@@ -221,7 +228,8 @@ export function createSiteDesignHandler({
     }
 
     if (parts[0] === 'me' && parts.length === 1) {
-      if (method !== 'GET') throw new LibraryError('method', 'Method not allowed', 405);
+      if (method !== 'GET')
+        throw new LibraryError('method', 'Method not allowed', 405);
       if (!who) throw new LibraryError('no-identity', 'No identity', 401);
       return send(res, 200, { library: true, user: who.user });
     }
@@ -242,7 +250,9 @@ export function createSiteDesignHandler({
         const { settings } = await reader.read();
         const design = readDesignOrThrow(body.design, settings);
         return send(res, 201, {
-          meta: designMeta(designs.create(who.user, { name: body.name }, design)),
+          meta: designMeta(
+            designs.create(who.user, { name: body.name }, design),
+          ),
         });
       }
       throw new LibraryError('method', 'Method not allowed', 405);
@@ -256,7 +266,8 @@ export function createSiteDesignHandler({
       const { meta, plan } = designs.get(who.user, id);
       // A trashed design is gone from every read until it is restored; the
       // store keeps it (and its versions) for 30 days.
-      if (meta.deletedAt) throw new LibraryError('not-found', 'No such design', 404);
+      if (meta.deletedAt)
+        throw new LibraryError('not-found', 'No such design', 404);
       return send(res, 200, { meta: designMeta(meta), design: plan });
     }
     if (method === 'PUT') {
@@ -270,7 +281,8 @@ export function createSiteDesignHandler({
     }
     if (method === 'DELETE') {
       const { meta } = designs.get(who.user, id);
-      if (meta.deletedAt) throw new LibraryError('not-found', 'No such design', 404);
+      if (meta.deletedAt)
+        throw new LibraryError('not-found', 'No such design', 404);
       return send(res, 200, { meta: designMeta(designs.trash(who.user, id)) });
     }
     throw new LibraryError('method', 'Method not allowed', 405);
@@ -285,13 +297,18 @@ export function createSiteDesignHandler({
         message: 'The request target is malformed',
       });
     }
-    if (url.pathname !== API_PREFIX && !url.pathname.startsWith(`${API_PREFIX}/`)) {
+    if (
+      url.pathname !== API_PREFIX &&
+      !url.pathname.startsWith(`${API_PREFIX}/`)
+    ) {
       return next();
     }
     const who = libraryIdentity(req, env);
     if (!who) {
-      if (url.pathname === `${API_PREFIX}/me`) return send(res, 200, { library: false });
-      if (!OPEN_PATHS.has(url.pathname)) return send(res, 401, { error: 'no-identity' });
+      if (url.pathname === `${API_PREFIX}/me`)
+        return send(res, 200, { library: false });
+      if (!OPEN_PATHS.has(url.pathname))
+        return send(res, 401, { error: 'no-identity' });
     }
     route(req, res, url, who).catch((error) => {
       if (error instanceof LibraryError) {
@@ -308,7 +325,10 @@ export function createSiteDesignHandler({
       }
       if (error?.code === 'config-unavailable') {
         // The message names the problem, never a file or a path.
-        return send(res, 500, { error: 'config-unavailable', message: error.message });
+        return send(res, 500, {
+          error: 'config-unavailable',
+          message: error.message,
+        });
       }
       // Never echo internals (paths, upstream URLs) to the caller.
       log('[site-design] unexpected error:', error?.name ?? 'Error');

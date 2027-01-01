@@ -18,7 +18,11 @@ import {
   designRoot,
 } from './api.js';
 import { createBuildingsClient, buildingsBaseUrls } from './buildings.js';
-import { CONFIG_DIR_ENV, createConfigReader, defaultConfigDir } from './config.js';
+import {
+  CONFIG_DIR_ENV,
+  createConfigReader,
+  defaultConfigDir,
+} from './config.js';
 
 export const SITE_DESIGN_META_NAME = 'gev-site-design';
 export { CONFIG_DIR_ENV, DESIGN_DIR_ENV, PLUGIN_NAME };
@@ -53,7 +57,8 @@ export function siteDesignPlugins({ env = process.env, ...deps } = {}) {
   const log = deps.log ?? ((...args) => console.warn(...args));
   const store = deps.store ?? createStore({ root: settings.root });
   const config =
-    deps.config ?? createConfigReader({ env, overrideDir: settings.configDir, log });
+    deps.config ??
+    createConfigReader({ env, overrideDir: settings.configDir, log });
   const buildings =
     deps.buildings ??
     createBuildingsClient({
@@ -61,7 +66,13 @@ export function siteDesignPlugins({ env = process.env, ...deps } = {}) {
       fetchImpl: deps.fetchImpl,
       log,
     });
-  const handler = createSiteDesignHandler({ env, store, config, buildings, log });
+  const handler = createSiteDesignHandler({
+    env,
+    store,
+    config,
+    buildings,
+    log,
+  });
 
   return [
     {

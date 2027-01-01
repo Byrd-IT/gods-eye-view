@@ -26,7 +26,9 @@ import {
 export const CONFIG_DIR_ENV = 'GEV_SITE_DESIGN_CONFIG_DIR';
 /** The repo's own defaults (this module lives in server/byrdit/siteDesign/). */
 export const REPO_CONFIG_DIR = path.resolve(
-  fileURLToPath(new URL('../../../config/byrdit/site-design/', import.meta.url)),
+  fileURLToPath(
+    new URL('../../../config/byrdit/site-design/', import.meta.url),
+  ),
 );
 /** Warning text; deliberately says nothing about the file or what was in it. */
 export const SETTINGS_WARNING = 'settings override ignored';
@@ -106,7 +108,11 @@ export function mergeCameraModels(base, override) {
       merged[at] = { ...model };
     }
   }
-  return { ...base, ...(override?.version ? { version: override.version } : {}), models: merged };
+  return {
+    ...base,
+    ...(override?.version ? { version: override.version } : {}),
+    models: merged,
+  };
 }
 
 /**
@@ -121,10 +127,14 @@ export function createConfigReader({
   log = (...args) => console.warn(...args),
 } = {}) {
   async function readDefaults() {
-    const settingsFile = await readJson(path.join(defaultsDir, 'settings.json'));
+    const settingsFile = await readJson(
+      path.join(defaultsDir, 'settings.json'),
+    );
     const camerasFile = await readJson(path.join(defaultsDir, 'cameras.json'));
     if (settingsFile.status !== 'ok' || camerasFile.status !== 'ok') {
-      throw new ConfigError('the site design defaults are missing or unreadable');
+      throw new ConfigError(
+        'the site design defaults are missing or unreadable',
+      );
     }
     try {
       return {
@@ -144,7 +154,9 @@ export function createConfigReader({
       const warnings = [];
       let { settings, cameras } = base;
 
-      const settingsFile = await readJson(path.join(overrideDir, 'settings.json'));
+      const settingsFile = await readJson(
+        path.join(overrideDir, 'settings.json'),
+      );
       if (settingsFile.status === 'bad') {
         warnings.push(SETTINGS_WARNING);
         log('[site-design] settings override ignored: unreadable or not JSON');
@@ -159,7 +171,9 @@ export function createConfigReader({
         }
       }
 
-      const camerasFile = await readJson(path.join(overrideDir, 'cameras.json'));
+      const camerasFile = await readJson(
+        path.join(overrideDir, 'cameras.json'),
+      );
       if (camerasFile.status === 'bad') {
         warnings.push(CAMERAS_WARNING);
         log('[site-design] camera override ignored: unreadable or not JSON');

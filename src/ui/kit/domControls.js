@@ -101,7 +101,10 @@ export function uiSelect(doc, options = {}) {
     option.textContent = choice.label;
     select.append(option);
   }
-  if (value !== undefined && choices.some((c) => String(c.value) === `${value}`))
+  if (
+    value !== undefined &&
+    choices.some((c) => String(c.value) === `${value}`)
+  )
     select.value = String(value);
   if (disabled !== undefined) select.disabled = disabled;
   return select;

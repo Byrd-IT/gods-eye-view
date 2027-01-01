@@ -53,10 +53,22 @@ function placementMatrix(lon, lat) {
   const s = n.map((value) => -value);
   const o = ecef(lon, lat, 0);
   return [
-    e[0], e[2], -e[1], 0,
-    u[0], u[2], -u[1], 0,
-    s[0], s[2], -s[1], 0,
-    o[0], o[2], -o[1], 1,
+    e[0],
+    e[2],
+    -e[1],
+    0,
+    u[0],
+    u[2],
+    -u[1],
+    0,
+    s[0],
+    s[2],
+    -s[1],
+    0,
+    o[0],
+    o[2],
+    -o[1],
+    1,
   ];
 }
 
@@ -122,7 +134,10 @@ function glbContainer(gltf, bin) {
     jsonBytes,
     Buffer.alloc((4 - (jsonBytes.length % 4)) % 4, 0x20),
   ]);
-  const binChunk = Buffer.concat([bin, Buffer.alloc((4 - (bin.length % 4)) % 4, 0)]);
+  const binChunk = Buffer.concat([
+    bin,
+    Buffer.alloc((4 - (bin.length % 4)) % 4, 0),
+  ]);
   const head = Buffer.alloc(12);
   head.writeUInt32LE(0x46546c67, 0);
   head.writeUInt32LE(2, 4);
@@ -151,7 +166,12 @@ function glb(boxes, { interleaved = false } = {}) {
       chunks.push(Buffer.alloc(pad));
       offset += pad;
     }
-    views.push({ buffer: 0, byteOffset: offset, byteLength: bytes.length, ...extra });
+    views.push({
+      buffer: 0,
+      byteOffset: offset,
+      byteLength: bytes.length,
+      ...extra,
+    });
     chunks.push(bytes);
     offset += bytes.length;
     return views.length - 1;
@@ -221,7 +241,9 @@ function glb(boxes, { interleaved = false } = {}) {
             mode: 4,
             extensions: {
               EXT_mesh_features: {
-                featureIds: [{ featureCount: boxes.length, attribute: '_FEATURE_ID_0' }],
+                featureIds: [
+                  { featureCount: boxes.length, attribute: '_FEATURE_ID_0' },
+                ],
               },
             },
           },
@@ -229,9 +251,24 @@ function glb(boxes, { interleaved = false } = {}) {
       },
     ],
     accessors: [
-      { bufferView: positionView, componentType: 5126, count: vertexCount, type: 'VEC3' },
-      { bufferView: indexView, componentType: 5125, count: indices.length, type: 'SCALAR' },
-      { bufferView: idView, componentType: 5121, count: vertexCount, type: 'SCALAR' },
+      {
+        bufferView: positionView,
+        componentType: 5126,
+        count: vertexCount,
+        type: 'VEC3',
+      },
+      {
+        bufferView: indexView,
+        componentType: 5125,
+        count: indices.length,
+        type: 'SCALAR',
+      },
+      {
+        bufferView: idView,
+        componentType: 5121,
+        count: vertexCount,
+        type: 'SCALAR',
+      },
     ],
     bufferViews: views,
     buffers: [{ byteLength: 0 }],
@@ -256,8 +293,12 @@ function glb(boxes, { interleaved = false } = {}) {
             class: 'building',
             count: boxes.length,
             properties: {
-              height: { values: floats(boxes.map((entry) => entry.feature.height)) },
-              ground_elev: { values: floats(boxes.map((entry) => entry.feature.ground)) },
+              height: {
+                values: floats(boxes.map((entry) => entry.feature.height)),
+              },
+              ground_elev: {
+                values: floats(boxes.map((entry) => entry.feature.ground)),
+              },
               height_method: texts(boxes.map((entry) => entry.feature.method)),
               gers_id: texts(boxes.map((entry) => entry.feature.gersId)),
               name: texts(boxes.map((entry) => entry.feature.name)),
@@ -273,7 +314,10 @@ function glb(boxes, { interleaved = false } = {}) {
 }
 
 const BOX_URLS = {
-  config: { version: 'ov2026-10-21.0-v5-add', buildings: { path: '/v/ov2026-10-21.0-v5-add/buildings/tileset.json' } },
+  config: {
+    version: 'ov2026-10-21.0-v5-add',
+    buildings: { path: '/v/ov2026-10-21.0-v5-add/buildings/tileset.json' },
+  },
   tileset: { root: { content: { uri: './mesh/sub/0/0/0/tileset.json' } } },
 };
 
@@ -291,7 +335,9 @@ function edge({ tiles = {}, version = true } = {}) {
     const match = /\/buildings\/mesh\/(\d+)\/(\d+)\/(\d+)\.glb$/.exec(url);
     if (!match) return new Response('', { status: 404 });
     const body = tiles[match[1]];
-    return body ? new Response(body, { status: 200 }) : new Response('', { status: 404 });
+    return body
+      ? new Response(body, { status: 200 })
+      : new Response('', { status: 404 });
   };
   return { calls, fetchImpl };
 }
@@ -306,7 +352,12 @@ const SMALL_BOX = {
 test('box: four sides, in range, west<east, sides under 0.02 degrees', () => {
   assert.deepEqual(
     parsePullBox(
-      new URLSearchParams({ west: '-97.71', south: '30.29', east: '-97.7', north: '30.3' }),
+      new URLSearchParams({
+        west: '-97.71',
+        south: '30.29',
+        east: '-97.7',
+        north: '30.3',
+      }),
     ),
     { west: -97.71, south: 30.29, east: -97.7, north: 30.3 },
   );
@@ -316,8 +367,14 @@ test('box: four sides, in range, west<east, sides under 0.02 degrees', () => {
       (error) => error instanceof BuildingsError && error.code === code,
     );
   refuses({ west: '-97.7', south: '30.3', east: '-97.6' }, 'bad-box');
-  refuses({ west: 'x', south: '30.3', east: '-97.6', north: '30.4' }, 'bad-box');
-  refuses({ west: '-97.6', south: '30.3', east: '-97.7', north: '30.4' }, 'bad-box');
+  refuses(
+    { west: 'x', south: '30.3', east: '-97.6', north: '30.4' },
+    'bad-box',
+  );
+  refuses(
+    { west: '-97.6', south: '30.3', east: '-97.7', north: '30.4' },
+    'bad-box',
+  );
   refuses(
     { west: '-97.9', south: '30.3', east: '-97.7', north: '30.4' },
     'area-too-large',
@@ -339,7 +396,10 @@ test('tiles: a small box covers a handful per level; a huge one is refused', () 
     assert.ok(tiles && tiles.length >= 1 && tiles.length <= 4, `zoom ${zoom}`);
     assert.ok(tiles.every((tile) => tile.zoom === zoom));
   }
-  assert.equal(coverTiles({ west: -120, south: 20, east: -60, north: 50 }, 14), null);
+  assert.equal(
+    coverTiles({ west: -120, south: 20, east: -60, north: 50 }, 14),
+    null,
+  );
 });
 
 test('glb: a 10x20 box decodes to a four-corner base ring, 5 m tall', async () => {
@@ -355,7 +415,10 @@ test('glb: a 10x20 box decodes to a four-corner base ring, 5 m tall', async () =
   assert.equal(building.name, 'Test Box');
   assert.ok(Math.abs(building.areaM2 - 200) < 1, `area ${building.areaM2}`);
   // An open ring: the first corner is not repeated at the end.
-  assert.notDeepEqual(building.ring[0], building.ring[building.ring.length - 1]);
+  assert.notDeepEqual(
+    building.ring[0],
+    building.ring[building.ring.length - 1],
+  );
   for (const point of building.ring) {
     assert.ok(Math.abs(point.lon - LON) < 0.001, `lon ${point.lon}`);
     assert.ok(Math.abs(point.lat - LAT) < 0.001, `lat ${point.lat}`);
@@ -383,7 +446,10 @@ test('pull: metadata, one glb per level, 404 is an empty level, gers_id dedupes'
   assert.equal(result.buildings.length, 1, 'the same gers_id is one building');
   assert.equal(result.buildings[0].sourceId, 'gers-1');
   assert.ok(fake.calls.some((url) => url.includes('/mesh/14/')));
-  assert.ok(fake.calls.some((url) => url.includes('/mesh/12/')), 'every level asked');
+  assert.ok(
+    fake.calls.some((url) => url.includes('/mesh/12/')),
+    'every level asked',
+  );
 });
 
 test('pull: biggest first, truncated at the limit', async () => {

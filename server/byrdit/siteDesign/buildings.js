@@ -118,10 +118,7 @@ export function parsePullBox(search) {
   if (!(west < east) || !(south < north)) {
     throw new BuildingsError('bad-box', 'The box is empty or wrapped');
   }
-  if (
-    east - west > MAX_BOX_DEGREES ||
-    north - south > MAX_BOX_DEGREES
-  ) {
+  if (east - west > MAX_BOX_DEGREES || north - south > MAX_BOX_DEGREES) {
     throw new BuildingsError(
       'area-too-large',
       'Pull a smaller area: 0.02 degrees a side at most',
@@ -141,7 +138,8 @@ function tileX(lon, zoom) {
 /** Web Mercator XYZ tile row that holds a latitude at a zoom (y grows south). */
 function tileY(lat, zoom) {
   const n = 2 ** zoom;
-  const rad = (Math.min(85.05112878, Math.max(-85.05112878, lat)) * Math.PI) / 180;
+  const rad =
+    (Math.min(85.05112878, Math.max(-85.05112878, lat)) * Math.PI) / 180;
   const y = Math.floor(
     ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * n,
   );
@@ -211,7 +209,9 @@ const GETTERS = Object.freeze({
  */
 export function parseGlb(input) {
   const bytes =
-    input instanceof Uint8Array ? input : new Uint8Array(input ?? new ArrayBuffer(0));
+    input instanceof Uint8Array
+      ? input
+      : new Uint8Array(input ?? new ArrayBuffer(0));
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes.byteLength < 20 || view.getUint32(0, true) !== GLB_MAGIC) {
     throw new Error('not a glb');
@@ -243,9 +243,11 @@ function readElements(bytes, { offset = 0, count, components, array, stride }) {
   const get = GETTERS[array.name];
   if (!get) throw new Error('unsupported component type');
   const size = array.BYTES_PER_ELEMENT;
-  const step = stride && stride >= components * size ? stride : components * size;
+  const step =
+    stride && stride >= components * size ? stride : components * size;
   const end = offset + (count - 1) * step + components * size;
-  if (count > 0 && end > bytes.byteLength) throw new Error('buffer view too short');
+  if (count > 0 && end > bytes.byteLength)
+    throw new Error('buffer view too short');
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const out = new array(count * components);
   for (let i = 0; i < count; i += 1) {
@@ -284,13 +286,18 @@ export function createGlbReader(gltf, bin) {
       const decoder = await meshopt();
       const start = compressed.byteOffset ?? 0;
       const end = start + compressed.byteLength;
-      if (!bin || end > bin.byteLength) throw new Error('buffer view out of range');
+      if (!bin || end > bin.byteLength)
+        throw new Error('buffer view out of range');
       const out = new Uint8Array(compressed.count * compressed.byteStride);
       decoder.decodeGltfBuffer(
         out,
         compressed.count,
         compressed.byteStride,
-        new Uint8Array(bin.buffer, bin.byteOffset + start, compressed.byteLength),
+        new Uint8Array(
+          bin.buffer,
+          bin.byteOffset + start,
+          compressed.byteLength,
+        ),
         compressed.mode,
         compressed.filter,
       );
@@ -299,7 +306,8 @@ export function createGlbReader(gltf, bin) {
     } else {
       const start = entry.byteOffset ?? 0;
       const end = start + entry.byteLength;
-      if (!bin || end > bin.byteLength) throw new Error('buffer view out of range');
+      if (!bin || end > bin.byteLength)
+        throw new Error('buffer view out of range');
       bytes = bin.subarray(start, end);
     }
     const result = { bytes, stride };
@@ -408,10 +416,22 @@ export function nodeMatrix(node) {
   const wy = qw * y2;
   const wz = qw * z2;
   return [
-    (1 - (yy + zz)) * sx, (xy + wz) * sx, (xz - wy) * sx, 0,
-    (xy - wz) * sy, (1 - (xx + zz)) * sy, (yz + wx) * sy, 0,
-    (xz + wy) * sz, (yz - wx) * sz, (1 - (xx + yy)) * sz, 0,
-    tx, ty, tz, 1,
+    (1 - (yy + zz)) * sx,
+    (xy + wz) * sx,
+    (xz - wy) * sx,
+    0,
+    (xy - wz) * sy,
+    (1 - (xx + zz)) * sy,
+    (yz + wx) * sy,
+    0,
+    (xz + wy) * sz,
+    (yz - wx) * sz,
+    (1 - (xx + yy)) * sz,
+    0,
+    tx,
+    ty,
+    tz,
+    1,
   ];
 }
 
@@ -433,7 +453,8 @@ function meshMatrices(gltf) {
     for (const child of node.children ?? []) visit(child, world);
   };
   if (gltf.scenes?.length) {
-    for (const scene of gltf.scenes) for (const n of scene.nodes ?? []) visit(n, null);
+    for (const scene of gltf.scenes)
+      for (const n of scene.nodes ?? []) visit(n, null);
   } else {
     const children = new Set(
       nodes.flatMap((node) => (node.children ?? []).map(Number)),
@@ -444,7 +465,8 @@ function meshMatrices(gltf) {
   }
   if (!out.size) {
     const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-    for (let i = 0; i < (gltf.meshes?.length ?? 0); i += 1) out.set(i, [identity]);
+    for (let i = 0; i < (gltf.meshes?.length ?? 0); i += 1)
+      out.set(i, [identity]);
   }
   return out;
 }
@@ -461,7 +483,10 @@ function localToGeodetic(m, x, y, z) {
 /** The attribute holding each vertex's property-table row. */
 function featureIdAttribute(gltf, primitive) {
   const declared = primitive?.extensions?.EXT_mesh_features?.featureIds?.[0];
-  if (declared?.attribute && primitive.attributes?.[declared.attribute] !== undefined) {
+  if (
+    declared?.attribute &&
+    primitive.attributes?.[declared.attribute] !== undefined
+  ) {
     return primitive.attributes[declared.attribute];
   }
   for (const [name, index] of Object.entries(primitive?.attributes ?? {})) {
@@ -658,7 +683,8 @@ export async function decodeBuildingsTile(buffer) {
     const scale = Number.isFinite(definition.scale) ? definition.scale : 1;
     const offset = Number.isFinite(definition.offset) ? definition.offset : 0;
     const out = new Float64Array(values.length);
-    for (let i = 0; i < values.length; i += 1) out[i] = values[i] * scale + offset;
+    for (let i = 0; i < values.length; i += 1)
+      out[i] = values[i] * scale + offset;
     return out;
   };
 
@@ -668,11 +694,11 @@ export async function decodeBuildingsTile(buffer) {
     const offsets =
       definition.stringOffsets === undefined
         ? null
-        : ARRAY_TYPES[
+        : (ARRAY_TYPES[
             schema[name]?.stringOffsetType ??
               definition.stringOffsetType ??
               'UNSIGNED_INT'
-          ] ?? Uint32Array;
+          ] ?? Uint32Array);
     if (offsets === null) return [];
     const chars = await reader.bytes(definition.values);
     const index = await reader.values(
@@ -720,7 +746,11 @@ export async function decodeBuildingsTile(buffer) {
   // floor is the lowest one), so the edges cannot be picked in the same pass.
   /** @type {Array<{ geo: object, ids: any, indices: any, count: number }>} */
   const primitives = [];
-  for (let meshIndex = 0; meshIndex < (gltf.meshes?.length ?? 0); meshIndex += 1) {
+  for (
+    let meshIndex = 0;
+    meshIndex < (gltf.meshes?.length ?? 0);
+    meshIndex += 1
+  ) {
     const mesh = gltf.meshes[meshIndex];
     const worlds = matrices.get(meshIndex) ?? [nodeMatrix(null)];
     for (const primitive of mesh.primitives ?? []) {
@@ -783,7 +813,9 @@ export async function decodeBuildingsTile(buffer) {
       const floor = lowest.get(feature);
       if (floor === undefined) continue;
       const limit = floor + BASE_TOLERANCE_M;
-      const keys = corners.map((v) => (geo.h[v] <= limit ? weld(feature, v) : null));
+      const keys = corners.map((v) =>
+        geo.h[v] <= limit ? weld(feature, v) : null,
+      );
       const edges = [
         [keys[0], keys[1]],
         [keys[1], keys[2]],
@@ -837,7 +869,12 @@ function intersects(ring, box) {
     if (point.lat < south) south = point.lat;
     if (point.lat > north) north = point.lat;
   }
-  return !(east < box.west || west > box.east || north < box.south || south > box.north);
+  return !(
+    east < box.west ||
+    west > box.east ||
+    north < box.south ||
+    south > box.north
+  );
 }
 
 /**
@@ -908,7 +945,9 @@ export function createBuildingsClient({
         );
         const tileset = JSON.parse(new TextDecoder().decode(tilesetBody));
         const uri = String(tileset?.root?.content?.uri ?? '');
-        const impl = /^\.\/([^/]+)\/sub\/\d+\/\d+\/\d+\/tileset\.json$/.exec(uri)?.[1];
+        const impl = /^\.\/([^/]+)\/sub\/\d+\/\d+\/\d+\/tileset\.json$/.exec(
+          uri,
+        )?.[1];
         if (!impl || !IMPL.test(impl)) throw new Error('bad root tileset');
         cached = {
           at: now(),
@@ -936,7 +975,13 @@ export function createBuildingsClient({
    * @returns {Promise<{ version: string, truncated: boolean,
    *   buildings: Array<object> }>}
    */
-  async function pull({ west, south, east, north, maxBuildings = MAX_PULL_BUILDINGS }) {
+  async function pull({
+    west,
+    south,
+    east,
+    north,
+    maxBuildings = MAX_PULL_BUILDINGS,
+  }) {
     if (!urls.length) {
       throw new BuildingsError(
         'buildings-unavailable',
@@ -984,7 +1029,8 @@ export function createBuildingsClient({
           if (feature.heightM !== null && feature.heightM < 0) continue;
           if (!intersects(feature.ring, box)) continue;
           const key =
-            feature.sourceId || `${tile.zoom}/${tile.x}/${tile.y}:${feature.ring[0].lon},${feature.ring[0].lat}`;
+            feature.sourceId ||
+            `${tile.zoom}/${tile.x}/${tile.y}:${feature.ring[0].lon},${feature.ring[0].lat}`;
           const seen = bySource.get(key);
           // The same building twice: keep the larger outline.
           if (seen && seen.areaM2 >= feature.areaM2) continue;
@@ -993,7 +1039,10 @@ export function createBuildingsClient({
       }
     };
     await Promise.all(
-      Array.from({ length: Math.min(TILE_CONCURRENCY, tiles.length || 1) }, worker),
+      Array.from(
+        { length: Math.min(TILE_CONCURRENCY, tiles.length || 1) },
+        worker,
+      ),
     );
     if (failure) {
       log('[site-design] buildings pull failed:', failure?.name ?? 'Error');

@@ -48,7 +48,10 @@ async function boot({ store, env = baseEnv(), config, buildings } = {}) {
   const settings = store ?? createStore({ root: path.join(dir, 'designs') });
   const reader =
     config ??
-    createConfigReader({ overrideDir: path.join(dir, 'no-override'), log: () => {} });
+    createConfigReader({
+      overrideDir: path.join(dir, 'no-override'),
+      log: () => {},
+    });
   const handler = createSiteDesignHandler({
     store: settings,
     config: reader,
@@ -74,7 +77,8 @@ async function boot({ store, env = baseEnv(), config, buildings } = {}) {
   const call = (method, suffix, options = {}) => {
     const headers = { ...(options.headers ?? {}) };
     if (options.user !== undefined) headers['x-gev-user'] = options.user;
-    if (options.csrf !== false && method !== 'GET') headers['x-requested-with'] = 'gev';
+    if (options.csrf !== false && method !== 'GET')
+      headers['x-requested-with'] = 'gev';
     if (options.origin !== undefined) headers.origin = options.origin;
     let payload = options.body;
     if (payload !== undefined && typeof payload !== 'string') {
@@ -83,7 +87,13 @@ async function boot({ store, env = baseEnv(), config, buildings } = {}) {
     }
     return new Promise((resolve, reject) => {
       const request = http.request(
-        { host: '127.0.0.1', port, method, path: `${API_PREFIX}${suffix}`, headers },
+        {
+          host: '127.0.0.1',
+          port,
+          method,
+          path: `${API_PREFIX}${suffix}`,
+          headers,
+        },
         (res) => {
           const chunks = [];
           res.on('data', (chunk) => chunks.push(chunk));
@@ -95,7 +105,12 @@ async function boot({ store, env = baseEnv(), config, buildings } = {}) {
             } catch {
               /* not every answer is JSON */
             }
-            resolve({ status: res.statusCode, headers: res.headers, text, json });
+            resolve({
+              status: res.statusCode,
+              headers: res.headers,
+              text,
+              json,
+            });
           });
         },
       );
@@ -133,7 +148,12 @@ function direct(handler, url, { method = 'GET', headers = {} } = {}) {
         } catch {
           /* not JSON */
         }
-        answer.res = { status: this.statusCode, headers: this.headers, text: text ?? '', json };
+        answer.res = {
+          status: this.statusCode,
+          headers: this.headers,
+          text: text ?? '',
+          json,
+        };
         resolve(answer);
       },
     };
@@ -154,11 +174,16 @@ test('flag: off means no plugin at all, on means dev and preview mounts', () => 
   assert.equal(siteDesignEnabled({ GEV_BYRDIT_SITE_DESIGN: 'true' }), false);
   assert.equal(siteDesignEnabled({ GEV_BYRDIT_SITE_DESIGN: ' 1' }), true);
   assert.deepEqual(siteDesignPlugins({ env: {} }), []);
-  assert.deepEqual(siteDesignPlugins({ env: { GEV_BYRDIT_SITE_DESIGN: '0' } }), []);
+  assert.deepEqual(
+    siteDesignPlugins({ env: { GEV_BYRDIT_SITE_DESIGN: '0' } }),
+    [],
+  );
 
   const [plugin, ...rest] = siteDesignPlugins({
     env: { GEV_BYRDIT_SITE_DESIGN: '1' },
-    store: createStore({ root: path.join(os.tmpdir(), 'gev-site-design-flag') }),
+    store: createStore({
+      root: path.join(os.tmpdir(), 'gev-site-design-flag'),
+    }),
   });
   assert.equal(rest.length, 0);
   assert.equal(plugin.name, PLUGIN_NAME);
@@ -172,7 +197,11 @@ test('flag: off means no plugin at all, on means dev and preview mounts', () => 
   assert.equal(mounted[0], mounted[1]);
   const tags = plugin.transformIndexHtml();
   assert.deepEqual(tags, [
-    { tag: 'meta', attrs: { name: SITE_DESIGN_META_NAME, content: '1' }, injectTo: 'head' },
+    {
+      tag: 'meta',
+      attrs: { name: SITE_DESIGN_META_NAME, content: '1' },
+      injectTo: 'head',
+    },
   ]);
 });
 
@@ -183,8 +212,18 @@ test('identity: no identity is 401 for designs, {library:false} for /me', async 
     const list = await app.call('GET', '/designs');
     assert.equal(list.status, 401);
     assert.deepEqual(list.json, { error: 'no-identity' });
-    assert.equal((await app.call('POST', '/designs', { body: { name: 'x', design: DESIGN } })).status, 401);
-    assert.equal((await app.call('GET', '/designs/p_0123456789abcdef')).status, 401);
+    assert.equal(
+      (
+        await app.call('POST', '/designs', {
+          body: { name: 'x', design: DESIGN },
+        })
+      ).status,
+      401,
+    );
+    assert.equal(
+      (await app.call('GET', '/designs/p_0123456789abcdef')).status,
+      401,
+    );
   } finally {
     await app.close();
   }
@@ -193,8 +232,13 @@ test('identity: no identity is 401 for designs, {library:false} for /me', async 
 test('identity: a peer outside GEV_TRUSTED_PROXIES has no library, header or not', async () => {
   const app = await boot({ env: {} });
   try {
-    assert.deepEqual((await app.call('GET', '/me', { user: 'Alice' })).json, { library: false });
-    assert.equal((await app.call('GET', '/designs', { user: 'Alice' })).status, 401);
+    assert.deepEqual((await app.call('GET', '/me', { user: 'Alice' })).json, {
+      library: false,
+    });
+    assert.equal(
+      (await app.call('GET', '/designs', { user: 'Alice' })).status,
+      401,
+    );
   } finally {
     await app.close();
   }
@@ -279,7 +323,9 @@ test('designs: create, list, open, save, trash — meta is five fields, always',
     assert.equal(list.status, 200);
     assert.deepEqual(list.json.designs, [meta]);
 
-    const opened = await app.call('GET', `/designs/${meta.id}`, { user: 'Alice' });
+    const opened = await app.call('GET', `/designs/${meta.id}`, {
+      user: 'Alice',
+    });
     assert.equal(opened.status, 200);
     assert.equal(opened.json.meta.id, meta.id);
     assert.equal(opened.json.design.kind, 'gev-site-design');
@@ -297,13 +343,26 @@ test('designs: create, list, open, save, trash — meta is five fields, always',
       user: 'Alice',
       body: { design: DESIGN },
     });
-    assert.equal(renamed.json.meta.name, 'Depot 2', 'a name is left alone when not given');
+    assert.equal(
+      renamed.json.meta.name,
+      'Depot 2',
+      'a name is left alone when not given',
+    );
 
-    const removed = await app.call('DELETE', `/designs/${meta.id}`, { user: 'Alice' });
+    const removed = await app.call('DELETE', `/designs/${meta.id}`, {
+      user: 'Alice',
+    });
     assert.equal(removed.status, 200);
-    assert.equal((await app.call('GET', '/designs', { user: 'Alice' })).json.designs.length, 0);
+    assert.equal(
+      (await app.call('GET', '/designs', { user: 'Alice' })).json.designs
+        .length,
+      0,
+    );
     // Trashed: gone from reads, refused for writes.
-    assert.equal((await app.call('GET', `/designs/${meta.id}`, { user: 'Alice' })).status, 404);
+    assert.equal(
+      (await app.call('GET', `/designs/${meta.id}`, { user: 'Alice' })).status,
+      404,
+    );
     const put = await app.call('PUT', `/designs/${meta.id}`, {
       user: 'Alice',
       body: { design: DESIGN },
@@ -311,7 +370,11 @@ test('designs: create, list, open, save, trash — meta is five fields, always',
     assert.equal(put.status, 409);
     assert.match(put.json.message, /design/i);
     assert.equal(put.json.message.toLowerCase().includes('plan'), false);
-    assert.equal((await app.call('DELETE', `/designs/${meta.id}`, { user: 'Alice' })).status, 404);
+    assert.equal(
+      (await app.call('DELETE', `/designs/${meta.id}`, { user: 'Alice' }))
+        .status,
+      404,
+    );
   } finally {
     await app.close();
   }
@@ -325,17 +388,28 @@ test('designs: one user never sees another user’s designs', async () => {
       body: { name: 'Alice site', design: DESIGN },
     });
     const id = created.json.meta.id;
-    assert.equal((await app.call('GET', '/designs', { user: 'Bob' })).json.designs.length, 0);
-    assert.equal((await app.call('GET', `/designs/${id}`, { user: 'Bob' })).status, 404);
+    assert.equal(
+      (await app.call('GET', '/designs', { user: 'Bob' })).json.designs.length,
+      0,
+    );
+    assert.equal(
+      (await app.call('GET', `/designs/${id}`, { user: 'Bob' })).status,
+      404,
+    );
     // Admin is not a way in here: a customer's site is the customer's.
-    const admin = await app.call('GET', `/designs/${id}?owner=alice`, { user: 'byrdit' });
+    const admin = await app.call('GET', `/designs/${id}?owner=alice`, {
+      user: 'byrdit',
+    });
     assert.equal(admin.status, 404);
     const bobPut = await app.call('PUT', `/designs/${id}`, {
       user: 'Bob',
       body: { design: DESIGN },
     });
     assert.equal(bobPut.status, 404);
-    assert.equal((await app.call('GET', `/designs/${id}`, { user: 'Alice' })).status, 200);
+    assert.equal(
+      (await app.call('GET', `/designs/${id}`, { user: 'Alice' })).status,
+      200,
+    );
   } finally {
     await app.close();
   }
@@ -403,7 +477,11 @@ test('designs: the body cap is 1 MiB', async () => {
     assert.equal(answer.status, 413);
     assert.equal(answer.json.error, 'too-large');
     // Nothing was written on the way out.
-    assert.equal((await app.call('GET', '/designs', { user: 'Alice' })).json.designs.length, 0);
+    assert.equal(
+      (await app.call('GET', '/designs', { user: 'Alice' })).json.designs
+        .length,
+      0,
+    );
   } finally {
     await app.close();
   }
@@ -507,7 +585,10 @@ test('routing: other paths fall through, a malformed target of ours is 400', asy
       assert.equal(answer.nexted, 1, url);
     }
     // A target we cannot even parse, but that is unmistakably ours, is 400.
-    const broken = await direct(app.handler, '/api/byrdit/site-design/designs/%zz');
+    const broken = await direct(
+      app.handler,
+      '/api/byrdit/site-design/designs/%zz',
+    );
     assert.equal(broken.res.status, 400);
     assert.equal(broken.res.json.error, 'bad-target');
     assert.equal(broken.nexted, 0);
@@ -518,10 +599,30 @@ test('routing: other paths fall through, a malformed target of ours is 400', asy
 
 test('meta and wording: the store’s plan language is reworded, nothing else changes', () => {
   assert.equal(designWording('No such plan'), 'No such design');
-  assert.equal(designWording('Too many plans: delete some first'), 'Too many designs: delete some first');
-  assert.equal(designWording('Restore the plan before saving'), 'Restore the design before saving');
   assert.equal(
-    designMeta({ id: 'p_0123456789abcdef', name: 'x', version: 2, createdAt: 1, updatedAt: 2, missionNo: 7, status: 'planned' }),
-    { id: 'p_0123456789abcdef', name: 'x', version: 2, createdAt: 1, updatedAt: 2 },
+    designWording('Too many plans: delete some first'),
+    'Too many designs: delete some first',
+  );
+  assert.equal(
+    designWording('Restore the plan before saving'),
+    'Restore the design before saving',
+  );
+  assert.equal(
+    designMeta({
+      id: 'p_0123456789abcdef',
+      name: 'x',
+      version: 2,
+      createdAt: 1,
+      updatedAt: 2,
+      missionNo: 7,
+      status: 'planned',
+    }),
+    {
+      id: 'p_0123456789abcdef',
+      name: 'x',
+      version: 2,
+      createdAt: 1,
+      updatedAt: 2,
+    },
   );
 });
