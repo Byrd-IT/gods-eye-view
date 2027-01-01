@@ -36,6 +36,7 @@ import { LibraryError, createStore } from '../planLibrary/store.js';
 import { readDesign } from '../../../src/byrdit/siteDesign/model.js';
 import {
   BuildingsError,
+  errorKind,
   createBuildingsClient,
   parsePullBox,
 } from './buildings.js';
@@ -424,7 +425,7 @@ export function createSiteDesignHandler({
         });
       }
       // Never echo internals (paths, upstream URLs) to the caller.
-      log('[site-design] unexpected error:', error?.name ?? 'Error');
+      log('[site-design] unexpected error:', errorKind(error));
       return send(res, 500, { error: 'internal' });
     });
   };

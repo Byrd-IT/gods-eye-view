@@ -1205,7 +1205,8 @@ export function createBuildingsClient({
       ),
     );
     if (failure) {
-      log('[site-design] buildings pull failed:', failure?.name ?? 'Error');
+      // The name is caller-controlled text: log a known one or nothing of it.
+      log('[site-design] buildings pull failed:', errorKind(failure));
       throw new BuildingsError(
         'buildings-unavailable',
         'The buildings layer did not answer',
@@ -1242,4 +1243,10 @@ export function createBuildingsClient({
   }
 
   return { pull, baseUrls: urls };
+}
+
+const ERROR_KINDS = ['AbortError', 'TimeoutError', 'TypeError', 'RangeError'];
+
+export function errorKind(error) {
+  return ERROR_KINDS.find((name) => name === error?.name) ?? 'Error';
 }

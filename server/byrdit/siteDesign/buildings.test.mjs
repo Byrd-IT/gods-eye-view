@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {
+  errorKind,
   BuildingsError,
   DEFAULT_SERVER_LIMITS,
   MAX_BOX_DEGREES,
@@ -704,4 +705,10 @@ test('pull: the server limits are re-read per pull, so an override applies at on
     slow.pull(SMALL_BOX),
     (error) => error instanceof BuildingsError && error.status === 503,
   );
+});
+
+test('log: an error name is printed only when it is a known kind', () => {
+  assert.equal(errorKind({ name: 'TypeError' }), 'TypeError');
+  assert.equal(errorKind({ name: 'Bearer_synthetic_value' }), 'Error');
+  assert.equal(errorKind(undefined), 'Error');
 });
