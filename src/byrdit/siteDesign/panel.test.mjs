@@ -721,3 +721,26 @@ test('a typed mount height is held to the settings limits', async () => {
   );
   assert.match(find(body, 'gev-sd-status').textContent, /more than zero/i);
 });
+
+test('after the zoom slider, picking another camera fills the editor with it', async () => {
+  const fov = CAMERAS.models[0].fov;
+  fov.tele = { h: 30, v: 17 };
+  try {
+    const { handle, body } = start();
+    handle.open();
+    await tick();
+    handle.on.place({ lon: -97.1, lat: 32.5 });
+    handle.on.place({ lon: -97.2, lat: 32.6 });
+    await tick();
+    const [first, second] = handle.getDesign().cameras;
+    handle.on.select({ kind: 'camera', id: first.id });
+    const [zoom] = findAll(body, 'gev-sd-zoom');
+    zoom.value = '0.5';
+    zoom.dispatch('input');
+    handle.on.select({ kind: 'camera', id: second.id });
+    const [name] = findAll(body, 'gev-sd-camera-name');
+    assert.equal(name.value, 'G5 Bullet 2');
+  } finally {
+    delete fov.tele;
+  }
+});

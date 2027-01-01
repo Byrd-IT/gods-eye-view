@@ -938,3 +938,34 @@ test('a wall on lower ground is measured from the camera ground', () => {
   });
   assert.equal(coversFt(feet(rayAt(flat, 0).intervals), 27), false);
 });
+
+test('concave building: a camera just inside it cuts roof, not the open gap', () => {
+  // A U shape open to the north; the camera is 1 ft inside the west arm.
+  const u = building(
+    'u',
+    [
+      [0, 0],
+      [60, 0],
+      [60, 40],
+      [40, 40],
+      [40, 10],
+      [20, 10],
+      [20, 40],
+      [0, 40],
+    ],
+    8,
+  );
+  const coverage = computeCoverage({
+    camera: cam({ xFt: 19, yFt: 25, heading: 90, mountFt: 30, tilt: 30 }),
+    model: MODEL,
+    buildings: [u],
+    settings,
+  });
+  const axis = feet(rayAt(coverage, 0).intervals);
+  const covers = (ft) => coversFt(axis, ft);
+  assert.equal(covers(30), false, 'the east arm roof is not ground');
+  assert.ok(
+    axis.every(([a]) => a >= 0.9),
+    `own roof covered: ${axis}`,
+  );
+});

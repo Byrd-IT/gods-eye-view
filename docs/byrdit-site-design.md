@@ -70,6 +70,8 @@ need a restart.
 | `server.tileLevels / maxTilesPerLevel`                 | 12,13,14 / 16                                    |
 | `server.maxPullBuildings / maxConcurrentPulls`         | 200 / 2                                          |
 | `flyTo.heightFt / pitchDeg`                            | 1300 / -60                                       |
+| `labels.color, background`                             | #ffffff, #0b1220                                 |
+| `pull.minHalfSpanFt`                                   | 250                                              |
 | `labels.fontPx`                                        | 13                                               |
 | `bands[]` (label, pxPerFt, color, alpha)               | identification 76, recognition 38, detection 7.6 |
 | `bandsEstimated / bandsSource`                         | true / IEC 62676-4 note                          |

@@ -26,6 +26,7 @@
   "mountWallToleranceFt": 1.5,
   "handlePx": 16,
   "pull": {
+    "minHalfSpanFt": 250,
     "maxSpanFt": 2000,
     "maxBuildings": 200
   },
@@ -44,7 +45,9 @@
     "pitchDeg": -60
   },
   "labels": {
-    "fontPx": 13
+    "fontPx": 13,
+    "color": "#ffffff",
+    "background": "#0b1220"
   },
   "bands": [
     {

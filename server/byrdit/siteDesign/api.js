@@ -10,7 +10,7 @@
 //   GET    /buildings?west=&south=&east=&north=
 //                                    { version, truncated, buildings: [...] }
 //
-// Every GET is also a HEAD: same status and headers, no body. A pull that is
+// Every GET but /buildings is also a HEAD: same status and headers, no body. A pull that is
 // over the settings' concurrency cap answers 429 { error: 'busy' } instead of
 // queueing on the edge, and a request body that stalls is dropped with 408.
 //
@@ -297,6 +297,9 @@ export function createSiteDesignHandler({
           'The buildings layer is busy: try again',
           429,
         );
+      // Not HEAD: a pull costs upstream fetches and nothing needs its headers.
+      if (method !== 'GET')
+        throw new LibraryError('method', 'Method not allowed', 405);
       pullsInFlight += 1;
       try {
         const maxBuildings = settings?.pull?.maxBuildings;

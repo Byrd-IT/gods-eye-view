@@ -78,6 +78,10 @@ export function flyToAnchor(
 
 const FT_M = 0.3048;
 
+/** Label colours: the settings' `labels.color` and `labels.background`. */
+const labelText = (settings) => settings?.labels?.color ?? '#ffffff';
+const labelBack = (settings) => settings?.labels?.background ?? '#0b1220';
+
 /** Label text size in pixels: the settings' `labels.fontPx`, else 13. */
 function labelFontPx(settings) {
   const px = Number(settings?.labels?.fontPx);
@@ -315,9 +319,9 @@ export function createSiteDesignLayer({
           text:
             labels?.buildingName?.(building) ?? building.name ?? building.id,
           font: `${labelFontPx(settings)}px sans-serif`,
-          fillColor: color('#ffffff'),
+          fillColor: color(labelText(settings)),
           showBackground: true,
-          backgroundColor: color('#0b1220', 0.7),
+          backgroundColor: color(labelBack(settings), 0.7),
           verticalOrigin: cesium.VerticalOrigin?.BOTTOM ?? 1,
           pixelOffset: new cesium.Cartesian2(0, -6),
           disableDepthTestDistance: Number.POSITIVE_INFINITY,
@@ -582,7 +586,7 @@ export function createSiteDesignLayer({
       ...handlePoint(camera.lon, camera.lat, apexH, {
         size: isSelected ? 13 : 11,
         fill: color(accentCss, 1),
-        outline: color('#0b1220', 0.85),
+        outline: color(labelBack(settings), 0.85),
       }),
     });
     if ((design?.view?.names ?? true) !== false) {
@@ -592,9 +596,9 @@ export function createSiteDesignLayer({
         label: {
           text: labels?.cameraName?.(camera) ?? camera.name ?? camera.id,
           font: `${labelFontPx(settings)}px sans-serif`,
-          fillColor: color('#ffffff'),
+          fillColor: color(labelText(settings)),
           showBackground: true,
-          backgroundColor: color('#0b1220', 0.7),
+          backgroundColor: color(labelBack(settings), 0.7),
           verticalOrigin: cesium.VerticalOrigin?.TOP ?? 0,
           pixelOffset: new cesium.Cartesian2(0, 10),
           disableDepthTestDistance: Number.POSITIVE_INFINITY,
@@ -609,7 +613,7 @@ export function createSiteDesignLayer({
           name: `${SITE_NAMES.aim} ${camera.id}`,
           ...handlePoint(aim.lon, aim.lat, groundM, {
             size: 13,
-            fill: color('#ffffff', 1),
+            fill: color(labelText(state.settings), 1),
             outline: color(accentCss, 1),
           }),
         });
@@ -646,7 +650,7 @@ export function createSiteDesignLayer({
         position: onGround(p.lon, p.lat),
         point: {
           pixelSize: 9,
-          color: color('#ffffff', 1),
+          color: color(labelText(state.settings), 1),
           outlineColor: color(css, 1),
           outlineWidth: 2,
           heightReference: cesium.HeightReference?.CLAMP_TO_GROUND,
@@ -702,7 +706,7 @@ export function createSiteDesignLayer({
                 name: `${SITE_NAMES.corner} ${building.id}`,
                 ...handlePoint(p.lon, p.lat, groundM, {
                   size: 12,
-                  fill: color('#ffffff', 1),
+                  fill: color(labelText(state.settings), 1),
                   outline: color(settings.selectedColor ?? '#ffffff', 1),
                 }),
               })),

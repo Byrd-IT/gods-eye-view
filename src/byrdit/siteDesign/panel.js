@@ -46,7 +46,6 @@ export const PANEL_ID = 'site-design-panel';
 export const BODY_ID = 'site-design-panel-body';
 const ENTRY_SELECTOR = '.panel-collapse-btn';
 /** The smallest pull box, metres from the camera to its edge. */
-const MIN_PULL_SPAN_M = 75;
 
 /** Build one element, text always through `textContent`. */
 function el(doc, tag, parent, { cls, text, attrs } = {}) {
@@ -89,6 +88,7 @@ function metricsOf(settings) {
     maxRangeM: toM(settings?.maxRangeFt ?? 300, 'ft'),
     snapDistanceM: toM(settings?.snapDistanceFt ?? 6, 'ft'),
     snapOffsetM: toM(settings?.snapOffsetFt ?? 0.5, 'ft'),
+    minPullM: toM(settings?.pull?.minHalfSpanFt ?? 250, 'ft'),
     handlePx: Number(settings?.handlePx) > 0 ? Number(settings.handlePx) : 16,
     mountHeightM: Number.isFinite(wantedMountM)
       ? Math.min(highM, Math.max(lowM, wantedMountM))
@@ -257,7 +257,7 @@ export function initSiteDesign({
 
   const labels = () => ({
     cameraName: (camera) => camera?.name ?? '',
-    buildingName: (building) => building?.name ?? '',
+    buildingName: (building) => building?.name || undefined,
   });
 
   function paintLayer() {
@@ -508,7 +508,7 @@ export function initSiteDesign({
       const row = el(doc, 'label', show, { cls: 'gev-sd-check' });
       const box = uiCheckbox(doc, {
         className: 'gev-sd-check-input',
-        label: t('Show cover'),
+        label: viewLabels[key],
         attrs: { 'data-view': key },
       });
       box.addEventListener('change', () => {
@@ -652,6 +652,7 @@ export function initSiteDesign({
         label: t('Select building'),
       });
       pickBuilding.addEventListener('click', () => {
+        dragging = false;
         state.selected = { kind: 'building', id: building.id };
         paint();
         schedule();
@@ -728,6 +729,7 @@ export function initSiteDesign({
         label: t('Select camera'),
       });
       pick.addEventListener('click', () => {
+        dragging = false;
         state.selected = { kind: 'camera', id: camera.id };
         paint();
         schedule();
@@ -870,6 +872,10 @@ export function initSiteDesign({
         camera.zoom = Number(slider.value);
         changed({ cameras: [camera.id], drag: true });
       });
+      // Release: the drag is over, so lists and the editor repaint again.
+      slider.addEventListener('change', () =>
+        changed({ cameras: [camera.id] }),
+      );
       zoomRow.append(slider);
     }
 
@@ -1196,6 +1202,7 @@ export function initSiteDesign({
     },
     select(target) {
       if (destroyed) return;
+      dragging = false;
       state.selected =
         target && (target.kind === 'camera' || target.kind === 'building')
           ? { kind: target.kind, id: String(target.id) }
@@ -1242,7 +1249,10 @@ export function initSiteDesign({
       try {
         const aim = aimFromPoint(camera, point, metrics.targetHeightM);
         camera.headingDeg = wrapHeadingDeg(aim.headingDeg);
-        camera.tiltDeg = Math.min(90, Math.max(0, aim.tiltDeg));
+        camera.tiltDeg = Math.min(
+          metrics.tiltMaxDeg,
+          Math.max(metrics.tiltMinDeg, aim.tiltDeg),
+        );
       } catch {
         return;
       }
@@ -1289,7 +1299,7 @@ export function initSiteDesign({
     }
     return pullBoxAround(
       centre,
-      Math.max(height, MIN_PULL_SPAN_M),
+      Math.max(height, metrics.minPullM),
       metrics.maxSpanM * 2,
     );
   }

@@ -424,9 +424,12 @@ export function computeCoverage({
         }
       }
       // A roof is not ground: the stretch of ray inside a footprint goes,
-      // starting at the camera itself when the ray begins on that wall.
+      // starting at the camera itself when the camera stands inside the
+      // outline (the first hit is then an exit, whichever way it leads).
+      const fromInside =
+        intoBody || (body.mounted && pointInRing({ x: 0, y: 0 }, body.xy));
       if (!body.indoor)
-        for (const range of rayRingIntervals(ux, uy, body.xy, intoBody))
+        for (const range of rayRingIntervals(ux, uy, body.xy, fromInside))
           cuts.push(range);
     }
     const visible = subtractIntervals([base], cuts)

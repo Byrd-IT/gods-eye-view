@@ -185,7 +185,7 @@ function direct(handler, url, { method = 'GET', headers = {} } = {}) {
   });
 }
 
-test('flag: off means no plugin at all, on means dev and preview mounts', () => {
+test('flag: off means no plugin at all, on means dev and preview mounts', async (t) => {
   assert.equal(siteDesignEnabled({}), false);
   assert.equal(siteDesignEnabled({ GEV_BYRDIT_SITE_DESIGN: '0' }), false);
   assert.equal(siteDesignEnabled({ GEV_BYRDIT_SITE_DESIGN: 'true' }), false);
@@ -196,10 +196,12 @@ test('flag: off means no plugin at all, on means dev and preview mounts', () => 
     [],
   );
 
+  const flagRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'gev-sd-flag-'));
+  t.after(() => fs.rm(flagRoot, { recursive: true, force: true }));
   const [plugin, ...rest] = siteDesignPlugins({
     env: { GEV_BYRDIT_SITE_DESIGN: '1' },
     store: createStore({
-      root: path.join(os.tmpdir(), 'gev-site-design-flag'),
+      root: flagRoot,
     }),
   });
   assert.equal(rest.length, 0);
@@ -644,14 +646,11 @@ test('meta and wording: the store’s plan language is reworded, nothing else ch
   );
 });
 
-test('HEAD: every GET is also a HEAD, with the same status and headers and no body', async () => {
+test('HEAD: a GET is also a HEAD, with the same status and headers and no body', async () => {
   const app = await boot();
   try {
-    const small =
-      '/buildings?west=-97.7005&south=30.2995&east=-97.6995&north=30.3005';
     for (const [path_, user] of [
       ['/config', undefined],
-      [small, undefined],
       ['/me', undefined],
       ['/designs', 'Alice'],
     ]) {
@@ -666,6 +665,11 @@ test('HEAD: every GET is also a HEAD, with the same status and headers and no bo
       );
       assert.equal(head.headers['content-length'], String(get.text.length));
     }
+    const pull = await app.call(
+      'HEAD',
+      '/buildings?west=-97.7005&south=30.2995&east=-97.6995&north=30.3005',
+    );
+    assert.equal(pull.status, 405, 'a HEAD never pulls');
   } finally {
     await app.close();
   }
