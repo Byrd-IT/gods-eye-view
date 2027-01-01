@@ -6784,7 +6784,8 @@
   "Wall height": "גובה הקיר",
   "estimate {height}": "הערכה {height}",
   "Wall type": "סוג הקיר",
-  "Select camera": "בחירת מצלמה",
+  "Select camera": "בחירת מצלמה",  "Select building": "בחירת מבנה",
+
   "{model}, {height} up, {heading}°, {tilt}° down": "{model}, {height} מעל, {heading}°, {tilt}° למטה",
   "Camera name": "שם המצלמה",
   "Mount height": "גובה התקנה",

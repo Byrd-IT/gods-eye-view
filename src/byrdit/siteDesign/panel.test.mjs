@@ -437,3 +437,81 @@ test('destroy tears the card down', async () => {
   panel.classList.remove('collapsed');
   assert.equal(body.children.length, 0);
 });
+
+/** A design whose buildings and cameras were saved before ground was known. */
+const UNGROUNDED = {
+  schema: 1,
+  kind: 'gev-site-design',
+  name: 'High ground',
+  units: 'm',
+  anchor: { lon: -97.1, lat: 32.5 },
+  buildings: [
+    {
+      id: 'b1',
+      ring: [
+        { lon: -97.1, lat: 32.5 },
+        { lon: -97.1002, lat: 32.5 },
+        { lon: -97.1002, lat: 32.5002 },
+      ],
+      wallHeightM: 3,
+      wallType: 'metal',
+      origin: 'drawn',
+      groundM: null,
+    },
+  ],
+  cameras: [
+    {
+      id: 'c1',
+      model: 'g5-bullet',
+      name: 'North gate',
+      lon: -97.1,
+      lat: 32.5,
+      mountHeightM: 4,
+      headingDeg: 0,
+      tiltDeg: 10,
+      zoom: 0,
+      groundM: null,
+    },
+  ],
+  view: { coverage: true, bands: true, volumes: true, names: true },
+};
+
+test('a design without ground heights is placed on the terrain, not the ellipsoid', async () => {
+  // A design drawn before the lookup existed, or one opened from the library,
+  // carries groundM null. Drawn at null the whole plan sits at the ellipsoid —
+  // 800 m under ground in most places — and nothing is visible on the globe.
+  const { handle, layer } = start({ designs: [], saved: UNGROUNDED });
+  handle.open();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(handle.setDesign(UNGROUNDED), true);
+  // The stub lookup answers 100 m for every point, one microtask later.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const design = handle.getDesign();
+  assert.equal(design.buildings[0].groundM, 100, 'the footprint sits on the terrain');
+  assert.equal(design.cameras[0].groundM, 100, 'the camera sits on the terrain');
+  assert.equal(
+    layer.renders.at(-1).design.buildings[0].groundM,
+    100,
+    'the layer is redrawn at that height',
+  );
+});
+
+test('a building can be selected from the card, which is what gives it corners', async () => {
+  const { handle, body, layer } = start({ designs: [], saved: UNGROUNDED });
+  handle.open();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  handle.setDesign(UNGROUNDED);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(handle.selected(), null, 'nothing is selected on open');
+  const pick = find(body, 'gev-sd-pick-building');
+  assert.ok(pick, 'each building row carries a select button');
+  pick.click();
+  assert.deepEqual(handle.selected(), { kind: 'building', id: 'b1' });
+  assert.equal(
+    layer.renders.at(-1).selected?.id,
+    'b1',
+    'the layer is told which building to draw corner handles for',
+  );
+  const row = find(body, 'gev-sd-item');
+  assert.equal(row.getAttribute('data-selected'), 'true');
+});

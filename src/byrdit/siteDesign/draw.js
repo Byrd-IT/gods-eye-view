@@ -524,7 +524,7 @@ export function createSiteDesignLayer({ viewer, cesium = Cesium } = {}) {
       name: `${SITE_NAMES.camera} ${camera.id} mast`,
       polyline: {
         positions: [
-          onGround(camera.lon, camera.lat),
+          at(camera.lon, camera.lat, groundM),
           at(camera.lon, camera.lat, apexH),
         ],
         width: 2,

@@ -6784,7 +6784,8 @@
   "Wall height": "Altura da parede",
   "estimate {height}": "estimado {height}",
   "Wall type": "Tipo de parede",
-  "Select camera": "Selecionar câmera",
+  "Select camera": "Selecionar câmera",  "Select building": "Selecionar edifício",
+
   "{model}, {height} up, {heading}°, {tilt}° down": "{model}, {height} de altura, {heading}°, {tilt}° para baixo",
   "Camera name": "Nome da câmera",
   "Mount height": "Altura de montagem",

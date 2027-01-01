@@ -250,6 +250,42 @@ export function initSiteDesign({
     paint();
   }
 
+  /** Ground under every building and camera that does not know its height. */
+  function fillMissingGround() {
+    if (!state.design || !groundLookup) return;
+    const jobs = [];
+    for (const building of state.design.buildings ?? []) {
+      if (Number.isFinite(building?.groundM)) continue;
+      const corner = (building?.ring ?? []).find(
+        (p) => Number.isFinite(p?.lon) && Number.isFinite(p?.lat),
+      );
+      if (corner) jobs.push([building, { lon: corner.lon, lat: corner.lat }]);
+    }
+    for (const camera of state.design.cameras ?? []) {
+      if (Number.isFinite(camera?.groundM)) continue;
+      if (Number.isFinite(camera?.lon) && Number.isFinite(camera?.lat))
+        jobs.push([camera, { lon: camera.lon, lat: camera.lat }]);
+    }
+    if (!jobs.length) return;
+    const token = designToken;
+    void groundFor(jobs.map(([, point]) => point))
+      .then((values) => {
+        if (destroyed || token !== designToken) return;
+        let any = false;
+        jobs.forEach(([item], index) => {
+          const ground = Number(values?.[index]);
+          if (!Number.isFinite(ground)) return;
+          item.groundM = ground;
+          any = true;
+        });
+        if (any) {
+          state.dirty = true;
+          changed();
+        }
+      })
+      .catch(() => {});
+  }
+
   function setDesign(design) {
     state.design = design;
     state.selected = null;
@@ -258,6 +294,7 @@ export function initSiteDesign({
     designToken += 1;
     metrics = metricsOf(state.settings ?? {});
     recompute();
+    fillMissingGround();
     schedule();
     paint();
   }
@@ -498,13 +535,26 @@ export function initSiteDesign({
     for (const building of state.design.buildings) {
       const item = el(doc, 'li', list, {
         cls: 'gev-sd-item',
-        attrs: { 'data-building-id': building.id },
+        attrs: {
+          'data-building-id': building.id,
+          'data-selected': String(
+            state.selected?.kind === 'building' &&
+              state.selected.id === building.id,
+          ),
+        },
       });
       const head = el(doc, 'div', item, { cls: 'gev-sd-item-row' });
-      el(doc, 'span', head, {
-        cls: 'gev-sd-name',
+      const pickBuilding = uiButton(doc, {
+        className: 'ui-button gev-sd-pick-building',
         text: t('Building {n}', { n: building.id.replace(/^b/, '') }),
+        label: t('Select building'),
       });
+      pickBuilding.addEventListener('click', () => {
+        state.selected = { kind: 'building', id: building.id };
+        paint();
+        schedule();
+      });
+      head.append(pickBuilding);
       const remove = uiButton(doc, {
         className: 'ui-button gev-sd-delete-building',
         text: t('Delete'),
@@ -939,7 +989,13 @@ export function initSiteDesign({
       const ring = state.draft;
       state.draft = [];
       setMode('idle');
-      addBuilding(ring);
+      const drawn = addBuilding(ring);
+      // A new footprint is the thing being worked on: select it so its corner
+      // handles are on screen (the panel has no other way to select one).
+      if (drawn) {
+        state.selected = { kind: 'building', id: drawn.id };
+        changed({ drag: false });
+      }
       status(t('Building added'), 'info');
     },
     drawCancel() {
@@ -1255,6 +1311,10 @@ export function initSiteDesign({
     build();
     if (!state.design) state.design = emptyDesign(state.settings ?? {});
     if (!client) client = createSiteDesignClient({ fetchImpl });
+    // The ground under a footprint or a camera comes from the globe's terrain
+    // (ground.js). Without it every drawing is placed at the ellipsoid, which
+    // on ground 800 m up leaves the whole design buried and invisible.
+    if (!groundLookup) groundLookup = createGroundLookup({ viewer });
     if (!layer) layer = createSiteDesignLayer({ viewer });
     if (!tools)
       tools = createSiteDesignTools({

@@ -7387,7 +7387,8 @@
   "Wall height": "ارتفاع الجدار",
   "estimate {height}": "تقدير {height}",
   "Wall type": "نوع الجدار",
-  "Select camera": "تحديد الكاميرا",
+  "Select camera": "تحديد الكاميرا",  "Select building": "تحديد المبنى",
+
   "{model}, {height} up, {heading}°, {tilt}° down": "{model}، على ارتفاع {height}، {heading}°، {tilt}° للأسفل",
   "Camera name": "اسم الكاميرا",
   "Mount height": "ارتفاع التركيب",

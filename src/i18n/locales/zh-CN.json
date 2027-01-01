@@ -6382,7 +6382,8 @@
   "Wall height": "墙体高度",
   "estimate {height}": "估计 {height}",
   "Wall type": "墙体类型",
-  "Select camera": "选择摄像头",
+  "Select camera": "选择摄像头",  "Select building": "选择建筑",
+
   "{model}, {height} up, {heading}°, {tilt}° down": "{model}，高度 {height}，方位 {heading}°，下倾 {tilt}°",
   "Camera name": "摄像头名称",
   "Mount height": "安装高度",

@@ -6784,7 +6784,8 @@
   "Wall height": "Altura del muro",
   "estimate {height}": "estimado {height}",
   "Wall type": "Tipo de muro",
-  "Select camera": "Seleccionar cámara",
+  "Select camera": "Seleccionar cámara",  "Select building": "Seleccionar edificio",
+
   "{model}, {height} up, {heading}°, {tilt}° down": "{model}, {height} de altura, {heading}°, {tilt}° hacia abajo",
   "Camera name": "Nombre de la cámara",
   "Mount height": "Altura de montaje",

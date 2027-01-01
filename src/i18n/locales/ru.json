@@ -6985,7 +6985,8 @@
   "Wall height": "Высота стены",
   "estimate {height}": "оценка {height}",
   "Wall type": "Тип стены",
-  "Select camera": "Выбрать камеру",
+  "Select camera": "Выбрать камеру",  "Select building": "Выбрать здание",
+
   "{model}, {height} up, {heading}°, {tilt}° down": "{model}, {height} вверх, {heading}°, {tilt}° вниз",
   "Camera name": "Название камеры",
   "Mount height": "Высота крепления",

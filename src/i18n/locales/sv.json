@@ -6583,7 +6583,8 @@
   "Wall height": "Vägghöjd",
   "estimate {height}": "uppskattning {height}",
   "Wall type": "Väggtyp",
-  "Select camera": "Välj kamera",
+  "Select camera": "Välj kamera",  "Select building": "Välj byggnad",
+
   "{model}, {height} up, {heading}°, {tilt}° down": "{model}, {height} upp, {heading}°, {tilt}° ned",
   "Camera name": "Kameranamn",
   "Mount height": "Monteringshöjd",

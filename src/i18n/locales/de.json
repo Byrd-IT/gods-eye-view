@@ -6583,7 +6583,8 @@
   "Wall height": "Wandhöhe",
   "estimate {height}": "Schätzung {height}",
   "Wall type": "Wandtyp",
-  "Select camera": "Kamera auswählen",
+  "Select camera": "Kamera auswählen",  "Select building": "Gebäude auswählen",
+
   "{model}, {height} up, {heading}°, {tilt}° down": "{model}, {height} hoch, {heading}°, {tilt}° nach unten",
   "Camera name": "Kameraname",
   "Mount height": "Montagehöhe",

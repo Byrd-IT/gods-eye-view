@@ -6382,7 +6382,8 @@
   "Wall height": "壁の高さ",
   "estimate {height}": "推定 {height}",
   "Wall type": "壁の種類",
-  "Select camera": "カメラを選択",
+  "Select camera": "カメラを選択",  "Select building": "建物を選択",
+
   "{model}, {height} up, {heading}°, {tilt}° down": "{model}、高さ {height}、方位 {heading}°、伏角 {tilt}°",
   "Camera name": "カメラ名",
   "Mount height": "設置高",
