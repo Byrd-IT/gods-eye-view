@@ -102,8 +102,11 @@ export function emptyDesign(settings) {
 
 function readRing(raw) {
   if (!Array.isArray(raw)) return [];
+  // A ring over the cap is refused whole: silently truncating it would move
+  // walls and report a shape nobody drew.
+  if (raw.length > MAX_CORNERS) return [];
   const corners = [];
-  for (const corner of raw.slice(0, MAX_CORNERS)) {
+  for (const corner of raw) {
     if (!isObject(corner)) continue;
     const lon = Number(corner.lon);
     const lat = Number(corner.lat);
@@ -206,6 +209,32 @@ function readCamera(raw, index, settings) {
 }
 
 /**
+ * Makes the ids in one list unique in place: the first entry keeps the id and
+ * a later duplicate becomes `<id>-2`, `<id>-3`, ... skipping any form another
+ * entry in the list already owns, so the result does not depend on order.
+ */
+function assignUniqueIds(items) {
+  const taken = new Set(items.map((item) => item.id));
+  const used = new Set();
+  for (const item of items) {
+    let id = item.id;
+    if (used.has(id)) {
+      for (let n = 2; ; n += 1) {
+        const suffix = `-${n}`;
+        const candidate = `${id.slice(0, 60 - suffix.length)}${suffix}`;
+        if (taken.has(candidate) || used.has(candidate)) continue;
+        id = candidate;
+        break;
+      }
+    }
+    used.add(id);
+    taken.add(id);
+    item.id = id;
+  }
+  return items;
+}
+
+/**
  * A normalised copy of `raw`. Bad numbers are clamped, unknown keys dropped,
  * entries that cannot be placed (no ring, no coordinates) dropped. A design
  * that cannot be read at all throws; nothing here repairs a hostile document.
@@ -253,6 +282,9 @@ export function readDesign(raw, settings) {
     const building = readBuilding(entry, design.buildings.length, settings);
     if (building) design.buildings.push(building);
   }
+  // Two ids the same make one building unreachable, so the duplicates move
+  // in a deterministic order instead of silently overwriting each other.
+  assignUniqueIds(design.buildings);
 
   const cameras = Array.isArray(raw.cameras)
     ? raw.cameras.slice(0, MAX_CAMERAS)
@@ -261,6 +293,7 @@ export function readDesign(raw, settings) {
     const camera = readCamera(entry, design.cameras.length, settings);
     if (camera) design.cameras.push(camera);
   }
+  assignUniqueIds(design.cameras);
 
   if (isObject(raw.view)) {
     design.view = {

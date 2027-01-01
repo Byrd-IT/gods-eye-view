@@ -37,15 +37,18 @@ function cam({
   tilt = 30,
   mountFt = 10,
   zoom = 0,
+  xM = null,
+  yM = null,
+  mountM = null,
 } = {}) {
-  const at = atFt(xFt, yFt);
+  const at = xM === null ? atFt(xFt, yFt) : frame.toLonLat(xM, yM ?? 0);
   return {
     id: 'c1',
     model: 'g5-bullet',
     name: 'G5 Bullet',
     lon: at.lon,
     lat: at.lat,
-    mountHeightM: toM(mountFt, 'ft'),
+    mountHeightM: mountM === null ? toM(mountFt, 'ft') : mountM,
     headingDeg: heading,
     tiltDeg: tilt,
     zoom,
@@ -59,6 +62,17 @@ function building(id, cornersFt, wallHeightFt, extra = {}) {
     id,
     ring: cornersFt.map(([x, y]) => atFt(x, y)),
     wallHeightM: toM(wallHeightFt, 'ft'),
+    groundM: null,
+    ...extra,
+  };
+}
+
+/** A building ring given as corners in metres from the test frame origin. */
+function buildingM(id, cornersM, wallHeightM, extra = {}) {
+  return {
+    id,
+    ring: cornersM.map(([x, y]) => frame.toLonLat(x, y)),
+    wallHeightM,
     groundM: null,
     ...extra,
   };
@@ -327,14 +341,36 @@ test('bands: slant distance, ground range and the pixel-density formula', () => 
     computeCoverage({ camera, model: MODEL, buildings: [], settings }).irRangeM,
     null,
   );
+
+  // 40 m up the identification and recognition sight lines end in the air, so
+  // their ground range is null (not 0) and nothing is drawn for them.
+  const high = computeCoverage({
+    camera: cam({ mountM: 40 }),
+    model: G5,
+    buildings: [],
+    settings,
+  });
+  assert.ok(high.bands[0].slantM > 0 && high.bands[0].slantM < 40);
+  assert.deepEqual(
+    high.bands.map((band) => band.rangeM === null),
+    [true, true, false],
+    'the bands that never reach the ground are null',
+  );
+  assert.equal(high.irRangeM, null);
 });
 
-test('slant to ground: groundRangeM undoes the height difference', () => {
+test('slant to ground: groundRangeM undoes the height difference, or is null', () => {
   assert.equal(groundRangeM(5, 3), 4);
-  assert.equal(groundRangeM(3, 5), 0);
   assert.equal(groundRangeM(10, 0), 10);
-  assert.equal(groundRangeM(0, 0), 0);
-  assert.equal(groundRangeM(Number.NaN, 2), 0);
+  assert.equal(groundRangeM(5, -3), 4);
+  // A sight line that never reaches the ground has no ground range: null, not
+  // a range of zero at the camera.
+  assert.equal(groundRangeM(3, 5), null);
+  assert.equal(groundRangeM(3, -5), null);
+  assert.equal(groundRangeM(0, 0), null);
+  assert.equal(groundRangeM(5, 5), null);
+  assert.equal(groundRangeM(Number.NaN, 2), null);
+  assert.equal(groundRangeM(2, Number.POSITIVE_INFINITY), null);
 });
 
 test('effectiveFov moves from wide to tele and stays put without a tele end', () => {
@@ -401,10 +437,10 @@ test('mounting wall: looking away is not blinded, looking in is blocked', () => 
     'the wall the camera looks into blocks the ground',
   );
 
-  // A camera hanging on the inside of that wall is not blinded by it: it sees
-  // the floor across the room, because its mounting wall is ignored.
+  // A camera well inside that wall (more than the mount tolerance) is indoors:
+  // it is not blinded by its mounting wall and sees the floor across the room.
   const onWall = computeCoverage({
-    camera: cam({ xFt: 1, yFt: 20, heading: 90, mountFt: 12, tilt: 45 }),
+    camera: cam({ xFt: 4, yFt: 20, heading: 90, mountFt: 12, tilt: 45 }),
     model: MODEL,
     buildings: [box],
     settings,
@@ -413,9 +449,118 @@ test('mounting wall: looking away is not blinded, looking in is blocked', () => 
   assert.equal(onWallAxis.length, 1, JSON.stringify(onWallAxis));
   assert.ok(onWallAxis[0][0] < 4, `near ${onWallAxis[0][0]} ft`);
   assert.ok(
-    Math.abs(onWallAxis[0][1] - 39) < 1e-3,
+    Math.abs(onWallAxis[0][1] - 36) < 1e-3,
     `far wall cut at ${onWallAxis[0][1]} ft`,
   );
+
+  // 1 ft inside the wall is within the 1.5 ft tolerance, so that camera is
+  // mounted on the wall, not indoors: looking into its own building it loses
+  // the footprint and the far wall still blocks it.
+  const justInside = computeCoverage({
+    camera: cam({ xFt: 1, yFt: 20, heading: 90, mountFt: 12, tilt: 45 }),
+    model: MODEL,
+    buildings: [box],
+    settings,
+  });
+  const innerAxis = feet(rayAt(justInside, 0).intervals);
+  assert.equal(
+    innerAxis.length,
+    0,
+    `mounted camera sees no floor: ${JSON.stringify(innerAxis)}`,
+  );
+});
+
+test('a camera standing on a wall never covers the ground inside that building', () => {
+  // 20 x 12 m building, 3 m walls; the camera sits on the south wall.
+  const box = buildingM(
+    'b1',
+    [
+      [0, 0],
+      [20, 0],
+      [20, 12],
+      [0, 12],
+    ],
+    3,
+  );
+  const ring = box.ring.map(toXY);
+  /** The first range on any ray that lands on the building's roof. */
+  const roofCovered = (coverage) => {
+    for (const ray of coverage.rays) {
+      const az = (coverage.headingDeg + ray.phiDeg) * DEG;
+      for (const [a, b] of ray.intervals) {
+        for (let k = 1; k <= 9; k += 1) {
+          const r = a + ((b - a) * k) / 10;
+          const point = { x: r * Math.sin(az), y: r * Math.cos(az) };
+          if (pointInRing(point, ring)) return `${ray.phiDeg} deg at ${r} m`;
+        }
+      }
+    }
+    return null;
+  };
+
+  for (const mountM of [1.5, 6]) {
+    const label = `mount ${mountM} m`;
+    // On the wall heading north into its own building: below (1.5 m) and above
+    // (6 m) the 3 m wall top, the footprint is never covered and the far walls
+    // still block, so the ray sees nothing at all.
+    const into = computeCoverage({
+      camera: cam({ xM: 10, yM: 0, heading: 0, tilt: 45, mountM }),
+      model: MODEL,
+      buildings: [box],
+      settings,
+    });
+    assert.equal(roofCovered(into), null, `${label}: no coverage on the roof`);
+    assert.equal(
+      rayAt(into, 0).intervals.length,
+      0,
+      `${label}: ${JSON.stringify(rayAt(into, 0).intervals)}`,
+    );
+
+    // 0.1 m inside that wall is still within the tolerance: mounted, so the
+    // same answer.
+    const justIn = computeCoverage({
+      camera: cam({ xM: 10, yM: 0.1, heading: 0, tilt: 45, mountM }),
+      model: MODEL,
+      buildings: [box],
+      settings,
+    });
+    assert.equal(roofCovered(justIn), null, `${label}: 0.1 m inside, no roof`);
+    assert.equal(
+      rayAt(justIn, 0).intervals.length,
+      0,
+      `${label}: 0.1 m inside, ${JSON.stringify(rayAt(justIn, 0).intervals)}`,
+    );
+
+    // Heading south, away from the building: the mounting wall blinds nothing,
+    // so the coverage is identical to the same camera with no building at all.
+    const away = computeCoverage({
+      camera: cam({ xM: 10, yM: 0, heading: 180, tilt: 45, mountM }),
+      model: MODEL,
+      buildings: [box],
+      settings,
+    });
+    const free = computeCoverage({
+      camera: cam({ xM: 10, yM: 0, heading: 180, tilt: 45, mountM }),
+      model: MODEL,
+      buildings: [],
+      settings,
+    });
+    assert.equal(away.rays.length, free.rays.length, `${label}: same rays`);
+    for (const [index, ray] of away.rays.entries()) {
+      const other = free.rays[index].intervals;
+      assert.equal(
+        ray.intervals.length,
+        other.length,
+        `${label}: phi ${ray.phiDeg} ft ${JSON.stringify(ray.intervals)}`,
+      );
+      for (const [k, [a, b]] of ray.intervals.entries()) {
+        assert.ok(
+          Math.abs(a - other[k][0]) < 1e-9 && Math.abs(b - other[k][1]) < 1e-9,
+          `${label}: phi ${ray.phiDeg} interval ${k} changed`,
+        );
+      }
+    }
+  }
 });
 
 test('a camera above its mounting wall is not shadowed by it when grazing it', () => {

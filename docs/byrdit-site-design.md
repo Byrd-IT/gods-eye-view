@@ -72,15 +72,22 @@ Walls: each building edge is a segment with top `H` above the camera's ground
 ground is unknown). A ray hitting it at range `d` loses: nothing if `H <= t`;
 everything beyond `d` if `H >= h`; else `[d, d*(h-t)/(h-H)]`. A building's
 roof is not ground: a ray also loses the stretch inside a footprint, unless the
-camera stands inside that footprint. A wall within `mountWallToleranceFt` of
-the camera is its mounting wall: it is ignored when the ray leads out of that
-building (probe point just beyond the tolerance is outside the footprint) or
-the camera is inside the footprint; it still blocks a camera just outside that
-looks into the building.
+camera stands inside that footprint; when the ray starts on a wall of that
+building the stretch begins at the camera itself. A wall within
+`mountWallToleranceFt` of the camera is its mounting wall, so a camera within
+that tolerance of the outline is mounted on it: the mounting wall is ignored
+when the ray leads out of that building (probe point just beyond the tolerance
+is outside the footprint), and stays opaque when the ray leads into it, so a
+camera on a wall never covers the ground inside its own building and the far
+walls still block. Only a camera more than the tolerance inside the outline is
+indoors, and there it sees the floor.
 
 Bands: `pxPerFt = width / (2 d tan(hfov/2))`, so `d = width / (2 pxPerFt
 tan(hfov/2))` feet. `d` is a line-of-sight distance; on the ground it is the
-range `sqrt(d^2 - (h - t)^2)`. IR range is treated the same way.
+range `sqrt(d^2 - (h - t)^2)`, or null when the sight line never reaches the
+ground (`d <= |h - t|`). IR range is treated the same way. A null band or IR
+range is never drawn: the polygons for it are skipped rather than placed at
+the camera.
 
 Known limits (phase 1): ground is flat between a camera and what it looks at
 (only the camera/building ground difference is used); no lens distortion; a
@@ -103,21 +110,22 @@ Model `source` must start with https://techspecs.ui.com/.
     SCHEMA_VERSION = 1
     emptyDesign(settings) -> design
     readDesign(raw, settings) -> normalised copy (clamps numbers to limits, drops unknown keys,
-        max 500 buildings, 200 corners each, 200 cameras, strings capped at 120); throws DesignError
-        (code 'bad-design' | 'newer-schema')
+        max 500 buildings, 200 corners each — a ring over the cap is dropped whole, not truncated —
+        200 cameras, strings capped at 120, duplicate ids made unique as `b1-2`, `b1-3`, ...);
+        throws DesignError (code 'bad-design' | 'newer-schema')
     nextId(list, prefix) -> "c3"
     nextCameraName(design, modelName) -> "G5 Bullet", then "G5 Bullet 2", "G5 Bullet 3" (first unused)
 
 ### geometry.js (pure; uses ../dronePlan/geo.js makeFrame)
     effectiveFov(model, zoom) -> { hfovDeg, vfovDeg }   // linear in focal length (1/tan(half angle)) wide->tele
     bandDistanceM(widthPx, hfovDeg, pxPerFt) -> metres (line of sight)
-    groundRangeM(slantM, heightDiffM) -> sqrt(max(0, slant^2 - diff^2))
+    groundRangeM(slantM, heightDiffM) -> sqrt(slant^2 - diff^2) | null   // null when the sight line never reaches the ground
     frameInterval({ phiRad, tiltRad, th, tv, dM, maxRangeM }) -> [r1, r2] | null
     pointInRing({x,y}, ringXY) -> boolean
     computeCoverage({ camera, model, buildings, settings }) -> {
         origin:{lon,lat}, headingDeg, heightM, targetHeightM, maxRangeM, fullCircle,
         rays: [{ phiDeg /* relative to heading, ascending */, intervals: [[r1,r2], ...] /* metres, ascending */ }],
-        bands: [{ id, slantM, rangeM }]   // order of settings.bands (highest pxPerFt first)
+        bands: [{ id, slantM, rangeM: number|null }]   // order of settings.bands (highest pxPerFt first)
         irRangeM: number|null             // ground range of the IR night range
     }
     coveragePolygons(coverage, { minM = 0, maxM = Infinity } = {}) -> [ [ {lon,lat}, ... ] ]

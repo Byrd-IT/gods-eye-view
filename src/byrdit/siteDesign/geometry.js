@@ -98,12 +98,20 @@ export function bandDistanceM(widthPx, hfovDeg, pxPerFt) {
   return feet * FT_M;
 }
 
-/** A line-of-sight distance on the ground: `sqrt(max(0, slant^2 - diff^2))`. */
+/**
+ * A line-of-sight distance on the ground: `sqrt(slant^2 - diff^2)`, or null
+ * when the sight line never reaches the ground (`slant <= |diff|`: the drop
+ * is all of it) or an input is not a number. A range that does not exist is
+ * null, not a range of zero, so nothing downstream draws a band at the camera.
+ * @returns {number|null}
+ */
 export function groundRangeM(slantM, heightDiffM) {
   const slant = Number(slantM);
   const diff = Number(heightDiffM);
-  if (!Number.isFinite(slant) || !Number.isFinite(diff)) return 0;
-  return Math.sqrt(Math.max(0, slant * slant - diff * diff));
+  if (!Number.isFinite(slant) || !Number.isFinite(diff)) return null;
+  const drop = Math.abs(diff);
+  if (!(slant > drop)) return null;
+  return Math.sqrt(slant * slant - drop * drop);
 }
 
 /**
@@ -219,8 +227,13 @@ function raySegment(ux, uy, ax, ay, bx, by, halfOpen = false) {
   return t;
 }
 
-/** The stretches of a ray that lie inside a ring, as [in, out] ranges. */
-function rayRingIntervals(ux, uy, ringXY) {
+/**
+ * The stretches of a ray that lie inside a ring, as [in, out] ranges.
+ * `fromInside` is used when the ray starts inside the ring (a camera mounted
+ * on the wall of that building): the first stretch then begins at the camera
+ * itself, so its start is seeded at 0 instead of waiting for an entry hit.
+ */
+function rayRingIntervals(ux, uy, ringXY, fromInside = false) {
   const hits = [];
   for (let i = 0; i < ringXY.length; i += 1) {
     const a = ringXY[i];
@@ -229,8 +242,10 @@ function rayRingIntervals(ux, uy, ringXY) {
     if (t !== null) hits.push(t);
   }
   hits.sort((p, q) => p - q);
+  const list =
+    fromInside && !(hits.length && hits[0] <= 1e-9) ? [0, ...hits] : hits;
   const out = [];
-  for (let i = 0; i + 1 < hits.length; i += 2) out.push([hits[i], hits[i + 1]]);
+  for (let i = 0; i + 1 < list.length; i += 2) out.push([list[i], list[i + 1]]);
   return out;
 }
 
@@ -299,12 +314,14 @@ function prepareOccluders({ frame, buildings, camera, tolM, maxRangeM }) {
         ? buildingGround - cameraGround
         : 0;
     const H = wallHeightM + groundDelta;
-    const cameraInside = pointInRing({ x: 0, y: 0 }, xy);
+    const onOutline = pointInRing({ x: 0, y: 0 }, xy);
     const edges = [];
+    let nearestEdgeM = Infinity;
     for (let i = 0; i < xy.length; i += 1) {
       const a = xy[i];
       const b = xy[(i + 1) % xy.length];
       const minDist = pointSegmentDistance(0, 0, a.x, a.y, b.x, b.y);
+      if (minDist < nearestEdgeM) nearestEdgeM = minDist;
       if (minDist > maxRangeM + tolM + 1) continue;
       edges.push({
         ax: a.x,
@@ -317,7 +334,12 @@ function prepareOccluders({ frame, buildings, camera, tolM, maxRangeM }) {
       });
     }
     if (!edges.length) continue;
-    prepared.push({ id: building.id ?? null, xy, edges, cameraInside, H });
+    // A camera within the tolerance of a wall is mounted on it, standing on
+    // the line or just either side of it. Only one that is more than the
+    // tolerance inside the outline is indoors, where it sees the floor.
+    const mounted = nearestEdgeM <= tolM + 1e-9;
+    const indoor = onOutline && !mounted;
+    prepared.push({ id: building.id ?? null, xy, edges, mounted, indoor, H });
   }
   return prepared;
 }
@@ -377,16 +399,20 @@ export function computeCoverage({
     const ux = Math.sin(az);
     const uy = Math.cos(az);
     const cuts = [];
+    // Just beyond the tolerance along this ray: inside the outline means the
+    // ray leads into the building the camera is mounted on.
+    const probeM = tolM + 0.05;
     for (const body of prepared) {
+      const intoBody =
+        body.mounted &&
+        pointInRing({ x: ux * probeM, y: uy * probeM }, body.xy);
       for (const edge of body.edges) {
         if (edge.minDist > maxRangeM + 1e-9) continue;
         if (edge.mounting) {
-          // The wall this camera hangs on: ignored when the camera stands
-          // inside the footprint or the ray leads out of the building, still
-          // opaque when the ray leads into it.
-          if (body.cameraInside) continue;
-          const probe = tolM + 0.05;
-          if (!pointInRing({ x: ux * probe, y: uy * probe }, body.xy)) continue;
+          // The wall this camera hangs on: it never blinds the camera
+          // outward, but a ray that leads into its own building still meets
+          // it, so the far walls keep blocking.
+          if (!intoBody) continue;
         }
         const hit = raySegment(ux, uy, edge.ax, edge.ay, edge.bx, edge.by);
         if (hit === null) continue;
@@ -397,9 +423,11 @@ export function computeCoverage({
           cuts.push([hit, (hit * dM) / (heightM - edge.H)]);
         }
       }
-      // A roof is not ground: the stretch of ray inside a footprint goes.
-      if (!body.cameraInside)
-        for (const range of rayRingIntervals(ux, uy, body.xy)) cuts.push(range);
+      // A roof is not ground: the stretch of ray inside a footprint goes,
+      // starting at the camera itself when the ray begins on that wall.
+      if (!body.indoor)
+        for (const range of rayRingIntervals(ux, uy, body.xy, intoBody))
+          cuts.push(range);
     }
     const visible = subtractIntervals([base], cuts)
       .map(([a, b]) => [Math.max(a, 0), Math.min(b, maxRangeM)])

@@ -6,6 +6,7 @@ import {
   DESIGN_KIND,
   DesignError,
   MAX_CAMERAS,
+  MAX_CORNERS,
   MAX_STRING,
   SCHEMA_VERSION,
   emptyDesign,
@@ -200,31 +201,58 @@ test('readDesign caps strings, counts and rings', () => {
         lat: 33.05,
         name: long,
       })),
-      buildings: [
-        ...Array.from({ length: 505 }, () => ({ ring: SQUARE })),
-        {
-          ring: [
-            { lon: -96.8, lat: 33.05 },
-            { lon: -96.7, lat: 33.05 },
-          ],
-        },
-        {
-          ring: Array.from({ length: 260 }, (_, i) => ({
-            lon: -96.8 + i * 1e-6,
-            lat: 33.05 + (i % 7) * 1e-6,
-          })),
-        },
-      ],
     }),
     settings,
   );
   assert.equal(out.name.length, MAX_STRING);
   assert.equal(out.cameras.length, MAX_CAMERAS);
   assert.equal(out.cameras[0].name.length, MAX_STRING);
-  // 505 valid squares, capped at 500; the 2-corner ring is dropped.
-  assert.equal(out.buildings.length, 500);
-  // Corners are capped at 200 per building.
-  assert.ok(out.buildings.every((building) => building.ring.length <= 200));
+
+  // Buildings are capped at MAX_BUILDINGS, and every one of them keeps its own
+  // default id.
+  const many = readDesign(
+    design({
+      buildings: Array.from({ length: 505 }, () => ({ ring: SQUARE })),
+    }),
+    settings,
+  );
+  assert.equal(many.buildings.length, 500);
+  assert.equal(new Set(many.buildings.map((b) => b.id)).size, 500);
+
+  // A ring with more corners than MAX_CORNERS is dropped whole rather than
+  // truncated (a truncated ring draws walls nobody drew); exactly at the cap
+  // is kept.
+  const corner = (i) => ({
+    lon: -96.8 + i * 1e-6,
+    lat: 33.05 + (i % 7) * 1e-6,
+  });
+  const atCap = Array.from({ length: MAX_CORNERS }, (_, i) => corner(i));
+  const overCap = Array.from({ length: MAX_CORNERS + 1 }, (_, i) => corner(i));
+  const rings = readDesign(
+    design({
+      buildings: [{ ring: SQUARE }, { ring: overCap }, { ring: atCap }],
+    }),
+    settings,
+  );
+  assert.equal(rings.buildings.length, 2, 'the over-cap ring is gone');
+  assert.equal(rings.buildings[1].ring.length, MAX_CORNERS);
+
+  // A two-corner "ring" is not a ring.
+  const flat = readDesign(
+    design({
+      buildings: [
+        {
+          ring: [
+            { lon: -96.8, lat: 33.05 },
+            { lon: -96.7, lat: 33.05 },
+          ],
+        },
+      ],
+    }),
+    settings,
+  );
+  assert.equal(flat.buildings.length, 0);
+
   // An open ring that repeats its first corner as the last is closed up.
   const closed = readDesign(
     design({
@@ -242,6 +270,58 @@ test('readDesign caps strings, counts and rings', () => {
     settings,
   );
   assert.equal(closed.buildings[0].ring.length, 3);
+});
+
+test('readDesign makes duplicate building and camera ids unique', () => {
+  const out = readDesign(
+    design({
+      buildings: [
+        { id: 'b1', ring: SQUARE },
+        { id: 'b1', ring: SQUARE },
+        { id: 'b1-2', ring: SQUARE },
+      ],
+      cameras: [
+        { id: 'c1', lon: -96.8, lat: 33.05 },
+        { id: 'c1', lon: -96.8, lat: 33.05 },
+        { lon: -96.8, lat: 33.05 },
+      ],
+    }),
+    settings,
+  );
+  // The first entry keeps its id; a duplicate takes the first free suffix,
+  // skipping any form another entry already owns.
+  assert.deepEqual(
+    out.buildings.map((building) => building.id),
+    ['b1', 'b1-3', 'b1-2'],
+  );
+  assert.deepEqual(
+    out.cameras.map((camera) => camera.id),
+    ['c1', 'c1-2', 'c3'],
+  );
+  // Reading the result back changes nothing.
+  assert.deepEqual(
+    readDesign(out, settings).buildings.map((building) => building.id),
+    out.buildings.map((building) => building.id),
+  );
+  assert.deepEqual(
+    readDesign(out, settings).cameras.map((camera) => camera.id),
+    out.cameras.map((camera) => camera.id),
+  );
+
+  // A generated default id that a saved entry already owns moves too.
+  const defaults = readDesign(
+    design({
+      cameras: [
+        { id: 'c2', lon: -96.8, lat: 33.05 },
+        { lon: -96.8, lat: 33.05 },
+      ],
+    }),
+    settings,
+  );
+  assert.deepEqual(
+    defaults.cameras.map((camera) => camera.id),
+    ['c2', 'c2-2'],
+  );
 });
 
 test('readDesign rejects a design it cannot read', () => {
