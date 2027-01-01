@@ -83,7 +83,7 @@ export const MAX_PULL_BUILDINGS = 200;
  * `count * byteStride` is the allocation the decoder would make, and a hostile
  * tile can put any number in it.
  */
-const MESHOPT_ALLOC_FACTOR = 8;
+const MESHOPT_ALLOC_FACTOR = 4;
 /**
  * The `server` settings block's defaults. Every one of them is a setting
  * (config/byrdit/site-design/settings.json) read per pull, so these are only
@@ -415,6 +415,10 @@ export function createGlbReader(gltf, bin, { maxBytes = MAX_TILE_BYTES } = {}) {
       stride = byteStride;
     } else {
       const start = entry.byteOffset ?? 0;
+      if (!Number.isSafeInteger(start) || start < 0)
+        throw new Error('bad buffer view byteOffset');
+      if (!Number.isSafeInteger(entry.byteLength) || entry.byteLength < 0)
+        throw new Error('bad buffer view byteLength');
       const end = start + entry.byteLength;
       if (!bin || end > bin.byteLength)
         throw new Error('buffer view out of range');

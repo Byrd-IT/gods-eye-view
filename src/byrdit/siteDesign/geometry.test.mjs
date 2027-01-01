@@ -969,3 +969,25 @@ test('concave building: a camera just inside it cuts roof, not the open gap', ()
     `own roof covered: ${axis}`,
   );
 });
+
+test('a camera just outside a low wall, looking in, never covers that roof', () => {
+  const box = buildingM(
+    'b1',
+    [
+      [-6, 0.3],
+      [6, 0.3],
+      [6, 12.3],
+      [-6, 12.3],
+    ],
+    3,
+  );
+  const coverage = computeCoverage({
+    camera: cam({ xM: 0, yM: 0, heading: 0, mountM: 6, tilt: 30 }),
+    model: MODEL,
+    buildings: [box],
+    settings,
+  });
+  for (const [a, b] of rayAt(coverage, 0).intervals) {
+    assert.ok(b <= 0.3 + 1e-6 || a >= 12.3 - 1e-6, `roof covered: ${a}..${b}`);
+  }
+});

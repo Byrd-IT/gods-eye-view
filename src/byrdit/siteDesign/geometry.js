@@ -228,13 +228,13 @@ function raySegment(ux, uy, ax, ay, bx, by, halfOpen = false) {
 }
 
 /**
- * The stretches of a ray that lie inside a ring, as [in, out] ranges.
- * `fromInside` is used when the ray starts inside the ring (a camera mounted
- * on the wall of that building): the first stretch then begins at the camera
- * itself, so its start is seeded at 0 instead of waiting for an entry hit.
+ * The stretches of a ray that lie inside a ring, as [in, out] ranges. Each
+ * piece between two crossings is asked where its middle is, so it does not
+ * matter whether the ray starts inside, outside or on the outline, whether the
+ * ring is concave, or whether the ray passes exactly through a corner.
  */
-function rayRingIntervals(ux, uy, ringXY, fromInside = false) {
-  const hits = [];
+function rayRingIntervals(ux, uy, ringXY) {
+  const hits = [0];
   for (let i = 0; i < ringXY.length; i += 1) {
     const a = ringXY[i];
     const b = ringXY[(i + 1) % ringXY.length];
@@ -242,10 +242,12 @@ function rayRingIntervals(ux, uy, ringXY, fromInside = false) {
     if (t !== null) hits.push(t);
   }
   hits.sort((p, q) => p - q);
-  const list =
-    fromInside && !(hits.length && hits[0] <= 1e-9) ? [0, ...hits] : hits;
   const out = [];
-  for (let i = 0; i + 1 < list.length; i += 2) out.push([list[i], list[i + 1]]);
+  for (let i = 0; i + 1 < hits.length; i += 1) {
+    const mid = (hits[i] + hits[i + 1]) / 2;
+    if (pointInRing({ x: ux * mid, y: uy * mid }, ringXY))
+      out.push([hits[i], hits[i + 1]]);
+  }
   return out;
 }
 
@@ -423,14 +425,9 @@ export function computeCoverage({
           cuts.push([hit, (hit * dM) / (heightM - edge.H)]);
         }
       }
-      // A roof is not ground: the stretch of ray inside a footprint goes,
-      // starting at the camera itself when the camera stands inside the
-      // outline (the first hit is then an exit, whichever way it leads).
-      const fromInside =
-        intoBody || (body.mounted && pointInRing({ x: 0, y: 0 }, body.xy));
+      // A roof is not ground: the stretch of ray inside a footprint goes.
       if (!body.indoor)
-        for (const range of rayRingIntervals(ux, uy, body.xy, fromInside))
-          cuts.push(range);
+        for (const range of rayRingIntervals(ux, uy, body.xy)) cuts.push(range);
     }
     const visible = subtractIntervals([base], cuts)
       .map(([a, b]) => [Math.max(a, 0), Math.min(b, maxRangeM)])

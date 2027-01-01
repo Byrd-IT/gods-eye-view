@@ -1297,7 +1297,13 @@ export function initSiteDesign({
   function pullBox() {
     let centre = null;
     try {
-      centre = pickTerrainLonLat(viewer, 0.5, 0.5);
+      centre = pickTerrainLonLat(
+        viewer,
+        0.5,
+        0.5,
+        undefined,
+        groundHint() || 0,
+      );
     } catch {
       centre = null;
     }
@@ -1358,7 +1364,7 @@ export function initSiteDesign({
         });
         if (building) added += 1;
       }
-      changed();
+      if (added > 0) changed();
       status(
         added
           ? t('{count} buildings pulled', { count: String(added) })
