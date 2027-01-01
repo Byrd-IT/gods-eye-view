@@ -68,6 +68,7 @@ import UiIcon from '../kit/UiIcon.vue';
 import UiSearchField from '../kit/UiSearchField.vue';
 import { closeContextSearch, contextNeedle, contextSearchOpen, contextSearchText } from '../contextSearch.js';
 import { clearContextDockTop, placeContextDockTop } from '../contextDockTop.js';
+import { siteDesignFlagOn } from '../../byrdit/siteDesign/flag.js';
 
 // While the Bhote Koshi event is on, its panel is the rail's only content.
 const { visiblePanel: bhotePanel } = storeToRefs(useBhoteKoshiPanelStore());
@@ -93,6 +94,10 @@ const inlineCameraId = computed(() =>
 );
 const context = useContextStore();
 const { phoneShell } = storeToRefs(useDisplayStore());
+// The fork's site design card (camera coverage on a customer site) is on the
+// rail only while GEV_BYRDIT_SITE_DESIGN is on: off, no markup, no body for
+// src/byrdit/siteDesign/panel.js to fill, and nothing fetches.
+const siteDesignOn = siteDesignFlagOn();
 onMounted(() => {
   const body = globalThis.document?.body;
   if (body && globalThis.MutationObserver) {
@@ -1424,6 +1429,21 @@ watch(contextOpen, (open) => open || pinned.releaseNotice());
         class="gev-dp-body"
         role="group"
         :aria-label="t('Drone Flight Plan')"
+      ></div>
+    </RailPanel>
+    <RailPanel
+      v-if="siteDesignOn"
+      id="site-design-panel"
+      start-collapsed
+      :title="t('SITE DESIGN')"
+      sideways
+      rail-scroller
+    >
+      <div
+        id="site-design-panel-body"
+        class="gev-sd-body"
+        role="group"
+        :aria-label="t('Site Design')"
       ></div>
     </RailPanel>
     <!-- byrdit/tripPlanner/panel.js fills the body: the offshore trip planner

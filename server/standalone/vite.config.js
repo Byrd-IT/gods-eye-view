@@ -21,6 +21,7 @@ import { tripsPlugins } from '../byrdit/trips/api.js';
 import { boatsPlugins } from '../byrdit/boats/api.js';
 import { fishingCandidatesPlugins } from '../byrdit/fishingCandidates/api.js';
 import { loiterCandidatesPlugins } from '../byrdit/loiterCandidates/api.js';
+import { siteDesignPlugins } from '../byrdit/siteDesign/index.js';
 import { unwatchedRuntimeDirsPlugin } from './unwatched-cache.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -66,9 +67,11 @@ export function standaloneConfig(
       ...historyPlugins(),
       ...basemapPlugins(),
       ...waybackPlugins(),
-      // Shared runtime config for the GEV_BASEMAP / GEV_BYRDIT_WAYBACK html
-      // flag metas: under preview the served page follows the preview env
-      // (dev serves the per-feature tags, building stays as it is).
+      ...siteDesignPlugins(),
+      // Shared runtime config for the GEV_BASEMAP / GEV_BYRDIT_WAYBACK /
+      // GEV_BYRDIT_SITE_DESIGN html flag metas: under preview the served page
+      // follows the preview env (dev serves the per-feature tags, building
+      // stays as it is).
       ...featureFlagsHtmlPlugins(),
       ...localProviderPlugins({
         realtime: { tools },

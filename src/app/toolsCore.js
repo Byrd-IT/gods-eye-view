@@ -62,6 +62,7 @@ import { findCamera } from '../render/rendererOf.js';
 import { createBuildingFootprintProvider } from '../byrdit/dronePlan/buildingFootprints.js';
 import { fetchOpenObstacles } from '../byrdit/dronePlan/obstacleData.js';
 import { initDronePlan } from '../byrdit/dronePlan/panel.js';
+import { initSiteDesign } from '../byrdit/siteDesign/index.js';
 import { initTripPlanner } from '../byrdit/tripPlanner/panel.js';
 import { createDronePlanVoice } from '../byrdit/dronePlan/dronePlanVoice.js';
 import { initGroundPickTool } from '../ui/groundPickTool.js';
@@ -459,6 +460,17 @@ export function createApplicationToolsCore({
     defer(() => {
       if (window.__gevDronePlan === dronePlan) delete window.__gevDronePlan;
       dronePlan.destroy();
+    });
+  }
+  // DISPLAY ▸ SITE DESIGN (Byrd-IT): cameras on a customer site and what each
+  // one covers. Flag-gated: with GEV_BYRDIT_SITE_DESIGN off the card is not
+  // rendered and initSiteDesign answers null before it reads the page.
+  const siteDesign = initSiteDesign({ viewer });
+  if (siteDesign) {
+    window.__gevSiteDesign = siteDesign;
+    defer(() => {
+      if (window.__gevSiteDesign === siteDesign) delete window.__gevSiteDesign;
+      siteDesign.destroy();
     });
   }
   // DISPLAY ▸ Trip Planner: the offshore plan menu (Byrd-IT). A finished plan

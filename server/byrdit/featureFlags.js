@@ -2,10 +2,12 @@ import path from 'node:path';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { basemapEnabled } from '../../src/byrdit/basemap/proxy.js';
 import { waybackEnabled } from './wayback/index.js';
+import { siteDesignEnabled } from './siteDesign/index.js';
 
 /**
- * Shared runtime config for the two HTML flag features: the Byrd-IT Open base
- * map (GEV_BASEMAP) and Esri Wayback (GEV_BYRDIT_WAYBACK). Both gate a browser
+ * Shared runtime config for the HTML flag features: the Byrd-IT Open base map
+ * (GEV_BASEMAP), Esri Wayback (GEV_BYRDIT_WAYBACK) and site design
+ * (GEV_BYRDIT_SITE_DESIGN). Both gate a browser
  * feature through a same-origin flag: `<meta name="gev-basemap|gev-wayback"
  * content="1">`, read synchronously by `basemapFlagOn` / `waybackFlagOn`.
  *
@@ -22,19 +24,24 @@ import { waybackEnabled } from './wayback/index.js';
  * and there are no new upstream calls.
  */
 
-/** The two flags this module owns, evaluated from the live env. */
+/** The flags this module owns, evaluated from the live env. */
 export function runtimeFeatureFlags(env = process.env) {
-  return { basemap: basemapEnabled(env), wayback: waybackEnabled(env) };
+  return {
+    basemap: basemapEnabled(env),
+    wayback: waybackEnabled(env),
+    siteDesign: siteDesignEnabled(env),
+  };
 }
 
 /** Baked tag, any attribute order or quote style; non-greedy so it stays one tag. */
 const BAKED_META =
-  /<meta\b[^>]*\bname\s*=\s*(["'])gev-(?:basemap|wayback)\1[^>]*>/gi;
+  /<meta\b[^>]*\bname\s*=\s*(["'])gev-(?:basemap|wayback|site-design)\1[^>]*>/gi;
 const HEAD_TAG = /<head\b[^>]*>/i;
 const HTML_TAG = /<html\b[^>]*>/i;
 const META_HTML = Object.freeze({
   basemap: '<meta name="gev-basemap" content="1">',
   wayback: '<meta name="gev-wayback" content="1">',
+  siteDesign: '<meta name="gev-site-design" content="1">',
 });
 
 /**
@@ -42,14 +49,16 @@ const META_HTML = Object.freeze({
  * right inside `<head>` (so the browser's first querySelector match is the
  * runtime answer). No `<head>`: after `<html>`; then at the very start.
  * @param {string} html
- * @param {{basemap?: boolean, wayback?: boolean}} flags
+ * @param {{basemap?: boolean, wayback?: boolean, siteDesign?: boolean}} flags
  */
 export function applyRuntimeFlagMetas(
   html,
-  { basemap = false, wayback = false } = {},
+  { basemap = false, wayback = false, siteDesign = false } = {},
 ) {
   const tags =
-    (basemap ? META_HTML.basemap : '') + (wayback ? META_HTML.wayback : '');
+    (basemap ? META_HTML.basemap : '') +
+    (wayback ? META_HTML.wayback : '') +
+    (siteDesign ? META_HTML.siteDesign : '');
   const stripped = html.replace(BAKED_META, '');
   if (!tags) return stripped;
   const anchor = stripped.match(HEAD_TAG) ?? stripped.match(HTML_TAG);

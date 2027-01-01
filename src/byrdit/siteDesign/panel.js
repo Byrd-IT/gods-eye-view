@@ -1,0 +1,1432 @@
+/**
+ * Site design (camera coverage) — the right-rail card (docs/byrdit-site-design.md).
+ *
+ * The body of `#site-design-panel` is filled here, in script, like the drone
+ * plan card: the markup in ContextView.vue is an empty `#site-design-panel-body`
+ * and this module builds the sections once the card is first expanded. With
+ * `GEV_BYRDIT_SITE_DESIGN` off nothing is read, built or fetched: the card is
+ * not rendered at all and `initSiteDesign` returns null before it touches the
+ * document.
+ */
+import { t } from '../../i18n/index.js';
+import { createSlider } from '../../ui/slider.js';
+import {
+  uiButton,
+  uiCheckbox,
+  uiSelect,
+  uiTextInput,
+} from '../../ui/kit/domControls.js';
+import { cesiumViewerFor } from '../cesiumViewer.js';
+import cesiumNamespace from '../cesiumRuntime.js';
+import { siteDesignFlagOn } from './flag.js';
+import { formatLength, fromM, normalizeUnits, toM } from './units.js';
+import {
+  DesignError,
+  emptyDesign,
+  nextCameraName,
+  nextId,
+  readDesign,
+  wrapHeadingDeg,
+} from './model.js';
+import { validateCatalog, validateSettings } from './catalog.js';
+import { createSiteDesignClient } from './client.js';
+import { createGroundLookup } from './ground.js';
+import { createSiteDesignLayer } from './draw.js';
+import { createSiteDesignTools } from './tools.js';
+import { aimFromPoint, computeCoverage, snapToBuildings } from './geometry.js';
+import { pickTerrainLonLat } from '../dronePlan/obstacleLayer.js';
+import { metersPerDegree } from '../dronePlan/geo.js';
+
+export const PANEL_ID = 'site-design-panel';
+export const BODY_ID = 'site-design-panel-body';
+const ENTRY_SELECTOR = '.panel-collapse-btn';
+/** The widest box a pull asks for, in degrees: ~1.1 km across at the equator. */
+const MAX_PULL_SPAN_DEG = 0.0099;
+/** The smallest pull box, metres from the camera to its edge. */
+const MIN_PULL_SPAN_M = 75;
+
+/** Build one element, text always through `textContent`. */
+function el(doc, tag, parent, { cls, text, attrs } = {}) {
+  const node = doc.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  for (const [name, value] of Object.entries(attrs ?? {}))
+    node.setAttribute(name, value);
+  parent?.append(node);
+  return node;
+}
+
+/** The settings' own feet, as metres: the design is stored in metres. */
+function metricsOf(settings) {
+  const defaults = settings?.cameraDefaults ?? {};
+  const pull = settings?.pull ?? {};
+  return {
+    targetHeightM: toM(settings?.targetHeightFt ?? 0, 'ft'),
+    maxRangeM: toM(settings?.maxRangeFt ?? 300, 'ft'),
+    snapDistanceM: toM(settings?.snapDistanceFt ?? 6, 'ft'),
+    snapOffsetM: toM(settings?.snapOffsetFt ?? 0.5, 'ft'),
+    handlePx: Number(settings?.handlePx) > 0 ? Number(settings.handlePx) : 16,
+    mountHeightM: toM(defaults.mountHeightFt ?? 12, 'ft'),
+    tiltDeg: Number(defaults.tiltDeg ?? 30),
+    modelId: defaults.model ?? 'g5-bullet',
+    wallHeightM: toM(settings?.buildingDefaults?.wallHeightFt ?? 16, 'ft'),
+    wallType: settings?.buildingDefaults?.wallType ?? 'Metal',
+    wallTypes: settings?.buildingDefaults?.wallTypes ?? ['Metal'],
+    maxSpanM: toM(pull.maxSpanFt ?? 2000, 'ft') / 2,
+    maxBuildings: Number(pull.maxBuildings ?? 200),
+  };
+}
+
+/**
+ * Wire the SITE DESIGN card. Returns null with the flag off (or with no card).
+ * @param {{ viewer: object, doc?: Document, fetchImpl?: Function,
+ *   client?: object, layer?: object, tools?: object,
+ *   groundLookup?: Function, settings?: object, cameras?: object }} [deps]
+ */
+export function initSiteDesign({
+  viewer: sceneViewer,
+  doc = globalThis.document,
+  fetchImpl,
+  client: givenClient = null,
+  layer: givenLayer = null,
+  tools: givenTools = null,
+  groundLookup: givenGround = null,
+  settings: givenSettings = null,
+  cameras: givenCameras = null,
+  cesiumApi = cesiumNamespace,
+} = {}) {
+  // Off is off: no DOM read, no request, no handle.
+  if (!siteDesignFlagOn(doc)) return null;
+  const viewer = cesiumViewerFor(sceneViewer);
+  const panel = doc?.getElementById?.(PANEL_ID) ?? null;
+  const body = doc?.getElementById?.(BODY_ID) ?? null;
+  if (!panel || !body) return null;
+  const entry = panel.querySelector?.(ENTRY_SELECTOR) ?? null;
+
+  const state = {
+    design: null,
+    settings: givenSettings,
+    cameras: givenCameras,
+    library: null,
+    designs: [],
+    selected: null,
+    mode: 'idle',
+    draft: [],
+    coverages: new Map(),
+    busy: false,
+    dirty: false,
+    confirm: null,
+    pendingPull: false,
+  };
+  let metrics = metricsOf(state.settings ?? {});
+  let started = false;
+  let destroyed = false;
+  let client = givenClient;
+  let layer = givenLayer;
+  let tools = givenTools;
+  let groundLookup = givenGround;
+  let designToken = 0;
+  let frame = null;
+  const ui = {};
+
+  // ------------------------------------------------------------ utilities --
+  const modelOf = (camera) =>
+    (state.cameras?.models ?? []).find((m) => m.id === camera?.model) ??
+    (state.cameras?.models ?? [])[0] ??
+    null;
+  const units = () =>
+    normalizeUnits(state.design?.units ?? state.settings?.units);
+  const length = (metres, digits = 0) => formatLength(metres, units(), digits);
+  const unitsValue = (metres, digits) =>
+    Number(fromM(Number(metres) || 0, units()).toFixed(digits));
+  const cameraById = (id) =>
+    state.design?.cameras.find((c) => c.id === id) ?? null;
+  const buildingById = (id) =>
+    state.design?.buildings.find((b) => b.id === id) ?? null;
+  const status = (text, tone = '') => {
+    if (!ui.status) return;
+    ui.status.textContent = text;
+    if (tone) ui.status.dataset.tone = tone;
+    else delete ui.status.dataset.tone;
+  };
+  const groundHint = () => {
+    const known = (state.design?.buildings ?? [])
+      .map((b) => b.groundM)
+      .filter((m) => Number.isFinite(m));
+    return known.length
+      ? known.reduce((sum, m) => sum + m, 0) / known.length
+      : 0;
+  };
+  const groundFor = (points) => {
+    if (!groundLookup || !points?.length) return Promise.resolve([]);
+    try {
+      return Promise.resolve(groundLookup(points));
+    } catch {
+      return Promise.resolve([]);
+    }
+  };
+
+  // --------------------------------------------------------------- drawing --
+  function recompute(ids = null) {
+    if (!state.design) return;
+    const wanted =
+      ids === null ? state.design.cameras.map((camera) => camera.id) : [...ids];
+    for (const id of wanted) {
+      const camera = cameraById(id);
+      if (!camera) {
+        state.coverages.delete(id);
+        continue;
+      }
+      const model = modelOf(camera);
+      if (!model) {
+        state.coverages.delete(id);
+        continue;
+      }
+      try {
+        state.coverages.set(
+          id,
+          computeCoverage({
+            camera,
+            model,
+            buildings: state.design.buildings,
+            settings: state.settings,
+          }),
+        );
+      } catch {
+        state.coverages.delete(id);
+      }
+    }
+    const live = new Set(state.design.cameras.map((camera) => camera.id));
+    for (const id of [...state.coverages.keys()])
+      if (!live.has(id)) state.coverages.delete(id);
+  }
+
+  const labels = () => ({
+    cameraName: (camera) => camera?.name ?? '',
+    buildingName: (building) => building?.name ?? '',
+  });
+
+  function paintLayer() {
+    if (!layer || !state.design) return;
+    try {
+      layer.render({
+        design: state.design,
+        coverages: state.coverages,
+        settings: state.settings,
+        selected: state.selected,
+        draft: state.draft,
+        labels: labels(),
+      });
+    } catch {
+      // A drawing that fails must not take the panel down with it.
+    }
+  }
+
+  /** Coalesce a drag's redraws into one frame; a single change paints now. */
+  function schedule({ drag = false } = {}) {
+    if (destroyed) return;
+    const raf = globalThis.requestAnimationFrame;
+    if (!drag || typeof raf !== 'function') {
+      if (
+        frame !== null &&
+        typeof globalThis.cancelAnimationFrame === 'function'
+      )
+        globalThis.cancelAnimationFrame(frame);
+      frame = null;
+      paintLayer();
+      return;
+    }
+    if (frame !== null) return;
+    frame = raf(() => {
+      frame = null;
+      paintLayer();
+    });
+  }
+
+  /** A design change: the affected cameras' coverage, then the layers. */
+  function changed({ cameras = null, drag = false } = {}) {
+    if (!state.design) return;
+    state.dirty = true;
+    recompute(cameras);
+    schedule({ drag });
+    paint();
+  }
+
+  function setDesign(design) {
+    state.design = design;
+    state.selected = null;
+    state.draft = [];
+    state.dirty = false;
+    designToken += 1;
+    metrics = metricsOf(state.settings ?? {});
+    recompute();
+    schedule();
+    paint();
+  }
+
+  // ---------------------------------------------------------------- layout --
+  function build() {
+    if (started || destroyed) return;
+    started = true;
+    ui.status = el(doc, 'p', body, {
+      cls: 'gev-sd-status',
+      attrs: { role: 'status', 'aria-live': 'polite' },
+    });
+
+    // DESIGN -------------------------------------------------------------
+    const design = el(doc, 'div', body, { cls: 'gev-sd-section' });
+    el(doc, 'h3', design, { cls: 'gev-sd-heading', text: t('DESIGN') });
+    const nameRow = el(doc, 'div', design, { cls: 'gev-sd-row' });
+    el(doc, 'span', nameRow, { text: t('Name') });
+    ui.name = uiTextInput(doc, {
+      className: 'ui-input gev-sd-name-input',
+      label: t('Design name'),
+      maxLength: 120,
+    });
+    nameRow.append(ui.name);
+    const designBar = el(doc, 'div', design, { cls: 'gev-sd-bar' });
+    ui.save = uiButton(doc, {
+      className: 'ui-button gev-sd-save',
+      text: t('Save'),
+      label: t('Save design'),
+    });
+    ui.new = uiButton(doc, {
+      className: 'ui-button gev-sd-new',
+      text: t('New'),
+      label: t('New design'),
+    });
+    designBar.append(ui.save, ui.new);
+    const openRow = el(doc, 'div', design, { cls: 'gev-sd-row' });
+    el(doc, 'span', openRow, { text: t('Saved') });
+    ui.designs = uiSelect(doc, {
+      className: 'ui-select gev-sd-designs',
+      label: t('Saved designs'),
+      options: [],
+    });
+    openRow.append(ui.designs);
+    const openBar = el(doc, 'div', design, { cls: 'gev-sd-bar' });
+    ui.open = uiButton(doc, {
+      className: 'ui-button gev-sd-open',
+      text: t('Open'),
+      label: t('Open design'),
+    });
+    ui.remove = uiButton(doc, {
+      className: 'ui-button gev-sd-delete',
+      text: t('Delete'),
+      label: t('Delete design'),
+    });
+    openBar.append(ui.open, ui.remove);
+    ui.signIn = el(doc, 'p', design, {
+      cls: 'gev-sd-note gev-sd-signin',
+      text: t('Sign in to save designs to your library.'),
+    });
+    ui.signIn.hidden = true;
+
+    // UNITS --------------------------------------------------------------
+    const unitsRow = el(doc, 'div', body, { cls: 'gev-sd-row' });
+    el(doc, 'span', unitsRow, { text: t('Units') });
+    ui.units = uiSelect(doc, {
+      className: 'ui-select gev-sd-units',
+      label: t('Units'),
+      options: [
+        { value: 'ft', label: t('Feet (ft)') },
+        { value: 'm', label: t('Metres (m)') },
+      ],
+      value: 'ft',
+    });
+    unitsRow.append(ui.units);
+
+    // BUILDINGS ----------------------------------------------------------
+    const buildings = el(doc, 'div', body, { cls: 'gev-sd-section' });
+    el(doc, 'h3', buildings, {
+      cls: 'gev-sd-heading',
+      text: t('BUILDINGS'),
+    });
+    const buildBar = el(doc, 'div', buildings, { cls: 'gev-sd-bar' });
+    ui.pull = uiButton(doc, {
+      className: 'ui-button gev-sd-pull',
+      text: t('Pull buildings here'),
+      label: t('Pull buildings around the centre of the view'),
+    });
+    ui.draw = uiButton(doc, {
+      className: 'ui-button gev-sd-draw',
+      text: t('Draw building'),
+      label: t('Draw a building'),
+    });
+    buildBar.append(ui.pull, ui.draw);
+    ui.buildList = el(doc, 'ul', buildings, {
+      cls: 'gev-sd-list gev-sd-buildings',
+    });
+
+    // CAMERAS ------------------------------------------------------------
+    const cameras = el(doc, 'div', body, { cls: 'gev-sd-section' });
+    el(doc, 'h3', cameras, { cls: 'gev-sd-heading', text: t('CAMERAS') });
+    const cameraRow = el(doc, 'div', cameras, { cls: 'gev-sd-row' });
+    el(doc, 'span', cameraRow, { text: t('Model') });
+    ui.model = uiSelect(doc, {
+      className: 'ui-select gev-sd-model',
+      label: t('Camera model'),
+      options: [],
+    });
+    cameraRow.append(ui.model);
+    const placeBar = el(doc, 'div', cameras, { cls: 'gev-sd-bar' });
+    ui.place = uiButton(doc, {
+      className: 'ui-button gev-sd-place',
+      text: t('Place camera'),
+      label: t('Place a camera on the map'),
+    });
+    placeBar.append(ui.place);
+    ui.cameraList = el(doc, 'ul', cameras, {
+      cls: 'gev-sd-list gev-sd-cameras',
+    });
+    ui.editor = el(doc, 'div', cameras, {
+      cls: 'gev-sd-editor',
+      attrs: { 'aria-label': t('Selected camera') },
+    });
+    ui.editor.hidden = true;
+    ui.bands = el(doc, 'div', cameras, {
+      cls: 'gev-sd-facts gev-sd-bands',
+      attrs: { 'aria-live': 'off' },
+    });
+
+    // SHOW ---------------------------------------------------------------
+    const show = el(doc, 'div', body, { cls: 'gev-sd-section' });
+    el(doc, 'h3', show, { cls: 'gev-sd-heading', text: t('SHOW') });
+    ui.checks = {};
+    const viewLabels = {
+      coverage: t('Coverage'),
+      bands: t('Bands'),
+      volumes: t('3D volumes'),
+      names: t('Names'),
+    };
+    for (const key of ['coverage', 'bands', 'volumes', 'names']) {
+      const row = el(doc, 'label', show, { cls: 'gev-sd-check' });
+      const box = uiCheckbox(doc, {
+        className: 'gev-sd-check-input',
+        label: t('Show cover'),
+        attrs: { 'data-view': key },
+      });
+      box.addEventListener('change', () => {
+        if (!state.design) return;
+        state.design.view = { ...state.design.view, [key]: box.checked };
+        state.dirty = true;
+        schedule();
+      });
+      row.append(box);
+      el(doc, 'span', row, { text: viewLabels[key] });
+      ui.checks[key] = box;
+    }
+
+    // events ------------------------------------------------------------
+    ui.save.addEventListener('click', () => void save());
+    ui.new.addEventListener('click', () => void newDesign());
+    ui.open.addEventListener('click', () => void openDesign());
+    ui.remove.addEventListener('click', () => void deleteDesign());
+    ui.pull.addEventListener('click', () => void pullBuildings());
+    ui.draw.addEventListener('click', () => startDraw());
+    ui.place.addEventListener('click', () => startPlace());
+    ui.units.addEventListener('change', () => {
+      if (!state.design) return;
+      state.design.units = normalizeUnits(ui.units.value);
+      state.dirty = true;
+      paint();
+    });
+    ui.name.addEventListener('change', () => {
+      if (!state.design) return;
+      state.design.name = ui.name.value.slice(0, 120);
+      state.dirty = true;
+    });
+    ui.model.addEventListener('change', () => {
+      if (!state.design) return;
+      const model = (state.cameras?.models ?? []).find(
+        (m) => m.id === ui.model.value,
+      );
+      if (!model) return;
+      const camera = selectedCamera();
+      if (camera) {
+        camera.model = model.id;
+        changed({ cameras: [camera.id] });
+      }
+    });
+  }
+
+  const selectedCamera = () =>
+    state.selected?.kind === 'camera' ? cameraById(state.selected.id) : null;
+
+  // ------------------------------------------------------------- painting --
+  function paint() {
+    if (!started || destroyed || !state.design) return;
+    ui.name.value = state.design.name ?? '';
+    ui.units.value = units();
+    if (ui.model.options?.length)
+      ui.model.value = ui.model.value || metrics.modelId;
+    for (const key of ['coverage', 'bands', 'volumes', 'names']) {
+      const box = ui.checks[key];
+      box.checked = state.design.view?.[key] !== false;
+    }
+    paintDesigns();
+    paintBuildings();
+    paintCameras();
+    paintBands();
+    const place = state.mode === 'place';
+    ui.place.textContent = place ? t('Cancel') : t('Place camera');
+    ui.draw.textContent =
+      state.mode === 'draw' ? t('Cancel drawing') : t('Draw building');
+  }
+
+  function paintDesigns() {
+    const list = ui.designs;
+    if (!list) return;
+    const chosen = list.value;
+    list.textContent = '';
+    for (const meta of state.designs) {
+      const option = doc.createElement('option');
+      option.value = meta.id;
+      option.textContent = meta.name || meta.id;
+      list.append(option);
+    }
+    if (state.designs.some((meta) => meta.id === chosen)) list.value = chosen;
+    const library = state.library !== false;
+    ui.save.disabled = !library;
+    ui.open.disabled = !library || !state.designs.length;
+    ui.remove.disabled = !library || !state.designs.length;
+    ui.signIn.hidden = library;
+  }
+
+  function paintBuildings() {
+    const list = ui.buildList;
+    if (!list) return;
+    list.textContent = '';
+    for (const building of state.design.buildings) {
+      const item = el(doc, 'li', list, {
+        cls: 'gev-sd-item',
+        attrs: { 'data-building-id': building.id },
+      });
+      const head = el(doc, 'div', item, { cls: 'gev-sd-item-row' });
+      el(doc, 'span', head, {
+        cls: 'gev-sd-name',
+        text: t('Building {n}', { n: building.id.replace(/^b/, '') }),
+      });
+      const remove = uiButton(doc, {
+        className: 'ui-button gev-sd-delete-building',
+        text: t('Delete'),
+        label: t('Delete building'),
+      });
+      remove.addEventListener('click', () => removeBuilding(building.id));
+      head.append(remove);
+      const heightRow = el(doc, 'div', item, { cls: 'gev-sd-item-row' });
+      el(doc, 'span', heightRow, { text: t('Wall height') });
+      const height = uiTextInput(doc, {
+        className: 'ui-input gev-sd-wall-height',
+        label: t('Wall height'),
+        type: 'number',
+        value: String(unitsValue(building.wallHeightM, 1)),
+        attrs: { min: '0.1', step: '0.5', inputmode: 'decimal' },
+      });
+      height.addEventListener('change', () => {
+        const metres = toM(Number(height.value), units());
+        if (!Number.isFinite(metres) || metres <= 0) {
+          height.value = String(unitsValue(building.wallHeightM, 1));
+          return;
+        }
+        building.wallHeightM = metres;
+        changed({ cameras: null });
+      });
+      heightRow.append(height);
+      if (Number.isFinite(building.sourceHeightM)) {
+        el(doc, 'p', item, {
+          cls: 'gev-sd-facts',
+          text: t('estimate {height}', {
+            height: length(building.sourceHeightM),
+          }),
+        });
+      }
+      const typeRow = el(doc, 'div', item, { cls: 'gev-sd-item-row' });
+      el(doc, 'span', typeRow, { text: t('Wall type') });
+      const type = uiSelect(doc, {
+        className: 'ui-select gev-sd-wall-type',
+        label: t('Wall type'),
+        options: metrics.wallTypes.map((value) => ({ value, label: value })),
+        value: building.wallType,
+      });
+      type.addEventListener('change', () => {
+        building.wallType = type.value;
+        state.dirty = true;
+      });
+      typeRow.append(type);
+    }
+  }
+
+  function paintCameras() {
+    const list = ui.cameraList;
+    if (!list) return;
+    list.textContent = '';
+    for (const camera of state.design.cameras) {
+      const item = el(doc, 'li', list, {
+        cls: 'gev-sd-item',
+        attrs: {
+          'data-camera-id': camera.id,
+          'data-selected': String(state.selected?.id === camera.id),
+        },
+      });
+      const head = el(doc, 'div', item, { cls: 'gev-sd-item-row' });
+      const pick = uiButton(doc, {
+        className: 'ui-button gev-sd-pick-camera',
+        text: camera.name || camera.id,
+        label: t('Select camera'),
+      });
+      pick.addEventListener('click', () => {
+        state.selected = { kind: 'camera', id: camera.id };
+        paint();
+        schedule();
+      });
+      head.append(pick);
+      el(doc, 'p', item, {
+        cls: 'gev-sd-facts',
+        text: t('{model}, {height} up, {heading}°, {tilt}° down', {
+          model: modelOf(camera)?.name ?? camera.model,
+          height: length(camera.mountHeightM),
+          heading: Math.round(camera.headingDeg),
+          tilt: Math.round(camera.tiltDeg),
+        }),
+      });
+      list.append(item);
+    }
+    paintEditor();
+  }
+
+  function paintEditor() {
+    const editor = ui.editor;
+    if (!editor) return;
+    const camera = selectedCamera();
+    editor.textContent = '';
+    editor.hidden = !camera;
+    if (!camera) return;
+    el(doc, 'h4', editor, {
+      cls: 'gev-sd-heading',
+      text: t('Selected camera'),
+    });
+    const nameRow = el(doc, 'div', editor, { cls: 'gev-sd-row' });
+    el(doc, 'span', nameRow, { text: t('Name') });
+    const name = uiTextInput(doc, {
+      className: 'ui-input gev-sd-camera-name',
+      label: t('Camera name'),
+      value: camera.name,
+      maxLength: 120,
+    });
+    name.addEventListener('change', () => {
+      camera.name = name.value.slice(0, 120);
+      changed({ cameras: [] });
+    });
+    nameRow.append(name);
+
+    const modelRow = el(doc, 'div', editor, { cls: 'gev-sd-row' });
+    el(doc, 'span', modelRow, { text: t('Model') });
+    const model = uiSelect(doc, {
+      className: 'ui-select gev-sd-camera-model',
+      label: t('Camera model'),
+      options: (state.cameras?.models ?? []).map((m) => ({
+        value: m.id,
+        label: m.name,
+      })),
+      value: camera.model,
+    });
+    model.addEventListener('change', () => {
+      camera.model = model.value;
+      changed({ cameras: [camera.id] });
+    });
+    modelRow.append(model);
+
+    numericRow(editor, t('Mount height'), camera.mountHeightM, (metres) => {
+      camera.mountHeightM = metres;
+      changed({ cameras: [camera.id] });
+    });
+    numericRow(
+      editor,
+      t('Heading'),
+      camera.headingDeg,
+      (deg) => {
+        camera.headingDeg = wrapHeadingDeg(deg);
+        changed({ cameras: [camera.id] });
+      },
+      { min: 0, max: 359, digits: 0 },
+    );
+    numericRow(
+      editor,
+      t('Tilt'),
+      camera.tiltDeg,
+      (deg) => {
+        camera.tiltDeg = Math.min(90, Math.max(0, deg));
+        changed({ cameras: [camera.id] });
+      },
+      { min: 0, max: 90, digits: 0 },
+    );
+
+    const current = modelOf(camera);
+    if (current?.fov?.tele) {
+      const zoomRow = el(doc, 'div', editor, { cls: 'gev-sd-row' });
+      el(doc, 'span', zoomRow, { text: t('Zoom') });
+      const slider = createSlider({
+        documentRef: doc,
+        className: 'gev-sd-zoom',
+        min: 0,
+        max: 1,
+        step: 0.05,
+        value: camera.zoom,
+        ariaLabel: t('Zoom'),
+      });
+      slider.addEventListener('input', () => {
+        camera.zoom = Number(slider.value);
+        changed({ cameras: [camera.id], drag: true });
+      });
+      zoomRow.append(slider);
+    }
+
+    const remove = uiButton(doc, {
+      className: 'ui-button gev-sd-delete-camera',
+      text: t('Delete camera'),
+      label: t('Delete camera'),
+    });
+    remove.addEventListener('click', () => removeCamera(camera.id));
+    editor.append(remove);
+  }
+
+  /** A number field working in the design's units on a metre value. */
+  function numericRow(parent, label, metresOrDeg, apply, options = {}) {
+    const { min, max, digits = 1 } = options;
+    const row = el(doc, 'div', parent, { cls: 'gev-sd-row' });
+    el(doc, 'span', row, { text: label });
+    const value =
+      min === undefined ? unitsValue(metresOrDeg, digits) : metresOrDeg;
+    const input = uiTextInput(doc, {
+      className: 'ui-input gev-sd-number',
+      label,
+      type: 'number',
+      value: String(Number(value.toFixed(digits))),
+      attrs: {
+        ...(min === undefined ? {} : { min: String(min) }),
+        ...(max === undefined ? {} : { max: String(max) }),
+        step: min === undefined ? '0.5' : '1',
+        inputmode: 'decimal',
+      },
+    });
+    input.addEventListener('change', () => {
+      const typed = Number(input.value);
+      const result = min === undefined ? toM(typed, units()) : typed;
+      if (!Number.isFinite(result)) {
+        input.value = String(Number(value.toFixed(digits)));
+        return;
+      }
+      apply(result);
+    });
+    row.append(input);
+    return input;
+  }
+
+  function paintBands() {
+    const box = ui.bands;
+    if (!box || !state.design) return;
+    box.textContent = '';
+    const camera = selectedCamera();
+    const coverage = camera ? state.coverages.get(camera.id) : null;
+    const bands = coverage?.bands ?? [];
+    if (camera && bands.length) {
+      const parts = bands.map((band) =>
+        t('{label} {distance}', {
+          label: bandLabel(band.id),
+          distance: length(band.rangeM),
+        }),
+      );
+      el(doc, 'p', box, {
+        cls: 'gev-sd-facts',
+        text: t('estimated: {bands}', { bands: parts.join(' · ') }),
+      });
+    }
+    if (camera && Number.isFinite(coverage?.irRangeM)) {
+      el(doc, 'p', box, {
+        cls: 'gev-sd-facts',
+        text: t('estimated IR {distance}', {
+          distance: length(coverage.irRangeM),
+        }),
+      });
+    }
+    const source = state.settings?.bandsSource;
+    if (source) el(doc, 'p', box, { cls: 'gev-sd-note', text: String(source) });
+  }
+
+  const bandLabel = (id) =>
+    (state.settings?.bands ?? []).find((band) => band.id === id)?.label ?? id;
+
+  // -------------------------------------------------------------- editing --
+  /** A point, snapped outside the nearest wall when one is in reach. */
+  function snapPoint(point) {
+    if (!state.design || !point) return { ...point, snapped: false };
+    try {
+      return snapToBuildings(point, state.design.buildings, {
+        snapDistanceM: metrics.snapDistanceM,
+        snapOffsetM: metrics.snapOffsetM,
+      });
+    } catch {
+      return { ...point, snapped: false };
+    }
+  }
+
+  /** Compass heading from a building's middle out to `point`. */
+  function headingAway(building, point) {
+    const ring = building?.ring ?? [];
+    if (ring.length < 3) return 0;
+    const lat = ring.reduce((sum, corner) => sum + corner.lat, 0) / ring.length;
+    const lon = ring.reduce((sum, corner) => sum + corner.lon, 0) / ring.length;
+    const per = metersPerDegree(lat);
+    const east = (point.lon - lon) * per.lon;
+    const north = (point.lat - lat) * per.lat;
+    return wrapHeadingDeg((Math.atan2(east, north) * 180) / Math.PI);
+  }
+
+  function addBuilding(ring, extra = {}) {
+    if (!state.design || ring.length < 3) return null;
+    const building = {
+      id: nextId(state.design.buildings, 'b'),
+      ring: ring.map(({ lon, lat }) => ({ lon, lat })),
+      wallHeightM: extra.wallHeightM ?? metrics.wallHeightM,
+      sourceHeightM: Number.isFinite(extra.sourceHeightM)
+        ? extra.sourceHeightM
+        : null,
+      heightMethod: extra.heightMethod ?? null,
+      wallType: extra.wallType ?? metrics.wallType,
+      origin: extra.origin ?? 'drawn',
+      sourceId: extra.sourceId ?? null,
+      groundM: Number.isFinite(extra.groundM) ? extra.groundM : null,
+    };
+    state.design.buildings.push(building);
+    if (!state.design.anchor && ring[0])
+      state.design.anchor = { lon: ring[0].lon, lat: ring[0].lat };
+    // Ground for the new building arrives from terrain; a design replaced
+    // meanwhile is not this building's owner any more.
+    if (building.groundM === null) {
+      const token = designToken;
+      void groundFor([{ lon: building.ring[0].lon, lat: building.ring[0].lat }])
+        .then((values) => {
+          if (destroyed || token !== designToken) return;
+          const metres = Number(values?.[0]);
+          if (!Number.isFinite(metres)) return;
+          building.groundM = metres;
+          changed();
+        })
+        .catch(() => {});
+    }
+    return building;
+  }
+
+  function placeCamera(point) {
+    const snapped = snapPoint(point);
+    const models = state.cameras?.models ?? [];
+    const model =
+      models.find((m) => m.id === metrics.modelId) ?? models[0] ?? null;
+    if (!model) {
+      status(t('No camera models are configured'), 'warn');
+      return null;
+    }
+    const camera = {
+      id: nextId(state.design.cameras, 'c'),
+      model: model.id,
+      name: nextCameraName(state.design, model.name),
+      lon: snapped.lon,
+      lat: snapped.lat,
+      mountHeightM: metrics.mountHeightM,
+      headingDeg: snapped.snapped
+        ? headingAway(buildingById(snapped.buildingId), snapped)
+        : 0,
+      tiltDeg: metrics.tiltDeg,
+      zoom: 0,
+      groundM: null,
+    };
+    state.design.cameras.push(camera);
+    if (!state.design.anchor)
+      state.design.anchor = { lon: camera.lon, lat: camera.lat };
+    state.selected = { kind: 'camera', id: camera.id };
+    if (camera.groundM === null) {
+      const token = designToken;
+      void groundFor([{ lon: camera.lon, lat: camera.lat }])
+        .then((values) => {
+          if (destroyed || token !== designToken) return;
+          const metres = Number(values?.[0]);
+          if (!Number.isFinite(metres)) return;
+          camera.groundM = metres;
+          changed({ cameras: [camera.id] });
+        })
+        .catch(() => {});
+    }
+    changed({ cameras: [camera.id] });
+    return camera;
+  }
+
+  function removeBuilding(id) {
+    if (!state.design) return false;
+    const before = state.design.buildings.length;
+    state.design.buildings = state.design.buildings.filter((b) => b.id !== id);
+    if (state.design.buildings.length === before) return false;
+    changed();
+    return true;
+  }
+
+  function removeCamera(id) {
+    if (!state.design) return false;
+    const before = state.design.cameras.length;
+    state.design.cameras = state.design.cameras.filter((c) => c.id !== id);
+    if (state.design.cameras.length === before) return false;
+    if (state.selected?.id === id) state.selected = null;
+    changed({ cameras: [id] });
+    return true;
+  }
+
+  // ----------------------------------------------------------------- modes --
+  function setMode(mode) {
+    state.mode = mode;
+    if (mode !== 'draw') state.draft = [];
+    try {
+      tools?.setMode?.(mode);
+    } catch {
+      // A tool that refuses the mode leaves the panel's own state alone.
+    }
+    if (started) paint();
+    schedule();
+  }
+
+  function startDraw() {
+    if (state.mode === 'draw') {
+      cancelDraw();
+      return;
+    }
+    if (!state.design) return;
+    setMode('draw');
+    status(t('Click the corners of the building, then finish.'), 'info');
+  }
+
+  function cancelDraw() {
+    state.draft = [];
+    setMode('idle');
+    status('');
+  }
+
+  function startPlace() {
+    if (state.mode === 'place') {
+      setMode('idle');
+      status('');
+      return;
+    }
+    if (!state.design) return;
+    setMode('place');
+    status(t('Click where the camera hangs.'), 'info');
+  }
+
+  // ------------------------------------------------------------ the tools --
+  const on = {
+    place(point) {
+      if (destroyed || !state.design || !point) return;
+      placeCamera(point);
+    },
+    drawPoint(point) {
+      if (destroyed || !state.design || !point) return;
+      if (state.draft.length >= 200) return;
+      state.draft = [...state.draft, { lon: point.lon, lat: point.lat }];
+      schedule();
+    },
+    drawClose() {
+      if (destroyed || !state.design) return;
+      if (state.draft.length < 3) {
+        status(t('A building needs at least three corners'), 'warn');
+        return;
+      }
+      const ring = state.draft;
+      state.draft = [];
+      setMode('idle');
+      addBuilding(ring);
+      status(t('Building added'), 'info');
+    },
+    drawCancel() {
+      if (destroyed) return;
+      state.draft = [];
+      setMode('idle');
+      status('');
+    },
+    select(target) {
+      if (destroyed) return;
+      state.selected =
+        target && (target.kind === 'camera' || target.kind === 'building')
+          ? { kind: target.kind, id: String(target.id) }
+          : null;
+      if (started) paintCameras();
+      schedule();
+    },
+    dragCamera(id, point) {
+      if (destroyed || !state.design || !point) return;
+      const camera = cameraById(id);
+      if (!camera) return;
+      const snapped = snapPoint(point);
+      camera.lon = snapped.lon;
+      camera.lat = snapped.lat;
+      changed({ cameras: [id], drag: true });
+    },
+    dragAim(id, point) {
+      if (destroyed || !state.design || !point) return;
+      const camera = cameraById(id);
+      if (!camera) return;
+      try {
+        const aim = aimFromPoint(camera, point, metrics.targetHeightM);
+        camera.headingDeg = wrapHeadingDeg(aim.headingDeg);
+        camera.tiltDeg = Math.min(90, Math.max(0, aim.tiltDeg));
+      } catch {
+        return;
+      }
+      changed({ cameras: [id], drag: true });
+    },
+    dragCorner(buildingId, index, point) {
+      if (destroyed || !state.design || !point) return;
+      const building = buildingById(buildingId);
+      const corner = building?.ring?.[index];
+      if (!corner) return;
+      corner.lon = point.lon;
+      corner.lat = point.lat;
+      changed({ drag: true });
+    },
+    dragEnd() {
+      if (destroyed) return;
+      state.dirty = true;
+      changed();
+    },
+  };
+
+  // ------------------------------------------------------------- buildings --
+  /** The pull box: the screen centre, a span from the camera's height. */
+  function pullBox() {
+    let centre = null;
+    try {
+      centre = pickTerrainLonLat(viewer, 0.5, 0.5);
+    } catch {
+      centre = null;
+    }
+    if (!centre || !Number.isFinite(centre.lon)) return null;
+    let height = 0;
+    try {
+      const camera = viewer?.camera;
+      const carto = camera?.positionCartographic;
+      if (carto && Number.isFinite(carto.height)) height = carto.height;
+    } catch {
+      height = 0;
+    }
+    const spanM = Math.min(
+      Math.max(height, MIN_PULL_SPAN_M),
+      Math.max(MIN_PULL_SPAN_M, metrics.maxSpanM),
+    );
+    const per = metersPerDegree(centre.lat);
+    const halfLat = Math.min(MAX_PULL_SPAN_DEG, spanM / per.lat);
+    const halfLon = Math.min(
+      MAX_PULL_SPAN_DEG,
+      spanM / Math.max(1, per.lon * Math.cos((centre.lat * Math.PI) / 180)),
+    );
+    return {
+      west: centre.lon - halfLon,
+      east: centre.lon + halfLon,
+      south: centre.lat - halfLat,
+      north: centre.lat + halfLat,
+    };
+  }
+
+  async function pullBuildings() {
+    if (!state.design || state.pendingPull) return;
+    if (!client) return;
+    const box = pullBox();
+    if (!box) {
+      status(t('Point the map at the site first'), 'warn');
+      return;
+    }
+    state.pendingPull = true;
+    status(t('Looking up buildings…'), 'info');
+    try {
+      const answer = await client.buildings(box);
+      if (destroyed || !state.design) return;
+      const known = new Set(
+        state.design.buildings.map((b) => b.sourceId).filter(Boolean),
+      );
+      let added = 0;
+      for (const item of (answer?.buildings ?? []).slice(
+        0,
+        metrics.maxBuildings,
+      )) {
+        const ring = Array.isArray(item?.ring) ? item.ring : [];
+        if (ring.length < 3 || (item.sourceId && known.has(item.sourceId)))
+          continue;
+        if (state.design.buildings.length >= 500) break;
+        const building = addBuilding(ring, {
+          origin: 'pulled',
+          sourceId: item.sourceId ?? null,
+          wallHeightM: item.heightM,
+          sourceHeightM: item.heightM,
+          heightMethod: item.heightMethod ?? null,
+          groundM: item.groundElevM,
+        });
+        if (building) added += 1;
+      }
+      changed();
+      status(
+        added
+          ? t('{count} buildings pulled', { count: String(added) })
+          : t('No new buildings in this view'),
+        added ? 'info' : '',
+      );
+    } catch (error) {
+      if (destroyed) return;
+      status(
+        error?.code === 'buildings-unavailable'
+          ? t('Buildings are unavailable right now')
+          : t('The buildings could not be read'),
+        'bad',
+      );
+    } finally {
+      state.pendingPull = false;
+    }
+  }
+
+  // -------------------------------------------------------------- library --
+  function libraryReady() {
+    if (state.library !== false) return true;
+    status(t('Sign in to save designs to your library.'), 'warn');
+    return false;
+  }
+
+  /** A two-click confirmation: the first click asks, the second acts. */
+  function confirmThen(key, question, run) {
+    if (state.confirm !== key) {
+      state.confirm = key;
+      status(question, 'warn');
+      return false;
+    }
+    state.confirm = null;
+    run();
+    return true;
+  }
+
+  async function refreshDesigns() {
+    if (!client || state.library === false) return;
+    try {
+      const answer = await client.list();
+      if (destroyed) return;
+      state.designs = Array.isArray(answer?.designs) ? answer.designs : [];
+    } catch {
+      state.designs = [];
+    }
+    if (started) paintDesigns();
+  }
+
+  async function save() {
+    if (!state.design || state.busy || !libraryReady()) return;
+    state.busy = true;
+    const name = (ui.name?.value ?? state.design.name ?? '').slice(0, 120);
+    state.design.name = name;
+    try {
+      if (state.design.id) {
+        await client.save(state.design.id, state.design, name);
+      } else {
+        const answer = await client.create(name, state.design);
+        const id = answer?.meta?.id ?? answer?.id ?? null;
+        if (id) state.design.id = String(id);
+      }
+      if (destroyed) return;
+      state.dirty = false;
+      status(t('Design saved'), 'info');
+      await refreshDesigns();
+    } catch (error) {
+      if (destroyed) return;
+      status(
+        error?.code === 'no-identity'
+          ? t('Sign in to save designs to your library.')
+          : t('The design could not be saved'),
+        'bad',
+      );
+    } finally {
+      state.busy = false;
+    }
+  }
+
+  function discardAnd(run) {
+    setMode('idle');
+    state.draft = [];
+    run();
+  }
+
+  function newDesign() {
+    if (!state.design) return;
+    const start = () => {
+      setDesign(emptyDesign(state.settings ?? {}));
+      status(t('New design'), 'info');
+    };
+    if (
+      state.dirty &&
+      !confirmThen('new', t('Click New again to discard this design.'), start)
+    )
+      return;
+    if (!state.dirty) start();
+  }
+
+  async function openDesign() {
+    const id = ui.designs?.value;
+    if (!id || !client || state.busy) return;
+    const run = async () => {
+      state.busy = true;
+      try {
+        const answer = await client.open(id);
+        if (destroyed) return;
+        let design = null;
+        try {
+          design = readDesign(answer?.design, state.settings ?? {});
+        } catch (error) {
+          status(
+            error instanceof DesignError
+              ? t('That design could not be read')
+              : t('That design could not be read'),
+            'bad',
+          );
+          return;
+        }
+        design.id = String(answer?.meta?.id ?? id);
+        discardAnd(() => setDesign(design));
+        flyToAnchor(design);
+        status(t('Design opened'), 'info');
+      } catch {
+        if (!destroyed) status(t('That design could not be opened'), 'bad');
+      } finally {
+        state.busy = false;
+      }
+    };
+    if (
+      state.dirty &&
+      !confirmThen(
+        'open',
+        t('Click Open again to discard this design.'),
+        () => void run(),
+      )
+    )
+      return;
+    if (!state.dirty) await run();
+  }
+
+  async function deleteDesign() {
+    const id = ui.designs?.value;
+    if (!id || !client || state.busy || !libraryReady()) return;
+    const run = async () => {
+      state.busy = true;
+      try {
+        await client.remove(id);
+        if (state.design?.id === id) state.design.id = null;
+        status(t('Design deleted'), 'info');
+        await refreshDesigns();
+      } catch {
+        if (!destroyed) status(t('That design could not be deleted'), 'bad');
+      } finally {
+        state.busy = false;
+      }
+    };
+    if (
+      !confirmThen(
+        'delete',
+        t('Click Delete again to remove this design.'),
+        () => void run(),
+      )
+    )
+      return;
+  }
+
+  /** Opening a design frames its first placed item from a few hundred metres. */
+  function flyToAnchor(design) {
+    const anchor = design?.anchor;
+    if (!anchor || !viewer?.camera) return;
+    try {
+      const destination = cesiumApi.Cartesian3.fromDegrees(
+        anchor.lon,
+        anchor.lat,
+        400,
+      );
+      viewer.camera.flyTo({
+        destination,
+        orientation: {
+          heading: 0,
+          pitch: (-60 * Math.PI) / 180,
+          roll: 0,
+        },
+      });
+    } catch {
+      // A viewer without a camera keeps the view it has.
+    }
+  }
+
+  // ---------------------------------------------------------------- startup --
+  function fillModelOptions() {
+    if (!ui.model) return;
+    const models = state.cameras?.models ?? [];
+    ui.model.textContent = '';
+    for (const model of models) {
+      const option = doc.createElement('option');
+      option.value = model.id;
+      option.textContent = model.name;
+      ui.model.append(option);
+    }
+    if (models.some((model) => model.id === metrics.modelId))
+      ui.model.value = metrics.modelId;
+  }
+
+  function start() {
+    if (started || destroyed) return;
+    build();
+    if (!state.design) state.design = emptyDesign(state.settings ?? {});
+    if (!client) client = createSiteDesignClient({ fetchImpl });
+    if (!layer) layer = createSiteDesignLayer({ viewer });
+    if (!tools)
+      tools = createSiteDesignTools({
+        viewer,
+        layer,
+        handlePx: metrics.handlePx,
+        groundHintM: groundHint,
+        on,
+      });
+    if (state.cameras) fillModelOptions();
+    paint();
+    recompute();
+    schedule();
+    void loadConfig();
+  }
+
+  async function loadConfig() {
+    if (!client) return;
+    try {
+      if (!state.settings || !state.cameras) {
+        const answer = await client.config();
+        if (destroyed) return;
+        try {
+          state.settings = validateSettings(answer?.settings ?? {});
+          state.cameras = validateCatalog(answer?.cameras ?? {});
+        } catch {
+          status(t('The site design settings could not be read'), 'bad');
+        }
+        metrics = metricsOf(state.settings ?? {});
+        fillModelOptions();
+        if (
+          state.design &&
+          !state.design.cameras.length &&
+          !state.design.buildings.length
+        )
+          state.design = {
+            ...emptyDesign(state.settings ?? {}),
+            id: state.design.id ?? undefined,
+          };
+      }
+      const me = await client.me();
+      if (destroyed) return;
+      state.library = me?.library === true;
+      if (state.library) await refreshDesigns();
+      else state.designs = [];
+    } catch {
+      if (!destroyed)
+        status(t('The site design service is unavailable'), 'bad');
+    }
+    if (destroyed) return;
+    paint();
+    recompute();
+    schedule();
+  }
+
+  // ------------------------------------------------------------ card state --
+  // The rail's own collapse button is the launcher: expanding the card starts
+  // the panel (its first fetch included), collapsing it puts the tools down.
+  // Drawings already on the globe stay.
+  function syncOpenToCard() {
+    if (destroyed) return;
+    const expanded = !panel.classList.contains('collapsed');
+    if (expanded) {
+      if (!started) start();
+      return;
+    }
+    if (state.mode !== 'idle') setMode('idle');
+    state.draft = [];
+    state.confirm = null;
+    schedule();
+  }
+  const onEntry = () => queueMicrotask(syncOpenToCard);
+  entry?.addEventListener('click', onEntry);
+  const cardObserver =
+    typeof globalThis.MutationObserver === 'function'
+      ? new globalThis.MutationObserver(syncOpenToCard)
+      : null;
+  cardObserver?.observe(panel, {
+    attributes: true,
+    attributeFilter: ['class'],
+  });
+
+  // A card that is already open when this runs (a stored layout) starts now;
+  // a collapsed one waits for its first expand.
+  if (!panel.classList.contains('collapsed')) syncOpenToCard();
+
+  const handle = {
+    open() {
+      if (started) return;
+      if (panel.classList.contains('collapsed')) entry?.click?.();
+      if (!started) start();
+    },
+    isOpen: () => started,
+    getDesign: () => state.design,
+    setDesign(raw) {
+      let design = raw;
+      try {
+        design = readDesign(raw, state.settings ?? {});
+      } catch {
+        return false;
+      }
+      setDesign(design);
+      return true;
+    },
+    placeCamera,
+    pullBuildings,
+    save,
+    newDesign,
+    openDesign,
+    deleteDesign,
+    setView(key, value) {
+      if (!state.design) return false;
+      if (!['coverage', 'bands', 'volumes', 'names'].includes(key))
+        return false;
+      state.design.view = { ...state.design.view, [key]: value === true };
+      state.dirty = true;
+      if (started) paint();
+      schedule();
+      return true;
+    },
+    selected: () => state.selected,
+    coverages: () => state.coverages,
+    on,
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      if (
+        frame !== null &&
+        typeof globalThis.cancelAnimationFrame === 'function'
+      )
+        globalThis.cancelAnimationFrame(frame);
+      frame = null;
+      entry?.removeEventListener('click', onEntry);
+      cardObserver?.disconnect();
+      try {
+        tools?.destroy?.();
+      } catch {
+        // Already gone.
+      }
+      try {
+        layer?.destroy?.();
+      } catch {
+        // Already gone.
+      }
+      body.replaceChildren?.();
+      state.coverages.clear();
+    },
+  };
+  return handle;
+}

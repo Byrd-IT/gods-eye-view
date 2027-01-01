@@ -75,3 +75,55 @@ export function uiTextInput(doc, options = {}) {
   if (disabled !== undefined) input.disabled = disabled;
   return input;
 }
+
+/**
+ * A native dropdown. `options` is `[{ value, label }]`, `label` the accessible
+ * name; a value with no option leaves the select on its first option, so the
+ * caller's pick is the one that exists.
+ * @param {Document} doc Document that builds the element.
+ * @param {object} [options]
+ * @param {{value: string, label: string}[]} [options.options]
+ * @param {string} [options.value]
+ * @param {string} [options.id]
+ * @param {string} [options.className]
+ * @param {string} [options.label] Already-translated accessible name.
+ * @param {string} [options.title] Already-translated native tip.
+ * @param {Record<string, string>} [options.attrs] Attributes, set as given.
+ * @param {boolean} [options.disabled]
+ * @returns {HTMLSelectElement}
+ */
+export function uiSelect(doc, options = {}) {
+  const { options: choices = [], value, disabled } = options;
+  const select = control(doc, 'select', options);
+  for (const choice of choices) {
+    const option = doc.createElement('option');
+    option.value = String(choice.value);
+    option.textContent = choice.label;
+    select.append(option);
+  }
+  if (value !== undefined && choices.some((c) => String(c.value) === `${value}`))
+    select.value = String(value);
+  if (disabled !== undefined) select.disabled = disabled;
+  return select;
+}
+
+/**
+ * A native checkbox with its accessible name. The caller owns `change`.
+ * @param {Document} doc Document that builds the element.
+ * @param {object} [options]
+ * @param {boolean} [options.checked]
+ * @param {string} [options.id]
+ * @param {string} [options.className]
+ * @param {string} [options.label] Already-translated accessible name.
+ * @param {Record<string, string>} [options.attrs] Attributes, set as given.
+ * @param {boolean} [options.disabled]
+ * @returns {HTMLInputElement}
+ */
+export function uiCheckbox(doc, options = {}) {
+  const { checked, disabled } = options;
+  const input = control(doc, 'input', options);
+  input.type = 'checkbox';
+  if (checked !== undefined) input.checked = Boolean(checked);
+  if (disabled !== undefined) input.disabled = disabled;
+  return input;
+}
