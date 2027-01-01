@@ -1,0 +1,83 @@
+{
+  "about": "Site design settings. Override any key without a restart in ~/gev-data/site-design-config/settings.json (same shape, only the keys you change). Read on every page load.",
+  "version": 1,
+  "units": "ft",
+  "cameraDefaults": {
+    "model": "g5-bullet",
+    "mountHeightFt": 12,
+    "tiltDeg": 30
+  },
+  "cameraLimits": {
+    "minMountHeightFt": 1,
+    "maxMountHeightFt": 100,
+    "minTiltDeg": 0,
+    "maxTiltDeg": 90
+  },
+  "buildingDefaults": {
+    "wallHeightFt": 16,
+    "wallType": "Metal",
+    "wallTypes": [
+      "Metal",
+      "Wood",
+      "Brick",
+      "Concrete",
+      "Fence",
+      "Glass"
+    ]
+  },
+  "targetHeightFt": 0,
+  "maxRangeFt": 300,
+  "rayStepDeg": 1,
+  "snapDistanceFt": 6,
+  "snapOffsetFt": 0.5,
+  "mountWallToleranceFt": 1.5,
+  "handlePx": 16,
+  "pull": {
+    "maxSpanFt": 2000,
+    "maxBuildings": 200
+  },
+  "bands": [
+    {
+      "id": "identification",
+      "label": "Identification",
+      "pxPerFt": 76,
+      "color": "#2ecc71",
+      "alpha": 0.42
+    },
+    {
+      "id": "recognition",
+      "label": "Recognition",
+      "pxPerFt": 38,
+      "color": "#f1c40f",
+      "alpha": 0.34
+    },
+    {
+      "id": "detection",
+      "label": "Detection",
+      "pxPerFt": 7.6,
+      "color": "#e67e22",
+      "alpha": 0.26
+    }
+  ],
+  "bandsEstimated": true,
+  "bandsSource": "Estimated. Pixel densities follow the IEC 62676-4 (DORI) identify, recognize and detect levels (250, 125 and 25 pixels per metre). Ubiquiti publishes no threshold or smart-detection distance.",
+  "coverage": {
+    "color": "#00d4ff",
+    "alpha": 0.22
+  },
+  "ir": {
+    "color": "#ff4fd8",
+    "widthPx": 2
+  },
+  "building": {
+    "color": "#d0d6dd",
+    "wallAlpha": 0.35,
+    "outlineColor": "#ffffff"
+  },
+  "cameraColor": "#00d4ff",
+  "selectedColor": "#ffffff",
+  "volume": {
+    "alpha": 0.1,
+    "segments": 24
+  }
+}

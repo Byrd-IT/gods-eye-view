@@ -1,0 +1,215 @@
+{
+  "about": "UniFi Protect camera specs. Every value comes from the techspecs.ui.com page in \"source\"; a value with no published page is left out, never guessed. Fields of view are degrees (lens correction off where both are published). irRangeM is metres.",
+  "version": 1,
+  "checked": "2026-12-31",
+  "models": [
+    {
+      "id": "g3-flex",
+      "name": "G3 Flex",
+      "resolution": {
+        "width": 1920,
+        "height": 1080
+      },
+      "fov": {
+        "wide": {
+          "h": 87,
+          "v": 47
+        }
+      },
+      "irRangeM": 6,
+      "source": "https://techspecs.ui.com/unifi/physical-security/uvc-g3-flex"
+    },
+    {
+      "id": "g4-pro",
+      "name": "G4 Pro",
+      "resolution": {
+        "width": 3840,
+        "height": 2160
+      },
+      "fov": {
+        "wide": {
+          "h": 109.9,
+          "v": 60
+        },
+        "tele": {
+          "h": 35,
+          "v": 19.8
+        }
+      },
+      "irRangeM": 15,
+      "source": "https://techspecs.ui.com/unifi/physical-security/uvc-g4-pro"
+    },
+    {
+      "id": "g4-dome",
+      "name": "G4 Dome",
+      "resolution": {
+        "width": 2688,
+        "height": 1512
+      },
+      "fov": {
+        "wide": {
+          "h": 102.4,
+          "v": 71.4
+        }
+      },
+      "irRangeM": 9,
+      "source": "https://techspecs.ui.com/unifi/physical-security/uvc-g4-dome"
+    },
+    {
+      "id": "g5-bullet",
+      "name": "G5 Bullet",
+      "resolution": {
+        "width": 2688,
+        "height": 1512
+      },
+      "fov": {
+        "wide": {
+          "h": 84.4,
+          "v": 45.4
+        }
+      },
+      "irRangeM": 9,
+      "source": "https://techspecs.ui.com/unifi/physical-security/uvc-g5-bullet"
+    },
+    {
+      "id": "g5-pro",
+      "name": "G5 Pro",
+      "resolution": {
+        "width": 3840,
+        "height": 2160
+      },
+      "fov": {
+        "wide": {
+          "h": 109.9,
+          "v": 60
+        },
+        "tele": {
+          "h": 35,
+          "v": 19.8
+        }
+      },
+      "irRangeM": 25,
+      "source": "https://techspecs.ui.com/unifi/physical-security/uvc-g5-pro"
+    },
+    {
+      "id": "g6-bullet",
+      "name": "G6 Bullet",
+      "resolution": {
+        "width": 3840,
+        "height": 2160
+      },
+      "fov": {
+        "wide": {
+          "h": 109.9,
+          "v": 56.7
+        }
+      },
+      "irRangeM": 30,
+      "source": "https://techspecs.ui.com/unifi/physical-security/uvc-g6-bullet"
+    },
+    {
+      "id": "g6-pro-bullet",
+      "name": "G6 Pro Bullet",
+      "resolution": {
+        "width": 3840,
+        "height": 2160
+      },
+      "fov": {
+        "wide": {
+          "h": 113.8,
+          "v": 61.9
+        },
+        "tele": {
+          "h": 45.5,
+          "v": 25.8
+        }
+      },
+      "irRangeM": 40,
+      "source": "https://techspecs.ui.com/unifi/physical-security/uvc-g6-pro-bullet"
+    },
+    {
+      "id": "g5-turret-ultra",
+      "name": "G5 Turret Ultra",
+      "resolution": {
+        "width": 2688,
+        "height": 1512
+      },
+      "fov": {
+        "wide": {
+          "h": 102.4,
+          "v": 54.9
+        }
+      },
+      "irRangeM": 30,
+      "source": "https://techspecs.ui.com/unifi/physical-security/uvc-g5-turret-ultra"
+    },
+    {
+      "id": "g5-dome",
+      "name": "G5 Dome",
+      "resolution": {
+        "width": 2688,
+        "height": 1512
+      },
+      "fov": {
+        "wide": {
+          "h": 102.4,
+          "v": 54.9
+        }
+      },
+      "irRangeM": 9,
+      "source": "https://techspecs.ui.com/unifi/physical-security/uvc-g5-dome"
+    },
+    {
+      "id": "g6-turret",
+      "name": "G6 Turret",
+      "resolution": {
+        "width": 3840,
+        "height": 2160
+      },
+      "fov": {
+        "wide": {
+          "h": 109.9,
+          "v": 56.7
+        }
+      },
+      "irRangeM": 30,
+      "source": "https://techspecs.ui.com/unifi/physical-security/uvc-g6-turret"
+    },
+    {
+      "id": "g6-dome",
+      "name": "G6 Dome",
+      "resolution": {
+        "width": 3840,
+        "height": 2160
+      },
+      "fov": {
+        "wide": {
+          "h": 109.9,
+          "v": 56.7
+        }
+      },
+      "irRangeM": 30,
+      "source": "https://techspecs.ui.com/unifi/physical-security/uvc-g6-dome"
+    },
+    {
+      "id": "ai-pro",
+      "name": "AI Pro",
+      "resolution": {
+        "width": 3840,
+        "height": 2160
+      },
+      "fov": {
+        "wide": {
+          "h": 109.9,
+          "v": 59.9
+        },
+        "tele": {
+          "h": 34.9,
+          "v": 19.7
+        }
+      },
+      "irRangeM": 25,
+      "source": "https://techspecs.ui.com/unifi/physical-security/uvc-ai-pro"
+    }
+  ]
+}
