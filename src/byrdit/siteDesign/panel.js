@@ -17,7 +17,6 @@ import {
   uiTextInput,
 } from '../../ui/kit/domControls.js';
 import { cesiumViewerFor } from '../cesiumViewer.js';
-import cesiumNamespace from '../cesiumRuntime.js';
 import { siteDesignFlagOn } from './flag.js';
 import { formatLength, fromM, normalizeUnits, toM } from './units.js';
 import {
@@ -31,7 +30,7 @@ import {
 import { validateCatalog, validateSettings } from './catalog.js';
 import { createSiteDesignClient } from './client.js';
 import { createGroundLookup } from './ground.js';
-import { createSiteDesignLayer } from './draw.js';
+import { createSiteDesignLayer, flyToAnchor } from './draw.js';
 import { createSiteDesignTools } from './tools.js';
 import { aimFromPoint, computeCoverage, snapToBuildings } from './geometry.js';
 import { pickTerrainLonLat } from '../dronePlan/obstacleLayer.js';
@@ -93,7 +92,6 @@ export function initSiteDesign({
   groundLookup: givenGround = null,
   settings: givenSettings = null,
   cameras: givenCameras = null,
-  cesiumApi = cesiumNamespace,
 } = {}) {
   // Off is off: no DOM read, no request, no handle.
   if (!siteDesignFlagOn(doc)) return null;
@@ -1191,7 +1189,7 @@ export function initSiteDesign({
         }
         design.id = String(answer?.meta?.id ?? id);
         discardAnd(() => setDesign(design));
-        flyToAnchor(design);
+        flyToAnchor(viewer, design?.anchor);
         status(t('Design opened'), 'info');
       } catch {
         if (!destroyed) status(t('That design could not be opened'), 'bad');
@@ -1235,29 +1233,6 @@ export function initSiteDesign({
       )
     )
       return;
-  }
-
-  /** Opening a design frames its first placed item from a few hundred metres. */
-  function flyToAnchor(design) {
-    const anchor = design?.anchor;
-    if (!anchor || !viewer?.camera) return;
-    try {
-      const destination = cesiumApi.Cartesian3.fromDegrees(
-        anchor.lon,
-        anchor.lat,
-        400,
-      );
-      viewer.camera.flyTo({
-        destination,
-        orientation: {
-          heading: 0,
-          pitch: (-60 * Math.PI) / 180,
-          roll: 0,
-        },
-      });
-    } catch {
-      // A viewer without a camera keeps the view it has.
-    }
   }
 
   // ---------------------------------------------------------------- startup --

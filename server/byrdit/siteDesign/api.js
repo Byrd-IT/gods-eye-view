@@ -258,7 +258,7 @@ export function createSiteDesignHandler({
       throw new LibraryError('method', 'Method not allowed', 405);
     }
 
-    const id = parts[0];
+    const id = parts[1];
     if (parts.length !== 2) {
       throw new LibraryError('not-found', 'No such route', 404);
     }
@@ -301,6 +301,13 @@ export function createSiteDesignHandler({
       url.pathname !== API_PREFIX &&
       !url.pathname.startsWith(`${API_PREFIX}/`)
     ) {
+      // A target that is unmistakably ours but normalises elsewhere (dot
+      // segments, for one) is still answered by us: never a filesystem path.
+      if (isSiteDesignTarget(req.url))
+        return send(res, 404, {
+          error: 'not-found',
+          message: 'No such route',
+        });
       return next();
     }
     const who = libraryIdentity(req, env);

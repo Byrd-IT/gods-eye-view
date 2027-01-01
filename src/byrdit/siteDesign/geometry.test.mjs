@@ -418,6 +418,42 @@ test('mounting wall: looking away is not blinded, looking in is blocked', () => 
   );
 });
 
+test('a camera above its mounting wall is not shadowed by it when grazing it', () => {
+  // A 19 ft wall the camera hangs 1 ft off, at 20 ft up: it looks over the
+  // wall's top along it at a shallow angle. The sight line leaves the wall's
+  // footprint within the probe distance, so its own wall casts no shadow and
+  // the ground on the far side of it is visible from the near fan edge out.
+  const wall = building(
+    'w1',
+    [
+      [1, -50],
+      [1.2, -50],
+      [1.2, 50],
+      [1, 50],
+    ],
+    19,
+  );
+  const coverage = computeCoverage({
+    camera: cam({ xFt: 0, yFt: 0, heading: 10, tilt: 12, mountFt: 20 }),
+    model: MODEL,
+    buildings: [wall],
+    settings,
+  });
+  const axis = feet(rayAt(coverage, 0).intervals);
+  assert.equal(axis.length, 1, JSON.stringify(axis));
+  // h = 20 ft, tilt 12: the near fan edge is 20/tan(42) ft out.
+  assert.ok(
+    Math.abs(axis[0][0] - 20 / Math.tan(42 * DEG)) < 0.01,
+    `near ${axis[0][0]} ft`,
+  );
+  // Counting that wall as opaque would black out the ground from the fan edge
+  // to 5 x the 1 ft graze, about 138 ft: the shallow view along the wall would
+  // be reported as blind.
+  assert.equal(coversFt(axis, 100), true, 'ground past the mounting wall');
+  assert.equal(coversFt(axis, 130), true, 'still short of the spurious shadow');
+  assert.equal(coversFt(axis, 200), true);
+});
+
 test('inside a building the camera sees its own floor, cut by the far wall', () => {
   const box = building(
     'b1',

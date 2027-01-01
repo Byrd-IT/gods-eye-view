@@ -607,7 +607,7 @@ test('meta and wording: the store’s plan language is reworded, nothing else ch
     designWording('Restore the plan before saving'),
     'Restore the design before saving',
   );
-  assert.equal(
+  assert.deepEqual(
     designMeta({
       id: 'p_0123456789abcdef',
       name: 'x',

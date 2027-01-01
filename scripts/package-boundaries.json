@@ -641,7 +641,18 @@
       "src/byrdit/measure/MeasureControls.vue",
       "src/data/measureUnits.js",
       "src/byrdit/measure/actions.js",
-      "src/byrdit/measure/settings.js"
+      "src/byrdit/measure/settings.js",
+      "src/byrdit/siteDesign/catalog.js",
+      "src/byrdit/siteDesign/client.js",
+      "src/byrdit/siteDesign/draw.js",
+      "src/byrdit/siteDesign/flag.js",
+      "src/byrdit/siteDesign/geometry.js",
+      "src/byrdit/siteDesign/ground.js",
+      "src/byrdit/siteDesign/index.js",
+      "src/byrdit/siteDesign/model.js",
+      "src/byrdit/siteDesign/panel.js",
+      "src/byrdit/siteDesign/tools.js",
+      "src/byrdit/siteDesign/units.js"
     ],
     "external": ["@mapbox/vector-tile", "pbf", "pinia", "vue", "vue-i18n"]
   },
@@ -2526,7 +2537,18 @@
       "src/ui/layerPanel/OpacityHost.vue",
       "src/ui/slider.js",
       "src/search/districtName.js",
-      "src/data/measureUnits.js"
+      "src/data/measureUnits.js",
+      "src/byrdit/siteDesign/catalog.js",
+      "src/byrdit/siteDesign/client.js",
+      "src/byrdit/siteDesign/draw.js",
+      "src/byrdit/siteDesign/flag.js",
+      "src/byrdit/siteDesign/geometry.js",
+      "src/byrdit/siteDesign/ground.js",
+      "src/byrdit/siteDesign/index.js",
+      "src/byrdit/siteDesign/model.js",
+      "src/byrdit/siteDesign/panel.js",
+      "src/byrdit/siteDesign/tools.js",
+      "src/byrdit/siteDesign/units.js"
     ],
     "external": [
       "@mapbox/vector-tile",
@@ -7803,7 +7825,18 @@
       "src/ui/kit/domControls.js",
       "src/ui/layerPanel/OpacityHost.vue",
       "src/ui/slider.js",
-      "src/data/measureUnits.js"
+      "src/data/measureUnits.js",
+      "src/byrdit/siteDesign/catalog.js",
+      "src/byrdit/siteDesign/client.js",
+      "src/byrdit/siteDesign/draw.js",
+      "src/byrdit/siteDesign/flag.js",
+      "src/byrdit/siteDesign/geometry.js",
+      "src/byrdit/siteDesign/ground.js",
+      "src/byrdit/siteDesign/index.js",
+      "src/byrdit/siteDesign/model.js",
+      "src/byrdit/siteDesign/panel.js",
+      "src/byrdit/siteDesign/tools.js",
+      "src/byrdit/siteDesign/units.js"
     ],
     "external": [
       "@jtarrio/signals",
@@ -12981,7 +13014,18 @@
       "src/byrdit/measure/MeasureControls.vue",
       "src/data/measureUnits.js",
       "src/byrdit/measure/actions.js",
-      "src/byrdit/measure/settings.js"
+      "src/byrdit/measure/settings.js",
+      "src/byrdit/siteDesign/catalog.js",
+      "src/byrdit/siteDesign/client.js",
+      "src/byrdit/siteDesign/draw.js",
+      "src/byrdit/siteDesign/flag.js",
+      "src/byrdit/siteDesign/geometry.js",
+      "src/byrdit/siteDesign/ground.js",
+      "src/byrdit/siteDesign/index.js",
+      "src/byrdit/siteDesign/model.js",
+      "src/byrdit/siteDesign/panel.js",
+      "src/byrdit/siteDesign/tools.js",
+      "src/byrdit/siteDesign/units.js"
     ],
     "external": ["@mapbox/vector-tile", "pbf", "pinia", "vue", "vue-i18n"]
   },
@@ -14084,6 +14128,7 @@
       "src/ui/kit/UiSegmented.vue",
       "src/ui/kit/UiSelect.js",
       "src/ui/kit/UiSlider.js",
+      "src/ui/kit/domControls.js",
       "src/ui/kit/drawnIcons.js",
       "src/ui/layerCounts.js",
       "src/ui/layerFinderFilter.js",
@@ -14381,7 +14426,18 @@
       "src/byrdit/serverKeys.js",
       "src/byrdit/googleKeyCodec.js",
       "src/sources/infrastructureData.js",
-      "src/data/measureUnits.js"
+      "src/data/measureUnits.js",
+      "src/byrdit/siteDesign/catalog.js",
+      "src/byrdit/siteDesign/client.js",
+      "src/byrdit/siteDesign/draw.js",
+      "src/byrdit/siteDesign/flag.js",
+      "src/byrdit/siteDesign/geometry.js",
+      "src/byrdit/siteDesign/ground.js",
+      "src/byrdit/siteDesign/index.js",
+      "src/byrdit/siteDesign/model.js",
+      "src/byrdit/siteDesign/panel.js",
+      "src/byrdit/siteDesign/tools.js",
+      "src/byrdit/siteDesign/units.js"
     ],
     "external": [
       "@jtarrio/signals",

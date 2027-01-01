@@ -68,6 +68,13 @@ const text = (value, fallback = '', max = MAX_STRING) => {
 const bool = (value, fallback) =>
   typeof value === 'boolean' ? value : fallback;
 
+/**
+ * A longitude in [-180, 180], unchanged when it is already in range. The
+ * modular form alone re-rounds an in-range value (‑97.7 -> ‑97.6999...), and a
+ * design must read back the coordinates it was saved with.
+ */
+const wrapLonDeg = (lon) => (lon >= -180 && lon <= 180 ? lon : wrapLon(lon));
+
 /** Compass heading normalised into [0, 360). */
 export function wrapHeadingDeg(deg) {
   const wrapped = ((deg % 360) + 360) % 360;
@@ -101,7 +108,7 @@ function readRing(raw) {
     const lon = Number(corner.lon);
     const lat = Number(corner.lat);
     if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue;
-    const point = { lon: wrapLon(lon), lat: clamp(lat, -90, 90) };
+    const point = { lon: wrapLonDeg(lon), lat: clamp(lat, -90, 90) };
     const previous = corners[corners.length - 1];
     if (
       previous &&
@@ -178,7 +185,7 @@ function readCamera(raw, index, settings) {
     id: text(raw.id, `c${index + 1}`, 60) || `c${index + 1}`,
     model,
     name: text(raw.name, model, MAX_STRING) || model,
-    lon: wrapLon(lon),
+    lon: wrapLonDeg(lon),
     lat: clamp(lat, -90, 90),
     mountHeightM: num(
       raw.mountHeightM,
@@ -236,7 +243,7 @@ export function readDesign(raw, settings) {
     const lon = Number(raw.anchor.lon);
     const lat = Number(raw.anchor.lat);
     if (Number.isFinite(lon) && Number.isFinite(lat))
-      design.anchor = { lon: wrapLon(lon), lat: clamp(lat, -90, 90) };
+      design.anchor = { lon: wrapLonDeg(lon), lat: clamp(lat, -90, 90) };
   }
 
   const buildings = Array.isArray(raw.buildings)

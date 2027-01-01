@@ -40,6 +40,32 @@ export const SITE_NAMES = Object.freeze({
 /** Handle kinds, in the order the pointer tool prefers them. */
 export const HANDLE_PRIORITY = Object.freeze(['aim', 'corner', 'camera']);
 
+/**
+ * Frame a design's anchor from 400 m up, for the card's Open. Lives here, with
+ * the rest of the Cesium-facing code, so the panel never loads the runtime.
+ * A viewer without a camera keeps the view it already has.
+ * @param {object} viewer
+ * @param {{lon:number, lat:number}|null|undefined} anchor
+ * @param {{cesium?: object}} [options]
+ */
+export function flyToAnchor(viewer, anchor, { cesium = Cesium } = {}) {
+  if (!anchor || !viewer?.camera) return false;
+  try {
+    const destination = cesium.Cartesian3.fromDegrees(
+      anchor.lon,
+      anchor.lat,
+      400,
+    );
+    viewer.camera.flyTo({
+      destination,
+      orientation: { heading: 0, pitch: (-60 * Math.PI) / 180, roll: 0 },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const FT_M = 0.3048;
 
 const finite = (value) => Number.isFinite(Number(value)) && value !== null;

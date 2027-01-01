@@ -20,18 +20,24 @@ const BAKED_BOTH =
 const BUILT = `${HEAD}${BAKED_BOTH}${BODIED}`;
 
 test('runtime flags: off by default, only "1" enables (same trim rule as the server flags)', () => {
-  assert.deepEqual(runtimeFeatureFlags({}), { basemap: false, wayback: false });
+  assert.deepEqual(runtimeFeatureFlags({}), {
+    basemap: false,
+    wayback: false,
+    siteDesign: false,
+  });
   assert.deepEqual(
     runtimeFeatureFlags({ GEV_BASEMAP: '0', GEV_BYRDIT_WAYBACK: 'true' }),
-    { basemap: false, wayback: false },
+    { basemap: false, wayback: false, siteDesign: false },
   );
   assert.deepEqual(runtimeFeatureFlags({ GEV_BASEMAP: ' 1' }), {
     basemap: true,
     wayback: false,
+    siteDesign: false,
   });
   assert.deepEqual(runtimeFeatureFlags({ GEV_BYRDIT_WAYBACK: '1' }), {
     basemap: false,
     wayback: true,
+    siteDesign: false,
   });
 });
 
@@ -72,6 +78,7 @@ test('html without <head> still gets its tags (after <html> when present)', () =
   const out = applyRuntimeFlagMetas('<html><body>x</body></html>', {
     basemap: true,
     wayback: false,
+    siteDesign: false,
   });
   assert.equal(out.split('gev-basemap').length - 1, 1);
 });
