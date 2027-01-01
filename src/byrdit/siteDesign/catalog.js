@@ -356,7 +356,12 @@ export function validateSettings(raw) {
       64 * 1024,
       256 * 1024 * 1024,
     ),
-    pullBudgetMs: intIn(server.pullBudgetMs, 'server.pullBudgetMs', 1000, 120000),
+    pullBudgetMs: intIn(
+      server.pullBudgetMs,
+      'server.pullBudgetMs',
+      1000,
+      120000,
+    ),
     tileLevels,
     maxPullBuildings: intIn(
       server.maxPullBuildings,

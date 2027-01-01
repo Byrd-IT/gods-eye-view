@@ -59,7 +59,9 @@ export const DEFAULT_MAX_SPAN_FT = 2000;
  */
 export function maxBoxDegrees(maxSpanFt = DEFAULT_MAX_SPAN_FT) {
   const feet =
-    Number.isFinite(maxSpanFt) && maxSpanFt > 0 ? maxSpanFt : DEFAULT_MAX_SPAN_FT;
+    Number.isFinite(maxSpanFt) && maxSpanFt > 0
+      ? maxSpanFt
+      : DEFAULT_MAX_SPAN_FT;
   return (feet * FT_TO_M) / M_PER_DEG_LAT;
 }
 /** The default pull area in degrees (kept for the map's own callers). */
@@ -131,10 +133,7 @@ export class BuildingsError extends Error {
  * @param {Record<string, string|undefined>} [env]
  * @param {{ log?: (...args: unknown[]) => void }} [options]
  */
-export function buildingsBaseUrls(
-  env = process.env,
-  { log = () => {} } = {},
-) {
+export function buildingsBaseUrls(env = process.env, { log = () => {} } = {}) {
   return String(env?.[BUILDINGS_URLS_ENV] ?? '')
     .split(',')
     .map((part) => part.trim())
@@ -145,7 +144,9 @@ export function buildingsBaseUrls(
         if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
         if (url.username || url.password) {
           // No target, no credential: which edge it was is the only secret.
-          log('[site-design] a buildings edge URL with credentials was refused');
+          log(
+            '[site-design] a buildings edge URL with credentials was refused',
+          );
           return null;
         }
         // The path is ours to build: a base with a query or a fragment would
@@ -347,11 +348,7 @@ function readElements(bytes, { offset = 0, count, components, array, stride }) {
  * @param {Uint8Array|Buffer|null} bin
  * @param {{ maxBytes?: number }} [options]
  */
-export function createGlbReader(
-  gltf,
-  bin,
-  { maxBytes = MAX_TILE_BYTES } = {},
-) {
+export function createGlbReader(gltf, bin, { maxBytes = MAX_TILE_BYTES } = {}) {
   const cache = new Map();
   const allocationCap =
     (Number.isFinite(maxBytes) && maxBytes > 0 ? maxBytes : MAX_TILE_BYTES) *
@@ -1137,13 +1134,7 @@ export function createBuildingsClient({
    * @returns {Promise<{ version: string, truncated: boolean,
    *   buildings: Array<object> }>}
    */
-  async function pull({
-    west,
-    south,
-    east,
-    north,
-    maxBuildings = null,
-  }) {
+  async function pull({ west, south, east, north, maxBuildings = null }) {
     if (!urls.length) {
       throw new BuildingsError(
         'buildings-unavailable',

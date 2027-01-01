@@ -504,7 +504,7 @@ test('pull: no edge configured is 503', async () => {
 test('pull: an edge URL with userinfo is refused, and never printed', async () => {
   const secret = 'synthetic-secret-token-0123456789';
   const logs = [];
-  const CRED = 'edgeuser' + ':' + ('*' * 3) + '@';
+  const CRED = 'edgeuser' + ':' + '*' * 3 + '@';
   const configured = buildingsBaseUrls(
     {
       GEV_BASEMAP_BUILDINGS_URLS: `https://${CRED}edge.example/v1?key=${secret}`,
@@ -645,7 +645,9 @@ test('glb: an absurd meshopt count*byteStride is refused before it is allocated'
   const bad = JSON.parse(JSON.stringify(gltf));
   bad.bufferViews[0].extensions.EXT_meshopt_compression.count = -1;
   await assert.rejects(
-    decodeBuildingsTile(glbContainer(bad, Buffer.alloc(32)), { maxBytes: 1024 }),
+    decodeBuildingsTile(glbContainer(bad, Buffer.alloc(32)), {
+      maxBytes: 1024,
+    }),
     /meshopt count/,
   );
 });

@@ -290,10 +290,16 @@ test('settings: the server block ships with sane bounds and rejects the absurd',
   rejects((s) => (s.maxPullBuildings = 0), /server\.maxPullBuildings/);
   rejects((s) => (s.maxTilesPerLevel = 0), /server\.maxTilesPerLevel/);
   rejects((s) => (s.tileLevels = []), /server\.tileLevels/);
-  rejects((s) => (s.tileLevels = [14, 12]), /server\.tileLevels must be strictly ascending/);
+  rejects(
+    (s) => (s.tileLevels = [14, 12]),
+    /server\.tileLevels must be strictly ascending/,
+  );
   rejects((s) => (s.tileLevels = [12, 12]), /strictly ascending/);
   rejects((s) => (s.tileLevels = [0]), /server\.tileLevels\[0\]/);
-  rejects((s) => (s.tileLevels = [12, 13, 14, 15, 16, 17, 18, 19, 20]), /at most 8/);
+  rejects(
+    (s) => (s.tileLevels = [12, 13, 14, 15, 16, 17, 18, 19, 20]),
+    /at most 8/,
+  );
   // The whole block is required: a settings file without it is not valid.
   const raw = clone();
   delete raw.server;

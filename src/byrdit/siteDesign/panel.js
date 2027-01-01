@@ -69,7 +69,8 @@ function metricsOf(settings) {
   const wantedMountM = toM(defaults.mountHeightFt ?? 12, 'ft');
   const wantedTiltDeg = Number(defaults.tiltDeg ?? 30);
   const lowM = Number.isFinite(mountLowM) ? mountLowM : toM(1, 'ft');
-  const highM = Number.isFinite(mountHighM) && mountHighM > lowM ? mountHighM : lowM;
+  const highM =
+    Number.isFinite(mountHighM) && mountHighM > lowM ? mountHighM : lowM;
   const lowDeg = Number.isFinite(tiltLowDeg) ? tiltLowDeg : 0;
   const highDeg =
     Number.isFinite(tiltHighDeg) && tiltHighDeg > lowDeg ? tiltHighDeg : 90;
@@ -552,7 +553,8 @@ export function initSiteDesign({
       }
       // Nothing is selected: this row is the model for the next camera.
       metrics.modelId = model.id;
-      if (ui.modelNote) ui.modelNote.textContent = t('Model for the next camera');
+      if (ui.modelNote)
+        ui.modelNote.textContent = t('Model for the next camera');
     });
   }
 
@@ -572,7 +574,7 @@ export function initSiteDesign({
       const wanted = active?.model ?? metrics.modelId;
       const options = Array.from(ui.model.options ?? []);
       const has = options.some((option) => option.value === wanted);
-      ui.model.value = has ? wanted : options[0]?.value ?? '';
+      ui.model.value = has ? wanted : (options[0]?.value ?? '');
     }
     if (ui.modelNote) {
       ui.modelNote.hidden = Boolean(active);
@@ -809,7 +811,10 @@ export function initSiteDesign({
             status(t('Mount height must be more than zero'), 'warn');
             return null;
           }
-          return Math.min(metrics.mountMaxM, Math.max(metrics.mountMinM, metres));
+          return Math.min(
+            metrics.mountMaxM,
+            Math.max(metrics.mountMinM, metres),
+          );
         },
       },
     );
@@ -909,7 +914,9 @@ export function initSiteDesign({
       if (next !== result)
         input.value = String(
           Number(
-            (min === undefined ? unitsValue(next, digits) : next).toFixed(digits),
+            (min === undefined ? unitsValue(next, digits) : next).toFixed(
+              digits,
+            ),
           ),
         );
       apply(next);
@@ -1395,7 +1402,8 @@ export function initSiteDesign({
     // and then the answer belongs to a design nobody is looking at.
     const design = state.design;
     const token = designToken;
-    const current = () => !destroyed && token === designToken && state.design === design;
+    const current = () =>
+      !destroyed && token === designToken && state.design === design;
     const name = (ui.name?.value ?? design.name ?? '').slice(0, 120);
     design.name = name;
     try {
@@ -1550,7 +1558,8 @@ export function initSiteDesign({
     // The layer needs the same known-ground hint the pointer does: a building
     // whose terrain has not answered is drawn on the neighbours' ground, not
     // at the ellipsoid under it.
-    if (!layer) layer = createSiteDesignLayer({ viewer, groundHintM: groundHint });
+    if (!layer)
+      layer = createSiteDesignLayer({ viewer, groundHintM: groundHint });
     if (!tools)
       tools = createSiteDesignTools({
         viewer,

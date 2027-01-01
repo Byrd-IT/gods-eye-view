@@ -515,8 +515,16 @@ test('a design without ground heights is placed on the terrain, not the ellipsoi
   // The stub lookup answers 100 m for every point, one microtask later.
   await new Promise((resolve) => setTimeout(resolve, 0));
   const design = handle.getDesign();
-  assert.equal(design.buildings[0].groundM, 100, 'the footprint sits on the terrain');
-  assert.equal(design.cameras[0].groundM, 100, 'the camera sits on the terrain');
+  assert.equal(
+    design.buildings[0].groundM,
+    100,
+    'the footprint sits on the terrain',
+  );
+  assert.equal(
+    design.cameras[0].groundM,
+    100,
+    'the camera sits on the terrain',
+  );
   assert.equal(
     layer.renders.at(-1).design.buildings[0].groundM,
     100,
@@ -587,7 +595,11 @@ test('a save that lands after New does not touch the new design', async () => {
   await saving;
   assert.ok(!fresh.id, 'the blank design did not inherit the saved id');
   assert.ok(!saved.id, 'the saved design kept its own identity');
-  assert.equal(handle.getDesign(), fresh, 'the new design is still the open one');
+  assert.equal(
+    handle.getDesign(),
+    fresh,
+    'the new design is still the open one',
+  );
   assert.equal(
     client.calls.filter(([name]) => name === 'list').length,
     2,
@@ -697,10 +709,16 @@ test('a typed mount height is held to the settings limits', async () => {
   mount.value = '10000';
   mount.dispatch('change');
   assert.equal(mount.value, '100', 'the field shows the height that was taken');
-  assert.ok(Math.abs(camera.mountHeightM - 30.48) < 0.01, 'the camera is at 100 ft');
+  assert.ok(
+    Math.abs(camera.mountHeightM - 30.48) < 0.01,
+    'the camera is at 100 ft',
+  );
   // Zero and below are not a camera: refused, and the field is put back.
   mount.value = '0';
   mount.dispatch('change');
-  assert.ok(Math.abs(camera.mountHeightM - 30.48) < 0.01, 'the height is unchanged');
+  assert.ok(
+    Math.abs(camera.mountHeightM - 30.48) < 0.01,
+    'the height is unchanged',
+  );
   assert.match(find(body, 'gev-sd-status').textContent, /more than zero/i);
 });

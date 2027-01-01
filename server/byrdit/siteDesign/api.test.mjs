@@ -51,7 +51,10 @@ async function boot({
   settingsOverride,
 } = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'gev-site-design-api-'));
-  const overrideDir = path.join(dir, settingsOverride ? 'override' : 'no-override');
+  const overrideDir = path.join(
+    dir,
+    settingsOverride ? 'override' : 'no-override',
+  );
   if (settingsOverride) {
     await fs.mkdir(overrideDir, { recursive: true });
     await fs.writeFile(
@@ -728,7 +731,9 @@ test('buildings: the concurrency cap is server.maxConcurrentPulls, read per requ
 });
 
 test('body: a stalled request body is dropped with 408 after server.bodyTimeoutMs', async () => {
-  const app = await boot({ settingsOverride: { server: { bodyTimeoutMs: 500 } } });
+  const app = await boot({
+    settingsOverride: { server: { bodyTimeoutMs: 500 } },
+  });
   try {
     const status = await new Promise((resolve, reject) => {
       const request = http.request(
@@ -762,7 +767,9 @@ test('body: a stalled request body is dropped with 408 after server.bodyTimeoutM
 });
 
 test('body: the size cap is server.maxDesignBytes, read per request', async () => {
-  const app = await boot({ settingsOverride: { server: { maxDesignBytes: 2048 } } });
+  const app = await boot({
+    settingsOverride: { server: { maxDesignBytes: 2048 } },
+  });
   try {
     const config = await app.call('GET', '/config');
     assert.equal(config.json.settings.server.maxDesignBytes, 2048);

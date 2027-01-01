@@ -16,14 +16,7 @@
   "buildingDefaults": {
     "wallHeightFt": 16,
     "wallType": "Metal",
-    "wallTypes": [
-      "Metal",
-      "Wood",
-      "Brick",
-      "Concrete",
-      "Fence",
-      "Glass"
-    ]
+    "wallTypes": ["Metal", "Wood", "Brick", "Concrete", "Fence", "Glass"]
   },
   "targetHeightFt": 0,
   "maxRangeFt": 300,
@@ -40,11 +33,7 @@
     "maxDesignBytes": 1048576,
     "maxTileBytes": 16777216,
     "pullBudgetMs": 15000,
-    "tileLevels": [
-      12,
-      13,
-      14
-    ],
+    "tileLevels": [12, 13, 14],
     "maxPullBuildings": 200,
     "maxTilesPerLevel": 16,
     "maxConcurrentPulls": 2,
