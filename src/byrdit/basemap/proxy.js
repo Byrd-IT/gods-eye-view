@@ -34,6 +34,11 @@ import {
  *     each attempt capped at CONFIG_BUDGET.attemptMs and the whole compose
  *     at CONFIG_BUDGET.composeMs, so a hung primary still fails over to the
  *     standby before the browser's CONFIG_BUDGET.clientMs runs out.
+ *     The overlays and naip blocks are kept in memory once they load: a load
+ *     that comes back unavailable starts ONE slow reload in the background
+ *     (60 s per attempt, no compose deadline) and, until that answers, the
+ *     last good block (browser + tile routes) is served if it is under 24 h
+ *     old. Terrain, imagery and buildings keep their behaviour.
  *   - GET /basemap/v/<ver>/terrain/cesium-mesh/ellipsoid/{layer.json|z/x/y.terrain}
  *     -> GEV_BASEMAP_TERRAIN_URLS (terrain edge, gev-basemap).
  *   - GET /basemap/imagery/<archive>/<z>/<x>/<y>.webp
@@ -492,6 +497,47 @@ export function createBasemapHandler(
     settings.configAttemptMs ?? CONFIG_BUDGET.attemptMs,
   );
 
+  /**
+   * Last good overlays/naip block, browser + tile routes, in memory only. A
+   * cold manifest read on S1 once took 17 s: the 2 s attempt after it fails
+   * and the block would come back unavailable although the value the browser
+   * had a minute ago is still true. A load that fails starts ONE slow reload
+   * (SLOW_ATTEMPT_MS per attempt, no compose deadline, not awaited) and the
+   * last good value is served instead while it is younger than LAST_GOOD_MS.
+   * Its routes come with it, so the tile proxy keeps answering.
+   */
+  const LAST_GOOD_MS = 24 * 60 * 60 * 1_000;
+  const SLOW_ATTEMPT_MS = 60_000;
+  const lastGood = { naip: null, overlays: null };
+  const slowReload = { naip: null, overlays: null };
+
+  /** Wrap a block loader: keep what loads, serve it when the next load fails. */
+  function keepLastGood(name, load) {
+    return async (deadline, attemptMs = configAttemptMs) => {
+      const value = await load(deadline, attemptMs);
+      if (value.browser.available) {
+        lastGood[name] = { value, at: now() };
+        return value;
+      }
+      // Single-flight and never awaited (a slow upstream gets far more than
+      // one attempt's time); swallowed, so it cannot become an unhandled
+      // rejection when the server shuts down mid-reload.
+      const startedAt = now();
+      slowReload[name] ??= load(null, SLOW_ATTEMPT_MS)
+        .then((slow) => {
+          // A normal load that succeeded meanwhile holds the newer copy.
+          if (slow.browser.available && !(lastGood[name]?.at > startedAt))
+            lastGood[name] = { value: slow, at: now() };
+        })
+        .catch(() => {})
+        .finally(() => {
+          slowReload[name] = null;
+        });
+      const kept = lastGood[name];
+      return kept && now() - kept.at < LAST_GOOD_MS ? kept.value : value;
+    };
+  }
+
   /** One attempt's signal: its own timeout, cut short by a shared deadline. */
   function attemptSignal(ms, deadline) {
     const own = AbortSignal.timeout(Math.max(1, ms));
@@ -683,16 +729,16 @@ export function createBasemapHandler(
    * order like the imagery publish config; any failure is "unavailable"
    * and never touches the rest of the stack.
    */
-  async function naipConfig(deadline) {
+  async function naipConfig(deadline, attemptMs = configAttemptMs) {
     const none = { browser: { available: false }, routes: null };
     if (!naipUrls.length && !hiresUrls.length) return none;
     for (const source of settings.naipConfig ?? []) {
-      if (deadline.aborted) break;
+      if (deadline?.aborted) break;
       try {
         let raw;
         if (/^https?:\/\//i.test(source)) {
           raw = await upstream([source], '', {
-            timeoutMs: configAttemptMs,
+            timeoutMs: attemptMs,
             deadline,
             read: readJson,
           });
@@ -722,16 +768,16 @@ export function createBasemapHandler(
   let overlayRoutes = null;
 
   /** overlays.json (M2 manifest) -> {browser, routes}; any failure = unavailable. */
-  async function overlaysConfig(deadline) {
+  async function overlaysConfig(deadline, attemptMs = configAttemptMs) {
     const none = { browser: { available: false }, routes: null };
     if (!hiresUrls.length) return none;
     for (const source of settings.overlaysConfig ?? []) {
-      if (deadline.aborted) break;
+      if (deadline?.aborted) break;
       try {
         let raw;
         if (/^https?:\/\//i.test(source)) {
           raw = await upstream([source], '', {
-            timeoutMs: configAttemptMs,
+            timeoutMs: attemptMs,
             deadline,
             read: readJson,
           });
@@ -794,8 +840,8 @@ export function createBasemapHandler(
     terrain: cachedBlock(terrainConfig),
     imagery: cachedBlock(imageryConfig),
     buildings: cachedBlock(buildingsConfig),
-    naip: cachedBlock(naipConfig),
-    overlays: cachedBlock(overlaysConfig),
+    naip: cachedBlock(keepLastGood('naip', naipConfig)),
+    overlays: cachedBlock(keepLastGood('overlays', overlaysConfig)),
   };
 
   async function compose() {
@@ -918,7 +964,9 @@ export function createBasemapHandler(
     send(res, status, out, body, head);
   }
 
-  return async function basemapMiddleware(req, res, next) {
+  // `config` is exposed on the middleware so basemapPlugins can warm the
+  // compose once when the server starts; nothing else calls it.
+  async function basemapMiddleware(req, res, next) {
     // Route on the raw path: URL parsing would resolve "..", so a request
     // like /basemap/../x is refused here instead of leaving the prefix.
     const raw = String(req.url ?? '/');
@@ -1057,7 +1105,24 @@ export function createBasemapHandler(
           false,
         );
     }
-  };
+  }
+  basemapMiddleware.config = config;
+  return basemapMiddleware;
+}
+
+/**
+ * Warm the config once when the server starts (both the dev and the preview
+ * server), without waiting for it: a cold manifest read on S1 can take a lot
+ * longer than one attempt, and the warm-up's slow reload is already under way
+ * before the first visitor asks. Never rejects; a failure is the old cold
+ * start.
+ */
+function warmConfig(handler) {
+  try {
+    Promise.resolve(handler.config?.()).catch(() => {});
+  } catch {
+    /* warming is advice only */
+  }
 }
 
 /**
@@ -1072,9 +1137,11 @@ export function basemapPlugins({ env = process.env, ...deps } = {}) {
       name: BASEMAP_PLUGIN_NAME,
       configureServer(server) {
         server.middlewares.use(handler);
+        warmConfig(handler);
       },
       configurePreviewServer(server) {
         server.middlewares.use(handler);
+        warmConfig(handler);
       },
       transformIndexHtml() {
         return [

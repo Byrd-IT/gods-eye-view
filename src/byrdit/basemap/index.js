@@ -343,10 +343,13 @@ export async function openBasemap({
       // ONLY, each with a map switch and a cameras switch. The splats list
       // moved to the top of SPLAT TOOLS (owner correction 2026-11-26, separate
       // menus), so the panel prepends it into splatContainer and this card
-      // keeps the builds. It needs the overlay rows for the cameras switches,
-      // so it mounts only when the card exists and the overlays are on offer.
+      // keeps the builds. It mounts whenever the card exists: the COLMAP
+      // builds come from the coverage route and never depend on the overlays
+      // manifest, so an overlays block the server could not read (it answers
+      // unavailable) must not take the whole card away. Without the overlays
+      // only the splat rows are empty.
       const ranchCard = ensureRanchMapsCard(cardDoc);
-      if (ranchCard && overlays) {
+      if (ranchCard) {
         const coverageStore = createCoverageStore({ fetchImpl });
         ranchMaps = attachRanchMapsPanel({
           container: ranchCard.body,
@@ -369,8 +372,10 @@ export async function openBasemap({
           // The splat list lives in SPLAT TOOLS now: the card must show for it
           // even when neither of its own sections attached.
           splatCard?.show();
-          // The first update ran before the mount: hand it the current rows.
-          ranchMaps.update(overlays.state());
+          // The first update ran before the mount, and it is what asks for the
+          // map list: hand it the current rows, or none when there are no
+          // overlays to list (the builds still load).
+          ranchMaps.update(overlays ? overlays.state() : { layers: [] });
         }
       }
       // MAP LAYERS now holds only the overlay layers. Its own panel opens the

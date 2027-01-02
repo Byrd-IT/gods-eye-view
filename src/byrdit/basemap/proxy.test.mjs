@@ -333,22 +333,41 @@ test('config blocks are cached one by one: a failing block retries alone', async
   );
   const terrainFetches = () =>
     up.seen.filter((s) => s.who === 'edge' && s.url === '/config.json').length;
-  const get = async () => (await fetch(`${front.url}/basemap/config.json`)).json();
+  // A failed overlays load also starts the one background slow reload
+  // (proxy.js), which reads the source once more: let it land before counting.
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const get = async () => {
+    const body = await (await fetch(`${front.url}/basemap/config.json`)).json();
+    await settle();
+    return body;
+  };
   try {
     let body = await get();
     assert.equal(body.terrain.available, true);
     assert.equal(body.overlays.available, false);
-    assert.deepEqual([terrainFetches(), reads.imagery, reads.overlays], [1, 1, 1]);
+    assert.deepEqual(
+      [terrainFetches(), reads.imagery, reads.overlays],
+      [1, 1, 2],
+    );
     clock += 5_000; // inside every cache: nothing is fetched again
     await get();
-    assert.deepEqual([terrainFetches(), reads.imagery, reads.overlays], [1, 1, 1]);
+    assert.deepEqual(
+      [terrainFetches(), reads.imagery, reads.overlays],
+      [1, 1, 2],
+    );
     clock += 6_000; // whole config and the failed block expired, healthy blocks did not
     body = await get();
     assert.equal(body.terrain.available, true);
-    assert.deepEqual([terrainFetches(), reads.imagery, reads.overlays], [1, 1, 2]);
+    assert.deepEqual(
+      [terrainFetches(), reads.imagery, reads.overlays],
+      [1, 1, 4],
+    );
     clock += 60_000; // healthy blocks expire too
     await get();
-    assert.deepEqual([terrainFetches(), reads.imagery, reads.overlays], [2, 2, 3]);
+    assert.deepEqual(
+      [terrainFetches(), reads.imagery, reads.overlays],
+      [2, 2, 6],
+    );
   } finally {
     await front.close();
     await up.close();
