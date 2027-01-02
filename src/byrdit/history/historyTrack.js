@@ -1,4 +1,8 @@
-import { HISTORY_INDICES as IDX, VESSEL_ES_TIMEOUT_MS } from './historyEs.js';
+import {
+  HISTORY_INDICES as IDX,
+  VESSEL_ES_TIMEOUT_MS,
+  VESSEL_TRACK_BUDGET_MS,
+} from './historyEs.js';
 import { MERGE_TIE_MS } from './historyMerge.js';
 import { MAX_TRACK_POINTS } from './historyParams.js';
 import { docTimeMs } from './historyRows.js';
@@ -165,7 +169,14 @@ export function createTrackService({ es, vesselRouting = null }) {
     index,
     filter,
     _source,
-    { from, to, minGapMs, requireAllIndices = false, timeoutMs = undefined },
+    {
+      from,
+      to,
+      minGapMs,
+      requireAllIndices = false,
+      timeoutMs = undefined,
+      deadlineAt = undefined,
+    },
   ) {
     const query = { bool: { filter } };
     // t_85f317d7: a vessel read passes the 45 s deadline and gets it on
@@ -174,7 +185,7 @@ export function createTrackService({ es, vesselRouting = null }) {
     const options =
       timeoutMs === undefined
         ? { requireAllIndices }
-        : { requireAllIndices, timeoutMs };
+        : { requireAllIndices, timeoutMs, deadlineAt };
     const all = await es.searchAll(
       index,
       {
@@ -295,7 +306,12 @@ export function createTrackService({ es, vesselRouting = null }) {
         ['@timestamp', 'location', 'cog_deg', 'source'],
         // t_85f317d7: 24 h of AIS positions over three streams is a slow
         // read on cold data
-        { ...span, requireAllIndices: true, timeoutMs: VESSEL_ES_TIMEOUT_MS },
+        {
+          ...span,
+          requireAllIndices: true,
+          timeoutMs: VESSEL_ES_TIMEOUT_MS,
+          deadlineAt: Date.now() + VESSEL_TRACK_BUDGET_MS,
+        },
       );
       return {
         points: r.hits

@@ -23,12 +23,20 @@ export const DEFAULT_ES_TIMEOUT_MS = 10_000;
  * spinning disks. Measured cold on the live cluster 2027-01-02, global slices
  * took 3-27 s and two of eight still failed at 30 s (they answered in 15-17 s
  * on the retry), past the client's 10 s default. Only these reads ask for the
- * longer deadline (search/searchAll `timeoutMs`, never below the client's);
- * it stays under the reverse proxy's 60 s read timeout.
+ * longer deadline (search/searchAll `timeoutMs`, never below the client's).
  */
 export const VESSEL_ES_TIMEOUT_MS = 45_000;
 export const DEFAULT_READER_KEY_NAME = 'gev-history-reader';
 export const PIT_KEEP_ALIVE = '30s';
+/** PIT keep-alive of a read whose request deadline exceeds 30 s. */
+export const PIT_KEEP_ALIVE_LONG = '60s';
+/** No read deadline is ever raised past this (the reverse proxy's limit). */
+export const MAX_ES_TIMEOUT_MS = 60_000;
+/**
+ * All ES requests of one vessel TRACK together (PIT open, pages, sampling):
+ * under the proxy's 60 s, so the caller gets an answer rather than a 504.
+ */
+export const VESSEL_TRACK_BUDGET_MS = 55_000;
 export const PAGE_SIZE = 5_000;
 /** Largest ES response body read (bytes); a slice page is ~1-3 MB. */
 export const MAX_ES_BODY_BYTES = 48 * 1024 * 1024;
@@ -157,7 +165,9 @@ export function createHistoryEsClient({
    */
   function deadlineOf(readTimeoutMs) {
     const asked = Number(readTimeoutMs);
-    return Number.isFinite(asked) && asked > timeoutMs ? asked : timeoutMs;
+    return Number.isFinite(asked) && asked > timeoutMs
+      ? Math.min(asked, MAX_ES_TIMEOUT_MS)
+      : timeoutMs;
   }
 
   /**
@@ -165,17 +175,24 @@ export function createHistoryEsClient({
    * connect, headers AND body. The body is read as a byte stream and
    * abandoned as soon as it passes maxBodyBytes (no unbounded buffering).
    */
-  async function call(method, path, body, readTimeoutMs) {
+  async function call(method, path, body, readTimeoutMs, deadlineAt) {
+    // `deadlineAt` (epoch ms) is what a multi-request read has left in all
+    const left = Number.isFinite(deadlineAt)
+      ? Math.max(1, deadlineAt - Date.now())
+      : Infinity;
     const controller = new AbortController();
     let timedOut = false;
     let rejectDeadline;
     const deadline = new Promise((_, reject) => (rejectDeadline = reject));
     deadline.catch(() => {});
-    const timer = setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-      rejectDeadline(new HistoryUnavailableError('es_timeout'));
-    }, deadlineOf(readTimeoutMs));
+    const timer = setTimeout(
+      () => {
+        timedOut = true;
+        controller.abort();
+        rejectDeadline(new HistoryUnavailableError('es_timeout'));
+      },
+      Math.min(deadlineOf(readTimeoutMs), left),
+    );
     const fail = (reason) =>
       new HistoryUnavailableError(timedOut ? 'es_timeout' : reason);
     try {
@@ -327,7 +344,12 @@ export function createHistoryEsClient({
   async function search(
     index,
     body,
-    { filterPath, requireAllIndices = false, timeoutMs: readTimeoutMs } = {},
+    {
+      filterPath,
+      requireAllIndices = false,
+      timeoutMs: readTimeoutMs,
+      deadlineAt,
+    } = {},
   ) {
     await verify();
     // t_5dc0e0c3: a response filter from the fixed allowlist only
@@ -346,6 +368,7 @@ export function createHistoryEsClient({
         `${indexPath(index)}/_search?${indexParams(requireAllIndices)}${partial}${filter}`,
         body,
         readTimeoutMs,
+        deadlineAt,
       ),
     );
   }
@@ -370,14 +393,18 @@ export function createHistoryEsClient({
       pageSize = PAGE_SIZE,
       stopWhenOver = false,
     },
-    { requireAllIndices = false, timeoutMs: readTimeoutMs } = {},
+    { requireAllIndices = false, timeoutMs: readTimeoutMs, deadlineAt } = {},
   ) {
     await verify();
+    // keep-alive counts from when a request is SENT: it must outlast one
+    const keepAlive =
+      deadlineOf(readTimeoutMs) > 30_000 ? PIT_KEEP_ALIVE_LONG : PIT_KEEP_ALIVE;
     const opened = await call(
       'POST',
-      `${indexPath(index)}/_pit?keep_alive=${PIT_KEEP_ALIVE}&${indexParams(requireAllIndices)}`,
+      `${indexPath(index)}/_pit?keep_alive=${keepAlive}&${indexParams(requireAllIndices)}`,
       undefined,
       readTimeoutMs,
+      deadlineAt,
     );
     let pit = opened?.id;
     if (typeof pit !== 'string' || !pit)
@@ -400,12 +427,13 @@ export function createHistoryEsClient({
               size,
               query,
               _source,
-              pit: { id: pit, keep_alive: PIT_KEEP_ALIVE },
+              pit: { id: pit, keep_alive: keepAlive },
               sort: [...(sort ?? []), { _shard_doc: 'asc' }],
               track_total_hits: pages === 0 ? true : false,
               ...(after ? { search_after: after } : {}),
             },
             readTimeoutMs,
+            deadlineAt,
           ),
         );
         pages += 1;

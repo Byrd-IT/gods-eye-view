@@ -240,3 +240,91 @@ test('only the vessel reads are given a deadline: an aircraft track and a transi
   for (const call of es.calls.slice(beforeShip))
     assert.equal(timeoutOf(call), 45_000);
 });
+
+// review round 1: a PIT must outlive one long request, the whole track must
+// stay under the proxy's 60 s, and the statics read is a vessel read too.
+function ledgerClient({ delayMs = 0 } = {}) {
+  const sent = [];
+  const fetchImpl = async (url, init = {}) => {
+    const path = url.replace(/^https?:\/\/[^/]+/, '');
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    const reply = (json) => new Response(JSON.stringify(json));
+    if (path.startsWith('/_security/'))
+      return reply({
+        authentication_type: 'api_key',
+        api_key: { name: 'gev-history-reader' },
+      });
+    sent.push({ method: init.method, path, body });
+    if (delayMs && path.startsWith('/_search'))
+      await new Promise((r) => setTimeout(r, delayMs));
+    if (path.includes('/_pit?')) return reply({ id: 'p1' });
+    if (init.method === 'DELETE') return reply({});
+    return reply({ hits: { total: { value: 2 }, hits: [{ sort: [1] }] } });
+  };
+  const es = historyEs.createHistoryEsClient({
+    url: 'http://es.test',
+    apiKey: 'test-key',
+    timeoutMs: 50,
+    fetchImpl,
+  });
+  return { es, sent };
+}
+
+const walk = (es, options) =>
+  es.searchAll(
+    'gev-history-vessels',
+    { query: { match_all: {} }, maxRows: 10, pageSize: 1 },
+    options,
+  );
+
+test('a longer read keeps its point in time alive 60 s; others keep 30 s', async () => {
+  const long = ledgerClient();
+  await walk(long.es, { timeoutMs: 45_000 });
+  assert.match(long.sent[0].path, /keep_alive=60s/);
+  assert.equal(long.sent[1].body.pit.keep_alive, '60s');
+  const plain = ledgerClient();
+  await walk(plain.es, {});
+  assert.match(plain.sent[0].path, /keep_alive=30s/);
+  assert.equal(plain.sent[1].body.pit.keep_alive, '30s');
+});
+
+test('deadlineAt bounds all requests of one read together', async () => {
+  // each page is inside its own 1 s deadline, the walk as a whole is not
+  const { es } = ledgerClient({ delayMs: 60 });
+  await assert.rejects(
+    walk(es, { timeoutMs: 1_000, deadlineAt: Date.now() + 40 }),
+    (error) => error instanceof historyEs.HistoryUnavailableError,
+  );
+});
+
+test('the statics read of a vessel slice asks the long deadline', async () => {
+  const calls = [];
+  const es = {
+    async search(index, body, options) {
+      calls.push({ index, options });
+      const hits = String(index).includes('vessel-static')
+        ? []
+        : [
+            {
+              _id: 'a',
+              fields: {
+                mmsi: ['366123456'],
+                '@timestamp': [String(T)],
+                location: ['29, -90'],
+              },
+            },
+          ];
+      return { _shards: { failed: 0 }, hits: { hits } };
+    },
+    async searchAll() {
+      return { hits: [], total: 0 };
+    },
+  };
+  await createLatestSlices({ es }).sliceVessels({ t: T, maxRows: 100 });
+  const statics = calls.filter((c) => c.index.includes('vessel-static'));
+  assert.ok(statics.length >= 1, 'the statics read ran');
+  for (const call of statics) {
+    assert.equal(call.options.timeoutMs, 45_000);
+    assert.equal(call.options.requireAllIndices, undefined);
+  }
+});
