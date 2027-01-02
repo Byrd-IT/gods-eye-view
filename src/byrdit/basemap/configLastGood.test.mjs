@@ -7,7 +7,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { basemapSettingsFromEnv, createBasemapHandler } from './proxy.js';
+import {
+  basemapPlugins,
+  basemapSettingsFromEnv,
+  createBasemapHandler,
+} from './proxy.js';
 import { NAIP_PUBLISH } from './fixtures/naip.mjs';
 
 const TERRAIN_CONFIG = {
@@ -297,5 +301,25 @@ test('terrain (and the other blocks) do not keep a last good value', async () =>
     assert.equal(body.overlays.available, true, 'overlays are kept');
   } finally {
     await front.close();
+  }
+});
+
+test('the config is warmed when the server starts, before any request', async () => {
+  for (const hook of ['configureServer', 'configurePreviewServer']) {
+    const seen = [];
+    const [plugin] = basemapPlugins({
+      env: {
+        GEV_BASEMAP: '1',
+        GEV_BASEMAP_TERRAIN_URLS: 'http://terrain.invalid',
+      },
+      fetchImpl: async (url) => {
+        seen.push(String(url));
+        throw new Error('offline');
+      },
+      log: () => {},
+    });
+    plugin[hook]({ middlewares: { use() {} } });
+    await sleep(20);
+    assert.deepEqual(seen, ['http://terrain.invalid/config.json'], hook);
   }
 });
