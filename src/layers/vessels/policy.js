@@ -178,6 +178,11 @@ export const WATER_SURFACE_STAND_IN_M = 5000;
  *  cell before the layer stops offering that cell to the mesh sampler. */
 export const STATION_FLOOR_MAX_REFUSALS = 3;
 
+/** Longest wait for a selected vessel's track. A recorded track read from cold
+ * history takes over 10 s (t_85f317d7); the history server gives up at 45 s.
+ * Deselecting aborts it sooner. */
+export const TRACK_TIMEOUT_MS = 50_000;
+
 /** Combined cap on trail vertices (server backfill + live accumulation). */
 
 export const TRAIL_MAX_POINTS = 400;

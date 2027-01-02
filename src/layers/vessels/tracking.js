@@ -12,6 +12,7 @@ import {
   TRAIL_COLOR,
   TRAIL_HEAD_MAX_M,
   TRAIL_MAX_POINTS,
+  TRACK_TIMEOUT_MS,
   TRAIL_MIN_MOVE_M,
   VESSEL_LIFT_M,
   WATER_SURFACE_AHEAD_MAX_M,
@@ -599,8 +600,8 @@ export function createTracking({ vesselState, services, parts: components }) {
     // Following the world clock, the track ends at the world's time.
     const atMs = followsClock(vesselState) ? vesselState.worldNow() : undefined;
     const signal = owner
-      ? AbortSignal.any([owner.signal, AbortSignal.timeout(8000)])
-      : AbortSignal.timeout(8000);
+      ? AbortSignal.any([owner.signal, AbortSignal.timeout(TRACK_TIMEOUT_MS)])
+      : AbortSignal.timeout(TRACK_TIMEOUT_MS);
     let samples = null;
     try {
       const track = await vesselState._source.getTrack?.(
