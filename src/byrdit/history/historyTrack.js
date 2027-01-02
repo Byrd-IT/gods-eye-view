@@ -1,4 +1,4 @@
-import { HISTORY_INDICES as IDX } from './historyEs.js';
+import { HISTORY_INDICES as IDX, VESSEL_ES_TIMEOUT_MS } from './historyEs.js';
 import { MERGE_TIE_MS } from './historyMerge.js';
 import { MAX_TRACK_POINTS } from './historyParams.js';
 import { docTimeMs } from './historyRows.js';
@@ -165,9 +165,16 @@ export function createTrackService({ es, vesselRouting = null }) {
     index,
     filter,
     _source,
-    { from, to, minGapMs, requireAllIndices = false },
+    { from, to, minGapMs, requireAllIndices = false, timeoutMs = undefined },
   ) {
     const query = { bool: { filter } };
+    // t_85f317d7: a vessel read passes the 30 s deadline and gets it on
+    // every request (PIT open, pages, the sampling request); any other feed
+    // keeps exactly the options object it had
+    const options =
+      timeoutMs === undefined
+        ? { requireAllIndices }
+        : { requireAllIndices, timeoutMs };
     const all = await es.searchAll(
       index,
       {
@@ -177,7 +184,7 @@ export function createTrackService({ es, vesselRouting = null }) {
         maxRows: TRACK_READ_MAX,
         stopWhenOver: true,
       },
-      { requireAllIndices },
+      options,
     );
     if (!all.truncated) return { ...all, sampled: false };
     const interval = sampleIntervalMs(from, to, minGapMs);
@@ -209,7 +216,7 @@ export function createTrackService({ es, vesselRouting = null }) {
           },
         },
       },
-      { requireAllIndices },
+      options,
     );
     const hits = (json?.aggregations?.t?.buckets ?? [])
       .map((b) => b?.first?.hits?.hits?.[0])
@@ -286,7 +293,9 @@ export function createTrackService({ es, vesselRouting = null }) {
         vesselIndexExpression(vesselRouting),
         withVesselRouting([{ term: { mmsi: id } }, window], vesselRouting),
         ['@timestamp', 'location', 'cog_deg', 'source'],
-        { ...span, requireAllIndices: true },
+        // t_85f317d7: 24 h of AIS positions over three streams is a slow
+        // read on cold data
+        { ...span, requireAllIndices: true, timeoutMs: VESSEL_ES_TIMEOUT_MS },
       );
       return {
         points: r.hits

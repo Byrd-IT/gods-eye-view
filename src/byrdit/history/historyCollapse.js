@@ -379,6 +379,10 @@ function partitionFilter(field, { lo, hi }) {
  *   still settle, but nothing new goes out)
  * @param {boolean} [options.requireAllIndices] every index the expression
  *   names must exist and every shard must answer (vessel cutover reads)
+ * @param {number} [options.timeoutMs] per-read deadline handed to
+ *   es.search (raised over the client's; t_85f317d7 vessel reads). Left out
+ *   of the options object when not given, so every other feed's read is
+ *   unchanged.
  * @returns {Promise<{hits: object[], truncated: boolean, queries: number}>}
  */
 export async function latestPerKey(
@@ -400,6 +404,7 @@ export async function latestPerKey(
     partDocs = COLLAPSE_PART_DOCS,
     isAborted = null,
     requireAllIndices = false,
+    timeoutMs = undefined,
   },
 ) {
   const abort = () =>
@@ -435,6 +440,13 @@ export async function latestPerKey(
   async function run(part, next) {
     queries += 1;
     const docValuesOnly = part.probe || spec !== null;
+    // the read options of this request: unchanged (undefined) unless the
+    // caller asked for a filter, the strict shard rule or a longer deadline
+    const options = {
+      ...(docValuesOnly ? { filterPath: DOC_VALUE_FILTER_PATH } : {}),
+      ...(requireAllIndices ? { requireAllIndices: true } : {}),
+      ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+    };
     const json = await es.search(
       index,
       {
@@ -447,12 +459,7 @@ export async function latestPerKey(
         collapse: { field },
         sort: [{ [timeField]: order === 'asc' ? 'asc' : 'desc' }],
       },
-      docValuesOnly || requireAllIndices
-        ? {
-            ...(docValuesOnly ? { filterPath: DOC_VALUE_FILTER_PATH } : {}),
-            ...(requireAllIndices ? { requireAllIndices: true } : {}),
-          }
-        : undefined,
+      Object.keys(options).length ? options : undefined,
     );
     const page = json?.hits?.hits ?? [];
     const keys = page.map((h) => keyOf(h, field));

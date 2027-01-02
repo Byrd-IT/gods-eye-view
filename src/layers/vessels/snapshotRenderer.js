@@ -118,8 +118,10 @@ export function createVesselSnapshotRenderer({
     );
     // The selected vessel at the new time: its trail is drawn to it. (A history
     // frame must not carry the live ring-buffer path across times: its trail
-    // restarts from the frame's own fixes.)
-    if (replace && !historyFrame && state.selectedRecord && state.trailId)
+    // restarts from the frame's own fixes — the recorded track [t-24 h, t]
+    // that /api/vessels/track answers from the history router is asked for
+    // here too, after the frame cleared the trail, t_85f317d7.)
+    if ((replace || historyFrame) && state.selectedRecord && state.trailId)
       tracking.retimeSelectedVesselTrail(state.selectedRecord);
     // Once a poll: the drawn tiles are asked for the stations' ground.
     rendering.sampleStationGround?.();

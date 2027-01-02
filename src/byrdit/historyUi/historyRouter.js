@@ -55,17 +55,21 @@
  *   flights, military (B12e) -> the RECORDED track [t-6h, t] from
  *        /api/history/track, t = the time of the frame the layer shows,
  *        rebased with that frame's delta and adapted to the live shape
- *        (historyTrackAdapters.js). Answers are kept per exact URL for the
- *        history time (a re-served paused frame asks the same window) and
- *        count against the slice budget. What was served (sources, sampled
- *        / truncated, recorded gaps) is getState().track for the chip; the
- *        chip goes when the aircraft is deselected, on a seek or LIVE;
- *        only the newest request, still on the shown frame and still the
- *        selected aircraft, may publish it (a late answer never does). A
- *        failed track request is a 404 (the layer keeps its frame trail),
- *        never a live track;
- *   vessels -> a 404 (the trail backfill falls back silently to the
- *        history-frame trail).
+ *        (historyTrackAdapters.js TRACK_SPECS). Answers are kept per exact
+ *        URL for the history time (a re-served paused frame asks the same
+ *        window) and count against the slice budget. What was served
+ *        (sources, sampled / truncated, recorded gaps) is getState().track
+ *        for the chip; the chip goes when the aircraft is deselected, on a
+ *        seek or LIVE; only the newest request, still on the shown frame
+ *        and still the selected aircraft, may publish it (a late answer
+ *        never does). A failed track request is a 404 (the layer keeps its
+ *        frame trail), never a live track;
+ *   vessels (t_85f317d7) -> the same, for a ship's MMSI over [t-24h, t]
+ *        (24 h / 240 s fits the trail's 400 vertices, gap 60 min), adapted
+ *        to the live {mmsi, samples: [{lat, lon, t}]} shape the vessel
+ *        source reads. The window, gap and thinning are the spec's, so the
+ *        chip names the 24 h window too.
+ * A track route with no spec is still a 404 (TRACK_IN_HISTORY).
  * A failed feed passes them through with the rest.
  *
  * B12d (quakes, wind; historyFieldAdapters.js): an adapter may match a
@@ -94,8 +98,11 @@ import { adapterForUrl, sliceUrl } from './historyAdapters.js';
 import { ALL_HISTORY_ADAPTERS } from './historyEventAdapters.js';
 import {
   TRACK_CACHE_MAX,
+  TRACK_GAP_MS,
+  TRACK_MIN_GAP_S,
   TRACK_SPECS,
   TRACK_UNAVAILABLE,
+  TRACK_WINDOW_MS,
   historyTrackUrl,
   trackIdOf,
   trackSummary,
@@ -1005,8 +1012,17 @@ export function createHistoryRouter({
     const deltaMs = Number.isFinite(frame?.nowMs)
       ? frame.nowMs - frame.t
       : now() - to;
-    const { from } = trackWindow(to);
-    const turl = historyTrackUrl(spec.feed, id, { from, to }, base);
+    // the spec's own window / thinning (flights and military: 6 h, 60 s)
+    const windowMs = spec.windowMs ?? TRACK_WINDOW_MS;
+    const gapMs = spec.gapMs ?? TRACK_GAP_MS;
+    const { from } = trackWindow(to, windowMs);
+    const turl = historyTrackUrl(
+      spec.feed,
+      id,
+      { from, to },
+      base,
+      spec.minGapSec ?? TRACK_MIN_GAP_S,
+    );
     const myGen = gen;
     // R1: this is now the newest track request. A deselect, another
     // aircraft (either layer), a newer frame, a seek or LIVE while it is
@@ -1025,6 +1041,8 @@ export function createHistoryRouter({
       id,
       from,
       to,
+      windowMs,
+      gapMs,
     };
     const started = monotonic();
     const { promise, cached } = getTrack(turl);
@@ -1081,6 +1099,14 @@ export function createHistoryRouter({
   /**
    * Deselecting the aircraft removes its track chip and drops its pending
    * track request (R1: a late answer never brings the chip back).
+   *
+   * Two lanes clear a subject: the tracking layers' own
+   * `gev:awareness-subject-cleared` (flights, military: {layerId, id}) and
+   * `gev:entity-selection-cleared`, which is how a SHIP is let go
+   * (src/layers/vessels/selection.js clearSelection ->
+   * clearSelectedEntityContextForLayer; the vessels layer emits no
+   * awareness event) and which carries only {layerId, reason} - an empty id
+   * matches any subject of that layer (subjectOf / sameSubject).
    */
   function onSubjectCleared(event) {
     const d = subjectOf(event);
@@ -1160,6 +1186,8 @@ export function createHistoryRouter({
       'gev:awareness-subject-cleared',
       onSubjectCleared,
     );
+    // a ship is let go through the context store, not the tracking lane
+    target.addEventListener?.('gev:entity-selection-cleared', onSubjectCleared);
     target.addEventListener?.(
       'gev:awareness-subject-selected',
       onSubjectSelected,
@@ -1168,6 +1196,10 @@ export function createHistoryRouter({
       if (target.fetch === wrapped) target.fetch = inner;
       target.removeEventListener?.(
         'gev:awareness-subject-cleared',
+        onSubjectCleared,
+      );
+      target.removeEventListener?.(
+        'gev:entity-selection-cleared',
         onSubjectCleared,
       );
       target.removeEventListener?.(

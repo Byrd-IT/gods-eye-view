@@ -211,7 +211,7 @@ test('pass-through in history: non-GET, other routes and gevLive requests', asyn
   );
 });
 
-test('D3 tracks: no live track of a feed shown from history (vessels 404, flights recorded track B12e); LIVE and failed feeds pass through', async () => {
+test('D3 tracks: no live track of a feed shown from history (vessels and flights recorded, B12e/t_85f317d7); LIVE and failed feeds pass through', async () => {
   const { router, srv, win } = setup({
     slice: (q) =>
       q.feed === 'military'
@@ -220,15 +220,28 @@ test('D3 tracks: no live track of a feed shown from history (vessels 404, flight
   });
   router.install();
   router.setHistory({ active: true, timeMs: T });
+  // t_85f317d7: a ship's track is the RECORDED one, not a 404 any more
   const res = await win.fetch('/api/vessels/track?mmsi=123456789');
-  assert.equal(res.status, 404);
-  assert.match((await res.json()).error, /history/);
-  assert.equal(srv.calls.length, 0, 'no live track was asked');
+  assert.equal(res.status, 200);
+  // this fake server answers no recorded path: an empty sample list, never
+  // the live ring buffer (the shape the vessel source reads)
+  assert.deepEqual(await res.json(), { mmsi: null, samples: [] });
+  const ves = Object.fromEntries(
+    new URL(srv.calls.at(-1).path, ORIGIN).searchParams,
+  );
+  assert.equal(ves.feed, 'vessels');
+  assert.equal(ves.id, '123456789');
+  assert.equal(ves.to, new Date(T).toISOString());
+  assert.equal(ves.from, new Date(T - 24 * 3_600_000).toISOString());
+  assert.equal(ves.minGapSec, '240');
+  // an id the live route would refuse is refused without asking
+  const badMmsi = await win.fetch('/api/vessels/track?mmsi=abc');
+  assert.equal(badMmsi.status, 404);
   // B12e: the flights track is the recorded one (historyTrack.test.mjs)
   await win.fetch('/api/flights/track?icao24=abc123');
   assert.deepEqual(
     srv.calls.map((c) => c.path.split('?')[0]),
-    ['/api/history/track'],
+    ['/api/history/track', '/api/history/track'],
     'no live track was asked',
   );
   // military failed -> its feed is live, so is its track

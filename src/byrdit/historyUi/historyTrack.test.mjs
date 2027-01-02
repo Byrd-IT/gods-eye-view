@@ -501,7 +501,7 @@ test('a clean track is a plain TRACK chip; the gap case names the gap', async ()
   assert.doesNotMatch(chip.chip, /GAP|SAMPLED|TRUNCATED/);
 });
 
-test('D3: a failed history track is a 404 (frame trail kept), never the live track; vessels stay refused', async () => {
+test('D3: a failed history track is a 404 (frame trail kept), never the live track - a ship too', async () => {
   const { router, flights, win, calls } = setup({ trackFails: true });
   router.setHistory({ active: true, timeMs: T });
   await win.fetch('/api/flights');
@@ -509,12 +509,16 @@ test('D3: a failed history track is a 404 (frame trail kept), never the live tra
   assert.equal(router.getState().track.status, 'unavailable');
   assert.match(trackChipText(router.getState().track), /UNAVAILABLE/);
   assert.ok(!calls.some((c) => c.startsWith('/api/flights/track')));
+  // t_85f317d7: a ship's route asks the recorded track too; here that read
+  // fails as well, so it is the same 404 (never the live ring buffer)
   const v = await win.fetch('/api/vessels/track?mmsi=123456789');
   assert.equal(v.status, 404);
+  assert.equal(trackCalls(calls).at(-1).feed, 'vessels');
+  assert.ok(!calls.some((c) => c.startsWith('/api/vessels/track')), 'no live');
   // a bad hex is refused without a request
   const bad = await win.fetch('/api/flights/track?icao24=zz');
   assert.equal(bad.status, 404);
-  assert.equal(trackCalls(calls).length, 1);
+  assert.equal(trackCalls(calls).length, 2);
 });
 
 test('URL helper: ISO from/to, feed and id', () => {

@@ -17,6 +17,13 @@
  */
 
 export const DEFAULT_ES_TIMEOUT_MS = 10_000;
+/**
+ * Deadline of a VESSEL history read (t_85f317d7). Vessel slices and tracks
+ * are collapse/doc-value reads over the 35 M-doc AIS streams and take 10-14 s
+ * on cold data, past the client's 10 s default: those reads alone ask for
+ * this deadline (search/searchAll `timeoutMs`, never below the client's).
+ */
+export const VESSEL_ES_TIMEOUT_MS = 30_000;
 export const DEFAULT_READER_KEY_NAME = 'gev-history-reader';
 export const PIT_KEEP_ALIVE = '30s';
 export const PAGE_SIZE = 5_000;
@@ -141,11 +148,21 @@ export function createHistoryEsClient({
   let verified = null; // Promise<void> while/after the identity check
 
   /**
+   * The deadline of one request: the client's `timeoutMs`, raised (never
+   * lowered) to a caller's per-read `timeoutMs` (t_85f317d7: vessel reads
+   * get VESSEL_ES_TIMEOUT_MS). Anything else keeps the client deadline.
+   */
+  function deadlineOf(readTimeoutMs) {
+    const asked = Number(readTimeoutMs);
+    return Number.isFinite(asked) && asked > timeoutMs ? asked : timeoutMs;
+  }
+
+  /**
    * One ES request. The deadline (timeoutMs) covers the WHOLE exchange:
    * connect, headers AND body. The body is read as a byte stream and
    * abandoned as soon as it passes maxBodyBytes (no unbounded buffering).
    */
-  async function call(method, path, body) {
+  async function call(method, path, body, readTimeoutMs) {
     const controller = new AbortController();
     let timedOut = false;
     let rejectDeadline;
@@ -155,7 +172,7 @@ export function createHistoryEsClient({
       timedOut = true;
       controller.abort();
       rejectDeadline(new HistoryUnavailableError('es_timeout'));
-    }, timeoutMs);
+    }, deadlineOf(readTimeoutMs));
     const fail = (reason) =>
       new HistoryUnavailableError(timedOut ? 'es_timeout' : reason);
     try {
@@ -296,10 +313,18 @@ export function createHistoryEsClient({
       : 'allow_no_indices=true&ignore_unavailable=true';
   }
 
+  /**
+   * @param {object} [options]
+   * @param {string} [options.filterPath] response filter (allowlisted)
+   * @param {boolean} [options.requireAllIndices] refuse a partial answer
+   * @param {number} [options.timeoutMs] per-read deadline (raised, never
+   *   lowered, over the client's): the vessel reads pass
+   *   VESSEL_ES_TIMEOUT_MS (t_85f317d7)
+   */
   async function search(
     index,
     body,
-    { filterPath, requireAllIndices = false } = {},
+    { filterPath, requireAllIndices = false, timeoutMs: readTimeoutMs } = {},
   ) {
     await verify();
     // t_5dc0e0c3: a response filter from the fixed allowlist only
@@ -317,6 +342,7 @@ export function createHistoryEsClient({
         'POST',
         `${indexPath(index)}/_search?${indexParams(requireAllIndices)}${partial}${filter}`,
         body,
+        readTimeoutMs,
       ),
     );
   }
@@ -326,6 +352,9 @@ export function createHistoryEsClient({
    * search_after (DESIGN 4.3: PIT + search_after pages internally).
    * With `stopWhenOver`, an answer whose total exceeds `maxRows` stops after
    * the first page and returns no hits ({stopped: true, total}).
+   * `timeoutMs` (per-read deadline, raised over the client's) applies to
+   * EVERY request of the read: the PIT open, each page and the close
+   * (t_85f317d7, vessel tracks).
    * @returns {Promise<{hits: object[], total: number, truncated: boolean, pages: number}>}
    */
   async function searchAll(
@@ -338,12 +367,14 @@ export function createHistoryEsClient({
       pageSize = PAGE_SIZE,
       stopWhenOver = false,
     },
-    { requireAllIndices = false } = {},
+    { requireAllIndices = false, timeoutMs: readTimeoutMs } = {},
   ) {
     await verify();
     const opened = await call(
       'POST',
       `${indexPath(index)}/_pit?keep_alive=${PIT_KEEP_ALIVE}&${indexParams(requireAllIndices)}`,
+      undefined,
+      readTimeoutMs,
     );
     let pit = opened?.id;
     if (typeof pit !== 'string' || !pit)
@@ -359,15 +390,20 @@ export function createHistoryEsClient({
       for (;;) {
         const size = Math.min(pageSize, maxRows + 1 - hits.length);
         const json = checkShards(
-          await call('POST', `/_search${partial}`, {
-            size,
-            query,
-            _source,
-            pit: { id: pit, keep_alive: PIT_KEEP_ALIVE },
-            sort: [...(sort ?? []), { _shard_doc: 'asc' }],
-            track_total_hits: pages === 0 ? true : false,
-            ...(after ? { search_after: after } : {}),
-          }),
+          await call(
+            'POST',
+            `/_search${partial}`,
+            {
+              size,
+              query,
+              _source,
+              pit: { id: pit, keep_alive: PIT_KEEP_ALIVE },
+              sort: [...(sort ?? []), { _shard_doc: 'asc' }],
+              track_total_hits: pages === 0 ? true : false,
+              ...(after ? { search_after: after } : {}),
+            },
+            readTimeoutMs,
+          ),
         );
         pages += 1;
         if (pages === 1) total = json?.hits?.total?.value ?? 0;
@@ -384,7 +420,7 @@ export function createHistoryEsClient({
         if (!after) break;
       }
     } finally {
-      call('DELETE', '/_pit', { id: pit }).catch(() => {});
+      call('DELETE', '/_pit', { id: pit }, readTimeoutMs).catch(() => {});
     }
     const truncated = hits.length > maxRows || total > maxRows;
     return { hits: hits.slice(0, maxRows), total, truncated, pages };
