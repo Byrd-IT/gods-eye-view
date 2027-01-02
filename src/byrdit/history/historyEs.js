@@ -33,10 +33,11 @@ export const PIT_KEEP_ALIVE_LONG = '60s';
 /** No read deadline is ever raised past this (the reverse proxy's limit). */
 export const MAX_ES_TIMEOUT_MS = 60_000;
 /**
- * All ES requests of one vessel TRACK together (PIT open, pages, sampling):
- * under the proxy's 60 s, so the caller gets an answer rather than a 504.
+ * All ES requests of one vessel TRACK together (PIT open, pages, sampling).
+ * The order is per request (45 s) < whole track (this) < the vessels layer's
+ * wait (TRACK_TIMEOUT_MS, 55 s) < the reverse proxy (60 s).
  */
-export const VESSEL_TRACK_BUDGET_MS = 55_000;
+export const VESSEL_TRACK_BUDGET_MS = 50_000;
 export const PAGE_SIZE = 5_000;
 /** Largest ES response body read (bytes); a slice page is ~1-3 MB. */
 export const MAX_ES_BODY_BYTES = 48 * 1024 * 1024;
@@ -451,7 +452,7 @@ export function createHistoryEsClient({
         if (!after) break;
       }
     } finally {
-      call('DELETE', '/_pit', { id: pit }, readTimeoutMs).catch(() => {});
+      call('DELETE', '/_pit', { id: pit }).catch(() => {});
     }
     const truncated = hits.length > maxRows || total > maxRows;
     return { hits: hits.slice(0, maxRows), total, truncated, pages };

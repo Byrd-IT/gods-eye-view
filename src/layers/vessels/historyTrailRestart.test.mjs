@@ -9,7 +9,10 @@
  * replaced the world at another time does.
  */
 import { TRACK_TIMEOUT_MS } from './policy.js';
-import { VESSEL_ES_TIMEOUT_MS } from '../../byrdit/history/historyEs.js';
+import {
+  VESSEL_ES_TIMEOUT_MS,
+  VESSEL_TRACK_BUDGET_MS,
+} from '../../byrdit/history/historyEs.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { north, observation, setupVesselLayer } from './vesselLayerFixture.mjs';
@@ -64,5 +67,7 @@ test('a history frame re-asks the selected ship recorded track after the frame c
 
 // t_85f317d7: a cold recorded track took 13 s live; the layer waited 8 s.
 test('a selected ship waits for its track longer than the history server does', () => {
-  assert.ok(TRACK_TIMEOUT_MS > VESSEL_ES_TIMEOUT_MS);
+  assert.ok(TRACK_TIMEOUT_MS > VESSEL_TRACK_BUDGET_MS);
+  assert.ok(VESSEL_TRACK_BUDGET_MS > VESSEL_ES_TIMEOUT_MS);
+  assert.ok(TRACK_TIMEOUT_MS < 60_000, 'under the reverse proxy');
 });

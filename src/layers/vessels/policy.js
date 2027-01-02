@@ -179,9 +179,10 @@ export const WATER_SURFACE_STAND_IN_M = 5000;
 export const STATION_FLOOR_MAX_REFUSALS = 3;
 
 /** Longest wait for a selected vessel's track. A recorded track read from cold
- * history takes over 10 s (t_85f317d7); the history server gives up at 45 s.
- * Deselecting aborts it sooner. */
-export const TRACK_TIMEOUT_MS = 50_000;
+ * history takes over 10 s (t_85f317d7). Longer than the history server's
+ * whole-track budget (50 s), shorter than the reverse proxy's 60 s.
+ * Deselecting stops the wait sooner. */
+export const TRACK_TIMEOUT_MS = 55_000;
 
 /** Combined cap on trail vertices (server backfill + live accumulation). */
 
