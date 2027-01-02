@@ -125,8 +125,8 @@ export function createLatestSlices({ es, vesselRouting = null }) {
       docValues = null,
       lane = null,
       requireAllIndices = false,
-      // t_85f317d7: vessel reads ask for the 30 s deadline (cold AIS data
-      // takes 10-14 s); every other feed leaves it out
+      // t_85f317d7: vessel reads ask for the 45 s deadline (cold AIS data
+      // takes seconds to tens of seconds); every other feed leaves it out
       timeoutMs = undefined,
     },
   ) {
@@ -225,7 +225,7 @@ export function createLatestSlices({ es, vesselRouting = null }) {
       // ~32 k vessels in 35 min (2026-10-14): never one page
       probe: true,
       requireAllIndices: true,
-      // t_85f317d7: the collapse read of 32 k vessels takes 10-14 s cold
+      // t_85f317d7: the collapse read of 32 k vessels can take over 30 s cold
       timeoutMs: VESSEL_ES_TIMEOUT_MS,
       // t_5dc0e0c3: doc values (every field below has them; TSDS stored
       // _source is the slow read) and learned cuts for the global lane

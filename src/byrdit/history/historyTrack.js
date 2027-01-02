@@ -168,7 +168,7 @@ export function createTrackService({ es, vesselRouting = null }) {
     { from, to, minGapMs, requireAllIndices = false, timeoutMs = undefined },
   ) {
     const query = { bool: { filter } };
-    // t_85f317d7: a vessel read passes the 30 s deadline and gets it on
+    // t_85f317d7: a vessel read passes the 45 s deadline and gets it on
     // every request (PIT open, pages, the sampling request); any other feed
     // keeps exactly the options object it had
     const options =

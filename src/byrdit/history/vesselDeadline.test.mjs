@@ -1,8 +1,8 @@
 /**
- * t_85f317d7: the vessel history reads get a 30 s ES deadline.
+ * t_85f317d7: the vessel history reads get a 45 s ES deadline.
  *
  * A vessel slice / track is a collapse / doc-value read over the 35 M-doc AIS
- * streams and takes 10-14 s on cold data, past the client's 10 s default. The
+ * streams and takes up to tens of seconds on cold data, past the client's 10 s default. The
  * client raises — never lowers — its own deadline to a per-read `timeoutMs`
  * (search / searchAll), the vessel reads pass VESSEL_ES_TIMEOUT_MS on EVERY
  * request (PIT open, each page, the sampling request, the close) and every
@@ -162,8 +162,8 @@ function recordingEs() {
 
 const timeoutOf = (call) => call.options?.timeoutMs;
 
-test('the vessel reads pass 30000: a vessel slice and a ship track', async () => {
-  assert.equal(historyEs.VESSEL_ES_TIMEOUT_MS, 30_000);
+test('the vessel reads pass 45000: a vessel slice and a ship track', async () => {
+  assert.equal(historyEs.VESSEL_ES_TIMEOUT_MS, 45_000);
   const es = recordingEs();
   const slices = createLatestSlices({ es });
   const slice = await slices.sliceVessels({ t: T, maxRows: 100 });
@@ -172,8 +172,8 @@ test('the vessel reads pass 30000: a vessel slice and a ship track', async () =>
   for (const call of es.calls) {
     assert.equal(
       timeoutOf(call),
-      30_000,
-      `${call.index} slice read asks the 30 s deadline`,
+      45_000,
+      `${call.index} slice read asks the 45 s deadline`,
     );
     assert.equal(call.options.requireAllIndices, true);
   }
@@ -189,7 +189,7 @@ test('the vessel reads pass 30000: a vessel slice and a ship track', async () =>
   const ship = es.calls.slice(before);
   assert.ok(ship.length >= 1);
   for (const call of ship)
-    assert.equal(timeoutOf(call), 30_000, 'the ship track asks 30 s');
+    assert.equal(timeoutOf(call), 45_000, 'the ship track asks 45 s');
 });
 
 test('only the vessel reads are given a deadline: an aircraft track and a transit slice keep their options', async () => {
@@ -238,5 +238,5 @@ test('only the vessel reads are given a deadline: an aircraft track and a transi
   });
   assert.ok(es.calls.length > beforeShip);
   for (const call of es.calls.slice(beforeShip))
-    assert.equal(timeoutOf(call), 30_000);
+    assert.equal(timeoutOf(call), 45_000);
 });

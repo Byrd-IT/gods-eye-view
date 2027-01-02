@@ -18,12 +18,15 @@
 
 export const DEFAULT_ES_TIMEOUT_MS = 10_000;
 /**
- * Deadline of a VESSEL history read (t_85f317d7). Vessel slices and tracks
- * are collapse/doc-value reads over the 35 M-doc AIS streams and take 10-14 s
- * on cold data, past the client's 10 s default: those reads alone ask for
- * this deadline (search/searchAll `timeoutMs`, never below the client's).
+ * Deadline of one ES request of a VESSEL history read (t_85f317d7). Vessel
+ * slices and tracks are collapse/doc-value reads over billions of AIS docs on
+ * spinning disks. Measured cold on the live cluster 2027-01-02, global slices
+ * took 3-27 s and two of eight still failed at 30 s (they answered in 15-17 s
+ * on the retry), past the client's 10 s default. Only these reads ask for the
+ * longer deadline (search/searchAll `timeoutMs`, never below the client's);
+ * it stays under the reverse proxy's 60 s read timeout.
  */
-export const VESSEL_ES_TIMEOUT_MS = 30_000;
+export const VESSEL_ES_TIMEOUT_MS = 45_000;
 export const DEFAULT_READER_KEY_NAME = 'gev-history-reader';
 export const PIT_KEEP_ALIVE = '30s';
 export const PAGE_SIZE = 5_000;
