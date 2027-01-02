@@ -452,7 +452,7 @@ export function createHistoryEsClient({
         if (!after) break;
       }
     } finally {
-      call('DELETE', '/_pit', { id: pit }).catch(() => {});
+      call('DELETE', '/_pit', { id: pit }, readTimeoutMs).catch(() => {});
     }
     const truncated = hits.length > maxRows || total > maxRows;
     return { hits: hits.slice(0, maxRows), total, truncated, pages };
